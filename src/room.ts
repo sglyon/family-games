@@ -196,7 +196,7 @@ export class Room extends DurableObject<Env> {
         if (!ctl) throw new ActionError("Not allowed");
         const g = GAMES[msg.game];
         if (!g) throw new ActionError("Unknown game");
-        if (s.order.length < g.minPlayers) throw new ActionError(`Need at least ${g.minPlayers} players`);
+        if (s.order.length < g.minPlayers) throw new ActionError("Need at least " + g.minPlayers + " players");
         const opts = { ...g.defaultOpts, ...(msg.opts ?? {}) };
         s.lastGameOpts[g.id] = opts;
         for (const p of Object.values(s.players)) if (p.team === null || p.team >= s.teamCount) p.team = this.smallestTeam();

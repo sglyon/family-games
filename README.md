@@ -1,0 +1,32 @@
+# Game Night
+
+Realtime party games for family night. One screen (TV or laptop) hosts; everyone joins on their phone with a 4-letter code or the QR code. Built for mixed ages (youngest ~6): big buttons, pictures, very little reading.
+
+Live: https://family-games.sglyon.workers.dev
+
+## Games
+
+- **The Name Game** (playable): everyone puts names in a hat, two or more teams take turns. Round 1 explain it, round 2 one word, round 3 act it out, same hat every round. Leftover time carries into the next round. Options: names per player, turn length, skips, and "picture cards only" (no typing; the hat is filled with emoji picture cards).
+- Coming: Charades, Guess Who I Am (phone-on-forehead), Who Said It?, Moonlight Village (hidden roles).
+
+## How it works
+
+- **Cloudflare Worker** serves the app and routes `/ws/:code` to a **Durable Object per room** (`src/room.ts`).
+- The room DO owns all state (players, teams, helper, current game), persists it to DO storage on every change, and uses the **WebSocket Hibernation API** so idle rooms cost nothing.
+- **Timers are server-side**: turn deadlines are DO alarms, so a sleeping phone or a refreshed TV can't break a turn. Clients get the server clock with each update and count down locally.
+- **Rejoin**: each phone gets a token in `localStorage`; reopening the page (or waking the phone) reconnects as the same player. The TV keeps a host token the same way, so a refresh restores everything.
+- **Helper (⭐)**: the first player (or anyone the host picks) can run the game from their phone, so the TV can be a pure display.
+- Each game is a module implementing `GameModule` (`src/types.ts`): `start`, `action`, `tick`, `nextAlarm`, `view` (per-viewer, so secrets like the current card only go to the right phone). Add a game in `src/games/` and register it in `src/games/index.ts`.
+- Client is one dependency-free file (`client/app.js`) rendering both the host screen and the phone views from server state.
+
+## Develop
+
+```sh
+npm install
+npm run dev            # wrangler dev on :8787
+npm run sim            # full 3-round Name Game against the dev server (6 simulated phones)
+npm run typecheck
+npm run deploy         # wrangler deploy
+```
+
+`npm run build` writes `dist/` (minified worker + client as text modules) for direct API uploads.
