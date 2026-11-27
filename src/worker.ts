@@ -1,0 +1,58 @@
+import { Room, type Env } from "./room";
+import html from "../client/index.html";
+import css from "../client/style.css";
+import js from "../client/app.js";
+
+export { Room };
+
+// No 0/O/1/I/L to keep codes easy to read off a TV.
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
+const CODE_RE = /^[A-Z]{4}$/;
+
+function code() {
+  let c = "";
+  const b = new Uint8Array(4);
+  crypto.getRandomValues(b);
+  for (const x of b) c += ALPHABET[x % ALPHABET.length];
+  return c;
+}
+
+const asset = (body: string, type: string) =>
+  new Response(body, { headers: { "content-type": type, "cache-control": "no-cache" } });
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const path = url.pathname;
+
+    if (path === "/app.js") return asset(js, "text/javascript; charset=utf-8");
+    if (path === "/style.css") return asset(css, "text/css; charset=utf-8");
+
+    if (path === "/api/rooms" && req.method === "POST") {
+      for (let i = 0; i < 10; i++) {
+        const c = code();
+        const stub = env.ROOMS.get(env.ROOMS.idFromName(c));
+        const r = await stub.create(c);
+        if (r.ok) return Response.json({ code: c, hostToken: r.hostToken });
+      }
+      return Response.json({ error: "could not allocate room" }, { status: 503 });
+    }
+
+    const m = path.match(/^\/api\/rooms\/([A-Za-z]{4})$/);
+    if (m && req.method === "GET") {
+      const c = m[1].toUpperCase();
+      const exists = await env.ROOMS.get(env.ROOMS.idFromName(c)).exists();
+      return Response.json({ code: c, exists });
+    }
+
+    const ws = path.match(/^\/ws\/([A-Za-z]{4})$/);
+    if (ws) {
+      const c = ws[1].toUpperCase();
+      if (!CODE_RE.test(c)) return new Response("bad code", { status: 400 });
+      return env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(req);
+    }
+
+    if (req.method === "GET") return asset(html, "text/html; charset=utf-8");
+    return new Response("not found", { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;

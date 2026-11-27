@@ -1,0 +1,25 @@
+{
+  "name": "family-games",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "wrangler dev",
+    "build": "node build.mjs",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p .",
+    "sim": "node test/sim.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261127.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.169.0",
+    "ws": "^8.23.1"
+  },
+  "private": true
+}
