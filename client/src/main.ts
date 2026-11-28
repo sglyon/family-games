@@ -103,6 +103,7 @@ export const Message = defineMessageUnion({
   ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
   // the view builds the act from the current text; update sends it and clears the field
   SubmittedText: { key: Schema.String, act: P.ClientMsg },
+  ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
   ClickedHome: {},
   FailedSend: {},
   Completed: {},
@@ -432,7 +433,7 @@ export const update = (model: Model, message: Message): Ret =>
       const deadline = g && "deadline" in g ? g.deadline : null;
       const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
       const commands =
-        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night") && secs !== model.lastSec && secs > 0 && secs <= 5
+        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
       return { model: modifyFields(model, { now: () => now, lastSec: () => secs }), commands };
@@ -465,6 +466,7 @@ export const update = (model: Model, message: Message): Ret =>
       const g = model.server?.room.games.find((x) => x.id === id);
       return g ? { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts: g.defaultOpts }))] } : { model };
     },
+    ClickedSpeak: ({ text }) => ({ model, commands: [Speak({ text })] }),
     ChangedText: ({ key, value, max }) => ({ model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: value.slice(0, max) }) }) }),
     SubmittedText: ({ key, act }) =>
       (model.inputs[key] ?? "").trim()
