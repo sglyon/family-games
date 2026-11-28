@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(.34, 1.5, .64, 1)",
+        "createdAt": "2026-11-28T05:38:22.986Z",
+        "reason": "surface brief motion grammar: pieces land with a small overshoot (game box direction Spencer picked)"
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "client/index.html"
+        ],
+        "createdAt": "2026-11-28T05:38:23.003Z",
+        "reason": "rainbow racing stripes are the core motif of the game-box direction Spencer picked"
+      }
+    ]
+  }
+}

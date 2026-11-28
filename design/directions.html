@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Night directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800;900&family=Abril+Fatface&family=Shrikhand&display=swap" rel="stylesheet">
+<style>
+  :root { --page: #e9e4da; --ink: #1d1a16; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: Nunito, system-ui, sans-serif; }
+  .wrap { max-width: 1380px; margin: 0 auto; padding: 32px 24px 80px; }
+  .dir { margin-top: 48px; }
+  .dir h2 { font: 900 30px/1.1 Nunito, sans-serif; margin: 0 0 6px; }
+  .dir p.why { margin: 0 0 18px; font-size: 17px; max-width: 70ch; color: #4a443c; }
+  .pair { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .tv { width: 960px; max-width: 100%; aspect-ratio: 16/9; position: relative; overflow: hidden; border-radius: 14px; box-shadow: 0 2px 0 rgba(0,0,0,.1), 0 24px 40px -20px rgba(0,0,0,.45); }
+  .phone { width: 300px; height: 620px; position: relative; overflow: hidden; border-radius: 36px; border: 10px solid #111; box-shadow: 0 24px 40px -20px rgba(0,0,0,.45); }
+  .lbl { font-weight: 800; font-size: 14px; letter-spacing: .02em; color: #6a6258; margin: 0 0 8px; }
+
+  /* ===================== A. FIREFLY JAR ===================== */
+  .ff { background: radial-gradient(120% 90% at 50% 110%, #2b2a5c 0%, #141838 55%, #0b0e24 100%); color: #fff6d8; font-family: Nunito, sans-serif; }
+  .ff .stars { position: absolute; inset: 0; background-image: radial-gradient(1.5px 1.5px at 12% 18%, #fff8 50%, transparent), radial-gradient(1px 1px at 33% 9%, #fff7 50%, transparent), radial-gradient(1.5px 1.5px at 71% 14%, #fff9 50%, transparent), radial-gradient(1px 1px at 88% 31%, #fff6 50%, transparent), radial-gradient(1px 1px at 56% 6%, #fff8 50%, transparent), radial-gradient(1.5px 1.5px at 22% 40%, #fff5 50%, transparent); }
+  .ff .hills { position: absolute; left: -5%; right: -5%; bottom: -8%; height: 34%; background: #0a0c1d; border-radius: 50% 50% 0 0 / 70% 70% 0 0; }
+  .ff .hills::before { content: ""; position: absolute; left: 45%; right: -10%; top: -30%; height: 90%; background: #10132b; border-radius: 50% 50% 0 0 / 80% 80% 0 0; z-index: -1; }
+  .ff .who { position: absolute; top: 5%; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 14px; font: 400 44px/1 "Lilita One"; }
+  .ff .who .av { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 40px; background: #ff8a3d; box-shadow: 0 0 0 4px #0b0e24, 0 0 0 7px #ff8a3d; }
+  .ff .ring { position: absolute; left: 50%; top: 52%; width: 330px; height: 330px; translate: -50% -50%; }
+  .ff .ring i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: #ffe36e; box-shadow: 0 0 10px 3px #ffd23f, 0 0 26px 8px #ffb20055; }
+  .ff .ring i.out { background: #2f3360; box-shadow: none; }
+  .ff .jar { position: absolute; left: 50%; top: 52%; translate: -50% -50%; width: 170px; height: 210px; }
+  .ff .jar .lid { position: absolute; left: 22px; right: 22px; top: 0; height: 30px; border-radius: 8px; background: repeating-linear-gradient(90deg, #b9b2a0 0 6px, #9d9684 6px 9px); }
+  .ff .jar .glass { position: absolute; left: 8px; right: 8px; top: 26px; bottom: 0; border-radius: 34px 34px 40px 40px; background: linear-gradient(100deg, #9fe9e033, #9fe9e00d 40%, #9fe9e026); border: 3px solid #bdf3ec66; overflow: hidden; }
+  .ff .jar .glass b { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #ffe36e; box-shadow: 0 0 8px 3px #ffd23f, 0 0 22px 6px #ffb20044; }
+  .ff .jar .n { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; font: 400 46px/1 "Lilita One"; color: #fff6d8; }
+  .ff .rule { position: absolute; white-space: nowrap; bottom: 7%; left: 50%; translate: -50% 0; font: 800 26px Nunito; color: #cfd2ff; display: flex; gap: 12px; align-items: center; }
+  .ff .rule span { font: 400 30px "Lilita One"; color: #fff6d8; }
+  .ff .lantern { position: absolute; top: 32%; width: 150px; text-align: center; }
+  .ff .lantern .body { height: 150px; border-radius: 26px 26px 34px 34px; border: 5px solid var(--c); background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--c) 55%, #fff6d8) 0%, color-mix(in srgb, var(--c) 40%, #141838) 70%); box-shadow: 0 0 40px -6px var(--c); display: grid; place-items: center; font: 400 72px/1 "Lilita One"; color: #fff; }
+  .ff .lantern .cap { width: 70px; height: 18px; margin: 0 auto -3px; border-radius: 8px 8px 0 0; background: var(--c); }
+  .ff .lantern .name { margin-top: 10px; font: 400 26px "Lilita One"; }
+  .ff .lantern.turn .name::after { content: " · guessing"; font: 800 16px Nunito; color: #ffe36e; }
+  .ff .ph { background: linear-gradient(#141838, #0b0e24); height: 100%; padding: 22px 16px; display: flex; flex-direction: column; gap: 14px; color: #fff6d8; }
+  .ff .ph .top { display: flex; justify-content: space-between; align-items: center; font: 400 20px "Lilita One"; }
+  .ff .ph .dots { display: flex; gap: 5px; } .ff .ph .dots i { width: 9px; height: 9px; border-radius: 50%; background: #ffe36e; box-shadow: 0 0 6px 2px #ffd23f; } .ff .ph .dots i.out { background: #2f3360; box-shadow: none; }
+  .ff .ph .card { margin-top: 18px; flex: 1; border-radius: 26px; background: radial-gradient(circle at 50% 40%, #fff3b8, #ffd85c 70%); color: #2a1c00; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px; box-shadow: 0 0 60px -10px #ffd23f; }
+  .ff .ph .card .w { font: 400 44px/1 "Lilita One"; }
+  .ff .ph .card small { font: 800 15px Nunito; margin-top: 8px; opacity: .7; }
+  .ff .ph .got { height: 140px; border-radius: 28px; background: #3fd07a; color: #06331a; display: grid; place-items: center; font: 400 42px "Lilita One"; box-shadow: inset 0 -8px 0 #22a85a; }
+  .ff .ph .row { display: flex; gap: 10px; } .ff .ph .row div { flex: 1; height: 58px; border-radius: 18px; background: #262a58; display: grid; place-items: center; font: 800 18px Nunito; }
+
+  /* ===================== B. MAGIC SHOW ===================== */
+  .ms { background: #1a0608; color: #fff1d6; font-family: Nunito, sans-serif; }
+  .ms .curtain { position: absolute; top: 0; bottom: 0; width: 17%; background: repeating-linear-gradient(90deg, #7a0f17 0 22px, #a3161f 22px 34px, #5e0a10 34px 48px); box-shadow: inset -20px 0 30px rgba(0,0,0,.5); }
+  .ms .curtain.l { left: 0; border-bottom-right-radius: 60% 18%; } .ms .curtain.r { right: 0; border-bottom-left-radius: 60% 18%; transform: scaleX(-1); }
+  .ms .valance { position: absolute; left: 0; right: 0; top: 0; height: 9%; background: radial-gradient(circle at 50% -40%, #b3192300 0, transparent), repeating-radial-gradient(circle at 50% 0, #a3161f 0 30px, #7a0f17 30px 46px); border-bottom: 6px solid #d9a441; }
+  .ms .spot { position: absolute; left: 50%; top: 0; width: 70%; height: 100%; translate: -50% 0; background: radial-gradient(50% 30% at 50% 88%, #ffe6a855, transparent 70%), conic-gradient(from 160deg at 50% -10%, transparent 0deg, #ffe6a822 12deg, #ffe6a822 28deg, transparent 40deg); }
+  .ms .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: linear-gradient(#3a1a10, #1d0c07); border-top: 5px solid #d9a441; }
+  .ms h1 { position: absolute; top: 12%; left: 50%; translate: -50% 0; margin: 0; font: 400 50px/1 "Abril Fatface"; color: #ffd66b; text-shadow: 0 3px 0 #6b3a00; white-space: nowrap; }
+  .ms .hg { position: absolute; left: 50%; top: 52%; translate: -50% -50%; width: 150px; height: 230px; }
+  .ms .hg .frame { position: absolute; inset: 0; border-top: 14px solid #d9a441; border-bottom: 14px solid #d9a441; border-radius: 6px; }
+  .ms .hg .glass { position: absolute; left: 16px; right: 16px; top: 14px; bottom: 14px; clip-path: polygon(0 0, 100% 0, 58% 50%, 100% 100%, 0 100%, 42% 50%); background: #ffffff1a; }
+  .ms .hg .top { position: absolute; left: 16px; right: 16px; top: 52px; height: 48px; clip-path: polygon(0 0, 100% 0, 58% 100%, 42% 100%); background: #ffcf5a; }
+  .ms .hg .bot { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 70px; clip-path: polygon(50% 0, 100% 100%, 0 100%); background: #ffcf5a; }
+  .ms .hg .stream { position: absolute; left: 50%; top: 100px; width: 3px; height: 75px; margin-left: -1.5px; background: #ffcf5a; }
+  .ms .hat { position: absolute; left: 27%; bottom: 3%; width: 120px; }
+  .ms .hat svg { width: 100%; display: block; }
+  .ms .hat .n { position: absolute; left: 50%; top: 48%; translate: -50% -50%; font: 400 40px "Abril Fatface"; color: #ffd66b; }
+  .ms .deck { position: absolute; bottom: 17%; --x:0; width: 120px; text-align: center; }
+  .ms .deck .cards { position: relative; height: 150px; }
+  .ms .deck .cards i { position: absolute; left: 10px; width: 100px; height: 140px; border-radius: 10px; background: #fff7e6; border: 3px solid var(--c); box-shadow: 0 4px 8px rgba(0,0,0,.4); }
+  .ms .deck .n { font: 400 48px/1 "Abril Fatface"; color: #fff1d6; margin-top: 6px; }
+  .ms .deck .t { font: 900 18px Nunito; color: var(--c); }
+  .ms .giver { position: absolute; white-space: nowrap; font-size: 22px !important; top: 23%; left: 50%; translate: -50% 0; font: 800 26px Nunito; color: #ffe9b8; }
+  .ms .ph { height: 100%; background: radial-gradient(80% 50% at 50% 30%, #4a0c12, #1a0608); padding: 22px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .ms .ph .top { display: flex; justify-content: space-between; font: 800 16px Nunito; color: #ffd66b; }
+  .ms .ph .card { flex: 1; margin: 10px 8px 0; border-radius: 18px; background: #fff7e6; color: #2a0a0d; border: 6px double #a3161f; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 14px; rotate: -2deg; box-shadow: 0 16px 30px -10px #000; position: relative; }
+  .ms .ph .card::before, .ms .ph .card::after { content: "♥"; position: absolute; font-size: 22px; color: #a3161f; }
+  .ms .ph .card::before { top: 8px; left: 12px; } .ms .ph .card::after { bottom: 8px; right: 12px; rotate: 180deg; }
+  .ms .ph .card .w { font: 400 42px/1.05 "Abril Fatface"; }
+  .ms .ph .got { height: 130px; border-radius: 22px; background: #d9a441; color: #2a0a0d; display: grid; place-items: center; font: 400 40px "Abril Fatface"; box-shadow: inset 0 -8px 0 #9c6f1e; }
+  .ms .ph .row { display: flex; gap: 10px; } .ms .ph .row div { flex: 1; height: 56px; border-radius: 16px; border: 2px solid #d9a44188; display: grid; place-items: center; font: 800 18px Nunito; color: #ffe9b8; }
+
+  /* ===================== C. GAME BOX 1975 ===================== */
+  .gb { background: #f4e7c8; color: #3b2314; font-family: Nunito, sans-serif; }
+  .gb .stripes { position: absolute; left: -10%; right: -10%; top: 58%; height: 34%; rotate: -8deg; background: linear-gradient(#e2572b 0 25%, #f29a24 25% 50%, #f6c63c 50% 75%, #2f8f83 75%); }
+  .gb h1 { position: absolute; top: 6%; left: 5%; margin: 0; font: 400 48px/1 Shrikhand; color: #e2572b; text-shadow: 3px 3px 0 #3b2314; }
+  .gb .giver { position: absolute; top: 18%; left: 5.3%; font: 900 22px Nunito; }
+  .gb .spinner { position: absolute; right: 31%; top: 46%; translate: 50% -50%; width: 300px; height: 300px; border-radius: 50%; background: #fff6df; border: 7px solid #3b2314; box-shadow: 8px 10px 0 #3b231433; }
+  .gb .spinner .left { position: absolute; inset: 14px; border-radius: 50%; background: conic-gradient(#2f8f83 0 252deg, transparent 252deg); }
+  .gb .spinner .left::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(transparent 0 17deg, #3b2314 17deg 18deg); opacity: .35; }
+  .gb .spinner .hub { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; translate: -50% -50%; border-radius: 50%; background: #f6c63c; border: 6px solid #3b2314; display: grid; place-items: center; font: 400 52px Shrikhand; }
+  .gb .spinner .arrow { position: absolute; left: 50%; top: 50%; width: 10px; height: 136px; margin-left: -5px; transform-origin: 50% 100%; translate: 0 -100%; rotate: 252deg; background: #3b2314; border-radius: 5px; }
+  .gb .track { position: absolute; left: 4%; top: 34%; width: 44%; }
+  .gb .lane { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+  .gb .lane .who { width: 92px; font: 400 22px Shrikhand; color: var(--c); text-shadow: 1px 1px 0 #3b2314; }
+  .gb .lane .sq { width: 30px; height: 30px; border-radius: 6px; border: 3px solid #3b2314; background: #fff6df; position: relative; }
+  .gb .lane .sq.on { background: var(--c); }
+  .gb .lane .pawn { position: absolute; left: 50%; bottom: 60%; translate: -50% 0; width: 22px; height: 30px; background: var(--c); border: 3px solid #3b2314; border-radius: 50% 50% 8px 8px; }
+  .gb .lane .score { margin-left: 6px; font: 400 34px Shrikhand; }
+  .gb .bag { position: absolute; left: 6%; bottom: 7%; display: flex; align-items: center; gap: 14px; font: 900 24px Nunito; background: #fff6df; border: 5px solid #3b2314; border-radius: 18px; padding: 10px 20px 10px 12px; box-shadow: 6px 7px 0 #3b231433; }
+  .gb .bag b { font: 400 40px Shrikhand; color: #e2572b; }
+  .gb .rulecard { position: absolute; right: 4%; bottom: 7%; width: 300px; background: #2f8f83; color: #fff6df; border: 5px solid #3b2314; border-radius: 18px; padding: 14px 18px; rotate: 2deg; box-shadow: 6px 7px 0 #3b231433; }
+  .gb .rulecard b { display: block; font: 400 28px Shrikhand; } .gb .rulecard span { font: 800 17px Nunito; }
+  .gb .ph { height: 100%; background: #f4e7c8; padding: 22px 16px; display: flex; flex-direction: column; gap: 14px; position: relative; }
+  .gb .ph .top { display: flex; justify-content: space-between; font: 400 20px Shrikhand; color: #e2572b; }
+  .gb .ph .card { flex: 1; border-radius: 22px; background: #fff6df; border: 6px solid #3b2314; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px; text-align: center; box-shadow: 8px 9px 0 #3b231433; }
+  .gb .ph .card .w { font: 400 40px/1.05 Shrikhand; color: #3b2314; }
+  .gb .ph .card .band { width: 100%; height: 14px; margin-bottom: 18px; background: linear-gradient(90deg, #e2572b 0 25%, #f29a24 25% 50%, #f6c63c 50% 75%, #2f8f83 75%); border-radius: 4px; }
+  .gb .ph .got { height: 130px; border-radius: 22px; background: #2f8f83; border: 6px solid #3b2314; color: #fff6df; display: grid; place-items: center; font: 400 40px Shrikhand; box-shadow: 0 8px 0 #3b2314; }
+  .gb .ph .row { display: flex; gap: 10px; } .gb .ph .row div { flex: 1; height: 56px; border-radius: 16px; border: 4px solid #3b2314; background: #f6c63c; display: grid; place-items: center; font: 900 18px Nunito; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 style="font:900 40px Nunito;margin:0">Pick a direction</h1>
+  <p style="font-size:18px;margin:8px 0 0;max-width:70ch">Each shows the same moment: the TV mid-turn (Grandma explaining, 35 seconds left, Tigers 4, Sharks 2, 19 names left) and the clue-giver's phone. Timer readable without numbers in all three.</p>
+
+  <!-- A -->
+  <section class="dir">
+    <h2>A. Firefly jar</h2>
+    <p class="why">Night sky over the hills. The names are fireflies in a mason jar; a ring of fireflies around the jar goes dark one by one as time runs out. Teams are lanterns that fill with the fireflies they catch. Warm light on a dark TV suits an evening living room.</p>
+    <div class="pair">
+      <div><p class="lbl">TV</p>
+        <div class="tv ff">
+          <div class="stars"></div><div class="hills"></div>
+          <div class="who"><span class="av">🦉</span>Grandma</div>
+          <div class="ring" id="ring"></div>
+          <div class="jar"><div class="lid"></div><div class="glass" id="jarflies"></div><div class="n">19</div></div>
+          <div class="lantern turn" style="left:9%;--c:#ff8a3d"><div class="cap"></div><div class="body">4</div><div class="name">🐯 Tigers</div></div>
+          <div class="lantern" style="right:9%;--c:#3fb6ff"><div class="cap"></div><div class="body">2</div><div class="name">🦈 Sharks</div></div>
+          <div class="rule"><span>Round 1</span> Explain it. Don't say the name!</div>
+        </div></div>
+      <div><p class="lbl">Clue-giver's phone</p>
+        <div class="phone ff"><div class="ph">
+          <div class="top"><span>🦉 Grandma</span><span class="dots" id="pdots"></span></div>
+          <div class="card"><div class="w">Dolly Parton</div><small>Explain it. Don't say the name!</small></div>
+          <div class="got">Got it!</div>
+          <div class="row"><div>Skip</div><div>Oops</div></div>
+        </div></div></div>
+    </div>
+  </section>
+
+  <!-- B -->
+  <section class="dir">
+    <h2>B. Magic show</h2>
+    <p class="why">A velvet-curtain stage in a spotlight. The clue-giver is the magician; the hat sits on stage, time is an hourglass draining, and each team's score is a growing stack of playing cards. Secret names arrive on the phone as a playing card.</p>
+    <div class="pair">
+      <div><p class="lbl">TV</p>
+        <div class="tv ms">
+          <div class="spot"></div><div class="floor"></div><div class="curtain l"></div><div class="curtain r"></div><div class="valance"></div>
+          <h1>Grandma's on stage!</h1>
+          <div class="giver">Round 1 · Explain it, don't say the name</div>
+          <div class="hg"><div class="frame"></div><div class="glass"></div><div class="top"></div><div class="stream"></div><div class="bot"></div></div>
+          <div class="hat"><svg viewBox="0 0 200 170"><path d="M44 20 Q100 8 156 20 L148 130 Q100 140 52 130Z" fill="#111"/><path d="M50 100 Q100 110 150 100 L148 126 Q100 136 52 126Z" fill="#a3161f"/><path d="M4 140 Q100 116 196 140 Q196 162 100 164 Q4 162 4 140Z" fill="#222"/><path d="M84 22 Q76 -14 90 -10 Q96 8 94 20Z M110 20 Q114 -14 126 -8 Q124 8 116 22Z" fill="#fff7e6"/></svg><div class="n">19</div></div>
+          <div class="deck" style="left:19%;bottom:auto;top:31%;--c:#ff8a3d"><div class="cards"><i style="top:24px;rotate:-6deg"></i><i style="top:16px;rotate:3deg"></i><i style="top:8px;rotate:-2deg"></i><i style="top:0;rotate:5deg"></i></div><div class="n">4</div><div class="t">🐯 Tigers</div></div>
+          <div class="deck" style="right:19%;bottom:auto;top:31%;--c:#3fb6ff"><div class="cards"><i style="top:8px;rotate:-4deg"></i><i style="top:0;rotate:4deg"></i></div><div class="n">2</div><div class="t">🦈 Sharks</div></div>
+        </div></div>
+      <div><p class="lbl">Clue-giver's phone</p>
+        <div class="phone ms"><div class="ph">
+          <div class="top"><span>🦉 Grandma</span><span>⏳ 35</span></div>
+          <div class="card"><div class="w">Dolly Parton</div></div>
+          <div class="got">Got it!</div>
+          <div class="row"><div>Skip</div><div>Oops</div></div>
+        </div></div></div>
+    </div>
+  </section>
+
+  <!-- C -->
+  <section class="dir">
+    <h2>C. Game box, 1975</h2>
+    <p class="why">A family board game lid: warm cream, chunky italic type, rainbow racing stripes, thick brown outlines. Each team is a pawn walking a board track, one square per name. Time is a big board-game spinner whose teal wedge shrinks.</p>
+    <div class="pair">
+      <div><p class="lbl">TV</p>
+        <div class="tv gb">
+          <div class="stripes"></div>
+          <h1>Grandma's turn</h1>
+          <div class="giver">🦉 Explain it. Don't say the name!</div>
+          <div class="track">
+            <div class="lane" style="--c:#e2572b"><span class="who">Tigers</span><span class="sq on"></span><span class="sq on"></span><span class="sq on"></span><span class="sq on"><i class="pawn"></i></span><span class="sq"></span><span class="sq"></span><span class="sq"></span><span class="score">4</span></div>
+            <div class="lane" style="--c:#2f8f83"><span class="who">Sharks</span><span class="sq on"></span><span class="sq on"><i class="pawn"></i></span><span class="sq"></span><span class="sq"></span><span class="sq"></span><span class="sq"></span><span class="sq"></span><span class="score">2</span></div>
+          </div>
+          <div class="spinner"><div class="left"></div><div class="arrow"></div><div class="hub">35</div></div>
+          <div class="bag">🎩 <b>19</b> names left</div>
+          <div class="rulecard"><b>Round 1</b><span>Explain it. Any words but the name.</span></div>
+        </div></div>
+      <div><p class="lbl">Clue-giver's phone</p>
+        <div class="phone gb"><div class="ph">
+          <div class="top"><span>🦉 Grandma</span><span>35</span></div>
+          <div class="card"><div class="band"></div><div class="w">Dolly Parton</div></div>
+          <div class="got">Got it!</div>
+          <div class="row"><div>Skip</div><div>Oops</div></div>
+        </div></div></div>
+    </div>
+  </section>
+</div>
+<script>
+  // 12 fireflies = 60s; 7 still lit at 35s
+  const ring = document.getElementById("ring");
+  for (let k = 0; k < 12; k++) { const i = document.createElement("i"); const a = (k / 12) * 2 * Math.PI - Math.PI / 2; i.style.transform = `translate(${Math.cos(a) * 160}px, ${Math.sin(a) * 160}px)`; if (k >= 7) i.className = "out"; ring.appendChild(i); }
+  const jar = document.getElementById("jarflies");
+  for (let k = 0; k < 19; k++) { const b = document.createElement("b"); b.style.left = `${8 + ((k * 37) % 80)}%`; b.style.top = `${10 + ((k * 53) % 62)}%`; jar.appendChild(b); }
+  const pd = document.getElementById("pdots");
+  for (let k = 0; k < 12; k++) { const i = document.createElement("i"); if (k >= 7) i.className = "out"; pd.appendChild(i); }
+</script>
+</body>
+</html>

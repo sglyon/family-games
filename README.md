@@ -17,7 +17,7 @@ Live: https://family-games.sglyon.workers.dev
 - **Rejoin**: each phone gets a token in `localStorage`; reopening the page (or waking the phone) reconnects as the same player. The TV keeps a host token the same way, so a refresh restores everything.
 - **Helper (⭐)**: the first player (or anyone the host picks) can run the game from their phone, so the TV can be a pure display.
 - Each game is a module implementing `GameModule` (`src/types.ts`): `start`, `action`, `tick`, `nextAlarm`, `view` (per-viewer, so secrets like the current card only go to the right phone). Add a game in `src/games/` and register it in `src/games/index.ts`.
-- Client is one dependency-free file (`client/app.js`) rendering both the host screen and the phone views from server state.
+- Client is an Effect + Foldkit program (`client/src/`) rendering both the host screen and the phone views from server state. The socket protocol is one set of Effect Schemas (`src/protocol.ts`) shared by the room DO (which decodes every incoming action with it) and the client. esbuild bundles the client to `build/app.js`; wrangler runs that build before `dev` and `deploy`.
 
 ## Develop
 
@@ -25,7 +25,7 @@ Live: https://family-games.sglyon.workers.dev
 npm install
 npm run dev            # wrangler dev on :8787
 npm run sim            # full 3-round Name Game against the dev server (6 simulated phones)
-npm run typecheck
+npm run typecheck      # server and client
 npm run deploy         # wrangler deploy
 ```
 

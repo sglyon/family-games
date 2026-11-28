@@ -1,4 +1,5 @@
 import { PICTURE_CARDS } from "../deck";
+import type { NameGameView } from "../protocol";
 import { ActionError, type Actor, type GameModule, type RoomCtx, type Viewer } from "../types";
 
 // The Name Game: everyone drops names into the hat. Two (or more) teams take turns.
@@ -155,7 +156,7 @@ export const NameGame: GameModule<NameGameState> = {
         if (!pid) throw new ActionError("Only players add names");
         const mine = Object.values(s.cards).filter((c) => c.by === pid);
         if (mine.length >= s.opts.namesPerPlayer) throw new ActionError("You're all done!");
-        let text = String(msg.text ?? "").trim().slice(0, 40);
+        let text = (msg.text ?? "").trim().slice(0, 40);
         let emoji: string | undefined;
         if (msg.random) {
           const used = new Set(Object.values(s.cards).map((c) => norm(c.text)));
@@ -287,8 +288,6 @@ export const NameGame: GameModule<NameGameState> = {
         s.phase = "ready";
         return;
       }
-      default:
-        throw new ActionError("Unknown action");
     }
   },
 
@@ -297,7 +296,7 @@ export const NameGame: GameModule<NameGameState> = {
     if (s.giver === pid && s.phase === "ready") pickGiver(ctx, s, false);
   },
 
-  view(ctx, s, viewer) {
+  view(ctx, s, viewer): NameGameView {
     const pid = viewer.kind === "player" ? viewer.pid : null;
     const isGiver = pid !== null && pid === s.giver;
     const ctl = ctx.isController(viewer);
@@ -326,7 +325,7 @@ export const NameGame: GameModule<NameGameState> = {
       totalCards: Object.keys(s.cards).length,
       submittedBy,
       myCards: pid ? Object.values(s.cards).filter((c) => c.by === pid).map((c) => ({ id: c.id, text: c.text, emoji: c.emoji })) : [],
-      card: showCard ? { id: s.current, text: s.cards[s.current!].text, emoji: s.cards[s.current!].emoji } : null,
+      card: showCard ? { id: s.current!, text: s.cards[s.current!].text, emoji: s.cards[s.current!].emoji } : null,
       turnGotCount: s.turnGot.length,
       // reveal the names a turn got once it's over (fun on the big screen), or to the giver live
       turnGot: turnEndReveal || isGiver ? s.turnGot.map((id) => ({ text: s.cards[id].text, emoji: s.cards[id].emoji })) : [],

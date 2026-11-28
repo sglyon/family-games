@@ -1,0 +1,30 @@
+import { Effect } from "effect";
+import { Runtime } from "foldkit";
+import { AVATARS } from "../../src/deck";
+import { Flags, Model, init, managedResources, subscriptions, update } from "./main";
+import { audio } from "./sound";
+import { view } from "./view";
+
+const read = (k: string): any => {
+  try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; }
+};
+const code = location.pathname.replace(/\/+$/, "").split("/").pop()?.toUpperCase() ?? "";
+
+const flags: Effect.Effect<Flags> = Effect.sync(() => ({
+  path: location.pathname,
+  wsBase: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`,
+  origin: location.origin,
+  host: location.host,
+  hostToken: read(`fg:host:${code}`)?.hostToken ?? null,
+  playerToken: read(`fg:player:${code}`)?.token ?? null,
+  avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+}));
+
+// Browsers only start audio after a gesture.
+document.addEventListener("pointerdown", () => void audio()?.resume(), { passive: true });
+
+Runtime.run(
+  Runtime.makeApplication({ Model, Flags, init, update, view, subscriptions, managedResources, container: document.getElementById("app") }),
+  { flags },
+);
+
