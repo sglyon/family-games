@@ -6,7 +6,8 @@ import { defineMessageUnion } from "foldkit/message";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import * as P from "../../src/protocol";
-import { beep, buzz } from "./sound";
+import { narration } from "./games/moonlight";
+import { beep, buzz, speak } from "./sound";
 import * as Cap from "./games/thinkingcap/update";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 
@@ -252,6 +253,11 @@ export const Buzz = Command.define("Buzz", {
   messages: [Message.Completed],
   execute: ({ pattern }) => Effect.sync(() => (buzz([...pattern]), Message.Completed())),
 });
+const Speak = Command.define("Speak", {
+  args: { text: Schema.String },
+  messages: [Message.Completed],
+  execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
+});
 let wakeLock: { release(): Promise<void> } | null = null;
 const KeepAwake = Command.define("KeepAwake", {
   messages: [Message.Completed],
@@ -332,6 +338,15 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
 /** Sounds and buzzes for what changed between two server states. */
 const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
+  if (g?.kind === "moonlight") {
+    const onTv = m.route._tag === "Host";
+    const before = pg?.kind === "moonlight" ? pg : null;
+    const out: Array<NonNullable<Ret["commands"]>[number]> = [];
+    const line = onTv ? narration(next.room, before, g) : null;
+    if (line) out.push(Speak({ text: line }));
+    if (!onTv && before && before.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push(Buzz({ pattern: [120, 80, 120] }));
+    return out;
+  }
   if (!g || !pg) return [];
   if (g.kind === "thinkingcap") return pg.kind === "thinkingcap" ? Cap.cues(m.route._tag === "Host", next.me?.id ?? null, pg, g) : [];
   if (pg.kind !== "namegame") return [];
@@ -417,7 +432,7 @@ export const update = (model: Model, message: Message): Ret =>
       const g = model.server?.game;
       const secs = g?.deadline ? Math.ceil(Math.max(0, g.deadline - now) / 1000) : -1;
       const commands =
-        model.route._tag === "Host" && g?.phase === "turn" && secs !== model.lastSec && secs > 0 && secs <= 5
+        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
       return { model: modifyFields(model, { now: () => now, lastSec: () => secs }), commands };

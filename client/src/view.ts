@@ -6,6 +6,7 @@ import type * as P from "../../src/protocol";
 import { G, Message, R, confirm, gameAct, roomAct, type Model } from "./main";
 import { btn, hat, icon, pie, pile, rule, tag, teamOf } from "./ui";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./games/thinkingcap/view";
+import { helperMoonlight, moonOptions, phoneMoonlight, tvMoonlight } from "./games/moonlight";
 
 type H = HtmlBuilder<Message>;
 export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -120,7 +121,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const [main, controls, hint] = inGame ? (g.kind === "thinkingcap" ? tvCap(m, h, s, g) : tvGame(m, h, s, g)) : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
+  const [main, controls, hint] = inGame ? (g.kind === "thinkingcap" ? tvCap(m, h, s, g) : g.kind === "moonlight" ? tvMoonlight(m.now, h, s, g) : tvGame(m, h, s, g)) : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -169,6 +170,7 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
   const o = { ...game.defaultOpts, ...m.opts };
   const opt = (key: string) => (v: P.Opts[string]) => Message.SetOpt({ key, value: v });
   const yesNo = (v: P.Opts[string]) => (v ? "Yes" : "No");
+  const teamless = game.id === "moonlight"; // everyone plays alone
   return h.div(
     [h.Class("lobby")],
     [
@@ -188,11 +190,26 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
             [h.Class("lobby-head")],
             [
               h.h2([], [r.players.length ? `${plural(r.players.length, "player")} here` : "Waiting for players…"]),
-              seg(h, "Teams", [2, 3, 4], r.teamCount, (n) => R({ a: "setTeams", n: Number(n) })),
-              btn(h, "plain sm", R({ a: "shuffleTeams" }), "Shuffle", "shuffle"),
+              teamless ? null : seg(h, "Teams", [2, 3, 4], r.teamCount, (n) => R({ a: "setTeams", n: Number(n) })),
+              teamless ? null : btn(h, "plain sm", R({ a: "shuffleTeams" }), "Shuffle", "shuffle"),
             ],
           ),
-          h.div(
+          teamless
+            ? h.div(
+                [h.Class("teams"), h.Style({ "--n": "1" })],
+                [
+                  h.div(
+                    [h.Class("panel team-sheet moon-sheet")],
+                    [
+                      h.h3([], [h.span([h.Class("badge")], [game.emoji]), "Everyone plays alone", h.small([], [String(r.players.length)])]),
+                      r.players.length
+                        ? h.div([h.Class("tags")], r.players.map((p) => tag(h, p, r, [h.OnClick(Message.OpenedPlayerMenu({ pid: p.id }))], "button")))
+                        : h.p([h.Class("empty")], ["Nobody yet"]),
+                    ],
+                  ),
+                ],
+              )
+            : h.div(
             [h.Class("teams"), h.Style({ "--n": String(r.teamCount) })],
             r.teams.map((t, i) => {
               const ps = r.players.filter((p) => p.team === i);
@@ -232,7 +249,9 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
                   )
                 : game.id === "thinkingcap"
                   ? tvCapOptions(h, o, opt)
-                  : null,
+                  : game.id === "moonlight"
+                    ? h.div([h.Class("panel opts")], moonOptions(h, o, (label, values, current, key, fmt) => seg(h, label, values, current, opt(key), fmt)))
+                    : null,
             ],
           ),
           h.div(
@@ -435,7 +454,7 @@ const tvGame = (m: Model, h: H, s: P.State, g: P.NameGameView): [Html, Html[], s
 const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const t = teamOf(s.room, me.team);
   const g = s.game;
-  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : g.kind === "thinkingcap" ? phoneCap(m, h, s, me, g) : phoneGame(m, h, s, me, g);
+  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : g.kind === "thinkingcap" ? phoneCap(m, h, s, me, g) : g.kind === "moonlight" ? phoneMoonlight(m.now, h, s, g) : phoneGame(m, h, s, me, g);
   return h.div(
     [h.Class("phone-ground"), h.Style({ "--team": t.color })],
     [
@@ -462,6 +481,7 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
 const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
   const b: Html[] = [];
   if (g?.kind === "thinkingcap") b.push(...helperCap(m, h, g));
+  else if (g?.kind === "moonlight") b.push(...helperMoonlight(h, g, m.armed));
   else if (!g) b.push(btn(h, "go sm", Message.ClickedStart(), "Start the game", "play", s.room.players.length < 2));
   else
     switch (g.phase) {
