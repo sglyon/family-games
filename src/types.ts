@@ -1,4 +1,4 @@
-import type { NameGameAct, Opts } from "./protocol";
+import type { GameAct, Opts } from "./protocol";
 
 export interface Player {
   id: string;
@@ -56,7 +56,7 @@ export interface GameModule<S = any> {
   defaultOpts: Opts;
   start(ctx: RoomCtx, opts: Opts): S;
   /** Mutates state. Throw ActionError for a user-facing refusal. */
-  action(ctx: RoomCtx, s: S, actor: Actor, msg: NameGameAct): void;
+  action(ctx: RoomCtx, s: S, actor: Actor, msg: GameAct): void;
   /** Called on every action and alarm before anything else, to apply expired timers. */
   tick(ctx: RoomCtx, s: S): void;
   /** Next wall-clock ms the game needs tick() called, or null. */

@@ -5,9 +5,10 @@ import { AVATARS } from "../../src/deck";
 import type * as P from "../../src/protocol";
 import { G, Message, R, confirm, gameAct, roomAct, type Model } from "./main";
 import { btn, hat, icon, pie, pile, rule, tag, teamOf } from "./ui";
+import { helperCap, phoneCap, tvCap, tvCapOptions } from "./games/thinkingcap/view";
 
 type H = HtmlBuilder<Message>;
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export const view = (m: Model, h: H): Document => {
   const body = (() => {
@@ -119,7 +120,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const [main, controls, hint] = inGame ? tvGame(m, h, s, g) : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
+  const [main, controls, hint] = inGame ? (g.kind === "thinkingcap" ? tvCap(m, h, s, g) : tvGame(m, h, s, g)) : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -150,7 +151,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   );
 };
 
-const seg = (h: H, label: string, values: ReadonlyArray<P.Opts[string]>, current: unknown, toMsg: (v: P.Opts[string]) => Message, fmt = (v: P.Opts[string]) => String(v)): Html =>
+export const seg = (h: H, label: string, values: ReadonlyArray<P.Opts[string]>, current: unknown, toMsg: (v: P.Opts[string]) => Message, fmt = (v: P.Opts[string]) => String(v)): Html =>
   h.span(
     [h.Class("optlabel")],
     [
@@ -210,9 +211,15 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
             [h.Class("game-pick")],
             [
               h.div(
-                [h.Class("panel game-card")],
-                [hat(h, null, "72px", "gi"), h.div([], [h.b([], [game.title]), h.small([], [game.blurb])])],
+                [h.Class("game-cards"), h.Role("radiogroup"), h.AriaLabel("Pick a game")],
+                r.games.map((x) =>
+                  h.button(
+                    [h.Type("button"), h.Class(`panel game-card ${x.id === game.id ? "on" : ""}`), h.Role("radio"), h.AriaChecked(x.id === game.id), h.OnClick(Message.PickedGame({ id: x.id }))],
+                    [h.span([h.Class("gem")], [x.emoji]), h.b([], [x.title])],
+                  ),
+                ),
               ),
+              h.p([h.Class("game-blurb")], [game.blurb]),
               game.id === "namegame"
                 ? h.div(
                     [h.Class("panel opts")],
@@ -223,7 +230,9 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
                       seg(h, "Picture cards only", [false, true], o.pictureOnly, opt("pictureOnly"), yesNo),
                     ],
                   )
-                : null,
+                : game.id === "thinkingcap"
+                  ? tvCapOptions(h, o, opt)
+                  : null,
             ],
           ),
           h.div(
@@ -279,7 +288,7 @@ const giverTag = (h: H, room: P.RoomView, g: P.NameGameView, cls = ""): Html => 
   );
 };
 
-const stage = (h: H, room: P.RoomView, g: P.NameGameView, center: Html[], highlight: boolean): Html => {
+export const stage = (h: H, room: P.RoomView, g: { readonly totals: ReadonlyArray<number>; readonly teamTurn: number }, center: Html[], highlight: boolean): Html => {
   const ids = room.teams.map((_, i) => i).filter((i) => i < g.totals.length);
   const len = Math.max(20, Math.ceil((Math.max(...g.totals) + 1) / 20) * 20); // full rows of 20
   return h.div(
@@ -299,7 +308,7 @@ const slips = (h: H, got: P.NameGameView["turnGot"]): Html =>
       )
     : null;
 
-const confetti = (h: H, room: P.RoomView): Html =>
+export const confetti = (h: H, room: P.RoomView): Html =>
   h.div(
     [h.Class("confetti"), h.AriaHidden(true)],
     Array.from({ length: 36 }, (_, k) =>
@@ -426,7 +435,7 @@ const tvGame = (m: Model, h: H, s: P.State, g: P.NameGameView): [Html, Html[], s
 const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const t = teamOf(s.room, me.team);
   const g = s.game;
-  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : phoneGame(m, h, s, me, g);
+  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : g.kind === "thinkingcap" ? phoneCap(m, h, s, me, g) : phoneGame(m, h, s, me, g);
   return h.div(
     [h.Class("phone-ground"), h.Style({ "--team": t.color })],
     [
@@ -442,7 +451,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   );
 };
 
-const say = (h: H, big: string, small?: string, size: "h1" | "h2" = "h2"): Html =>
+export const say = (h: H, big: string, small?: string, size: "h1" | "h2" = "h2"): Html =>
   h.div([h.Class("say")], [h[size]([], [big]), small ? h.p([], [small]) : null]);
 
 const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html[]] => [
@@ -450,9 +459,10 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
   [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap")],
 ];
 
-const helperBox = (m: Model, h: H, s: P.State, g: P.NameGameView | null): Html => {
+const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
   const b: Html[] = [];
-  if (!g) b.push(btn(h, "go sm", Message.ClickedStart(), "Start the game", "play", s.room.players.length < 2));
+  if (g?.kind === "thinkingcap") b.push(...helperCap(m, h, g));
+  else if (!g) b.push(btn(h, "go sm", Message.ClickedStart(), "Start the game", "play", s.room.players.length < 2));
   else
     switch (g.phase) {
       case "submit": b.push(btn(h, "plain sm", G({ a: "fillRandom" }), "Fill rest", "dice"), btn(h, "go sm", G({ a: "beginPlay" }), "Start playing", "play")); break;
