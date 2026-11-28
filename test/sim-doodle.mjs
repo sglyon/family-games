@@ -66,7 +66,7 @@ host.act("kick", { pid: gone.state.me.id });
 let steps = 0;
 while (host.state.game.phase === "play") {
   const step = host.state.game.step;
-  for (const p of players) await p.until((s) => s.game.phase !== "play" || s.game.step === step);
+  for (const p of players) await p.until((s) => s.game.phase === "reveal" || (s.game.phase === "play" && s.game.step === step));
   for (const [i, p] of players.entries()) {
     const t = p.state.game.task;
     if (!t) continue;

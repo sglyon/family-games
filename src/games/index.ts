@@ -4,6 +4,7 @@ import { DoodleRelay } from "./doodle/module";
 import { Moonlight } from "./moonlight";
 import { FamilyGame } from "./familygame";
 import { NameGame } from "./namegame";
+import { OddOneOut } from "./oddoneout";
 import { ThinkingCap } from "./thinkingcap";
 import { Trivia } from "./trivia";
 
@@ -16,4 +17,5 @@ export const GAMES: Record<string, GameModule> = {
   [Moonlight.id]: Moonlight,
   [FamilyGame.id]: FamilyGame,
   [DoodleRelay.id]: DoodleRelay,
+  [OddOneOut.id]: OddOneOut,
 };

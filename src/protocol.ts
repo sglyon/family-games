@@ -7,6 +7,7 @@ import { MoonlightAct, MoonlightView } from "./games/moonlight/protocol";
 import { ThinkingCapAct, ThinkingCapView } from "./games/thinkingcap/protocol";
 import { FamilyGameAct, FamilyGameView } from "./games/familygame/schema";
 import { TriviaAct, TriviaView } from "./games/trivia/schema";
+import { OddOneOutAct, OddOneOutView } from "./games/oddoneout/protocol";
 
 // ---------- server -> client ----------
 
@@ -125,9 +126,9 @@ export const CharadesView = Schema.Struct({
 export type CharadesView = typeof CharadesView.Type;
 
 /** Every game's per-viewer state, told apart by `kind` (the game id). */
-export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView]);
+export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView, OddOneOutView]);
 export type GameView = typeof GameView.Type;
-export type { MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView };
+export type { MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView, OddOneOutView };
 
 export const Welcome = Schema.Struct({ t: Schema.Literal("welcome"), pid: Schema.String, token: Schema.String });
 export const State = Schema.Struct({
@@ -193,9 +194,9 @@ export const CharadesAct = TurnAct;
 export type CharadesAct = TurnAct;
 
 /** Every in-game action any game understands. A game refuses the ones that aren't its own. */
-export const GameAct = Schema.Union([...turnActs, ...nameGameOnly, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct]);
+export const GameAct = Schema.Union([...turnActs, ...nameGameOnly, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct]);
 export type GameAct = typeof GameAct.Type;
-export type { MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct };
+export type { MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct };
 
 export const ClientMsg = Schema.Union([RoomAct, GameAct]);
 export type ClientMsg = typeof ClientMsg.Type;

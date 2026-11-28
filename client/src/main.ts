@@ -453,7 +453,7 @@ export const update = (model: Model, message: Message): Ret =>
       const deadline = g && "deadline" in g ? g.deadline : null;
       const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
       const commands =
-        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question" || g?.phase === "play") && secs !== model.lastSec && secs > 0 && secs <= 5
+        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question" || g?.phase === "play" || g?.phase === "clues") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
       const next = doodleDeadline(modifyFields(model, { now: () => now, lastSec: () => secs }));
