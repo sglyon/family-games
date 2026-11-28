@@ -4,8 +4,8 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../../src/protocol";
 import type { TriviaAct, TriviaView } from "../../../../src/games/trivia/schema";
 import { Message, confirm, roomAct, type Model } from "../../main";
-import { btn, icon, teamOf } from "../../ui";
-import { seg } from "../../view";
+import type { Cue, GameUi } from "../types";
+import { btn, icon, seg, teamOf, yesNo } from "../../ui";
 
 type H = HtmlBuilder<Message>;
 type Tier = TriviaView["levels"][number]["id"];
@@ -263,9 +263,22 @@ const levelPicker = (h: H, g: TriviaView, current: Tier | null): Html[] => [
   ),
 ];
 
-const draftForm = (m: Model, h: H, s: P.State): Html[] => {
-  const d = m.triviaDraft;
-  const set = (field: string) => (value: string) => Message.ChangedTriviaDraft({ field, value });
+// The question being written lives in the shared text inputs, under a key that changes
+// whenever this player's list of questions changes: once a question is accepted, the next
+// draft starts empty (and closed) without any game-specific client state.
+const draftKey = (g: TriviaView) => `tq.${g.myCustom.map((c) => c.id).join(".")}`;
+interface Draft { open: boolean; kind: "who" | "quiz"; text: string; answer: string; wrong: string[] }
+const draftOf = (m: Model, g: TriviaView): Draft => {
+  const k = draftKey(g);
+  const v = (f: string) => m.inputs[`${k}.${f}`] ?? "";
+  return { open: v("open") === "1", kind: v("kind") === "quiz" ? "quiz" : "who", text: v("text"), answer: v("answer"), wrong: [v("w0"), v("w1"), v("w2")] };
+};
+const setDraft = (g: TriviaView, field: string, value: string, max = 120) => Message.ChangedText({ key: `${draftKey(g)}.${field}`, value, max });
+const levelKey = (g: TriviaView) => `tq.level.${g.myLevel ?? ""}`;
+
+const draftForm = (m: Model, h: H, s: P.State, g: TriviaView): Html[] => {
+  const d = draftOf(m, g);
+  const set = (field: string) => (value: string) => setDraft(g, field, value, field === "text" ? 120 : 40);
   const others = s.room.players;
   const ready = d.text.trim().length >= 3 && (d.kind === "who" ? d.answer !== "" : d.answer.trim() !== "" && d.wrong.some((w) => w.trim()));
   return [
@@ -273,11 +286,19 @@ const draftForm = (m: Model, h: H, s: P.State): Html[] => {
     h.div(
       [h.Class("seg kind-seg"), h.Role("radiogroup"), h.AriaLabel("Kind of question")],
       ([["who", "Who in the family?"], ["quiz", "Quiz question"]] as const).map(([k, label]) =>
-        h.button([h.Type("button"), h.Class(d.kind === k ? "on" : ""), h.Role("radio"), h.AriaChecked(d.kind === k), h.OnClick(Message.ChangedTriviaDraft({ field: "kind", value: k }))], [label]),
+        h.button([h.Type("button"), h.Class(d.kind === k ? "on" : ""), h.Role("radio"), h.AriaChecked(d.kind === k), h.OnClick(setDraft(g, "kind", k))], [label]),
       ),
     ),
     h.form(
-      [h.Class("draft"), h.OnSubmit(Message.SubmittedTriviaDraft())],
+      [
+        h.Class("draft"),
+        h.OnSubmit(
+          Message.SubmittedText({
+            key: `${draftKey(g)}.text`,
+            act: actOf({ a: "addQuestion", kind: d.kind, text: d.text, answer: d.answer, wrong: d.kind === "quiz" ? d.wrong.filter((w) => w.trim()) : [] }),
+          }),
+        ),
+      ],
       [
         h.input([h.Class("field"), h.Value(d.text), h.OnInput(set("text")), h.Maxlength(120), h.Placeholder(d.kind === "who" ? "Who snores the loudest?" : "What was Grandpa's first car?"), h.AriaLabel("Your question"), h.Autocomplete("off")]),
         d.kind === "who"
@@ -286,7 +307,7 @@ const draftForm = (m: Model, h: H, s: P.State): Html[] => {
               [
                 h.small([], ["Tap the answer:"]),
                 ...others.map((p) =>
-                  h.button([h.Type("button"), h.Class(d.answer === p.id ? "on" : ""), h.Role("radio"), h.AriaChecked(d.answer === p.id), h.OnClick(Message.ChangedTriviaDraft({ field: "answer", value: p.id }))], [h.span([], [p.avatar]), p.name]),
+                  h.button([h.Type("button"), h.Class(d.answer === p.id ? "on" : ""), h.Role("radio"), h.AriaChecked(d.answer === p.id), h.OnClick(setDraft(g, "answer", p.id))], [h.span([], [p.avatar]), p.name]),
                 ),
               ],
             )
@@ -294,7 +315,7 @@ const draftForm = (m: Model, h: H, s: P.State): Html[] => {
               [h.Class("quiz-fields")],
               [
                 h.input([h.Class("field right"), h.Value(d.answer), h.OnInput(set("answer")), h.Maxlength(40), h.Placeholder("The right answer"), h.AriaLabel("The right answer"), h.Autocomplete("off")]),
-                ...d.wrong.map((w, i) => h.input([h.Class("field wrongf"), h.Value(w), h.OnInput(set(`wrong${i}`)), h.Maxlength(40), h.Placeholder(i === 0 ? "A wrong answer" : "Another wrong one (optional)"), h.AriaLabel(`Wrong answer ${i + 1}`), h.Autocomplete("off")])),
+                ...d.wrong.map((w, i) => h.input([h.Class("field wrongf"), h.Value(w), h.OnInput(set(`w${i}`)), h.Maxlength(40), h.Placeholder(i === 0 ? "A wrong answer" : "Another wrong one (optional)"), h.AriaLabel(`Wrong answer ${i + 1}`), h.Autocomplete("off")])),
               ],
             ),
         h.button([h.Class("btn go block"), h.Type("submit"), h.Disabled(!ready)], [icon(h, "plus"), "Add it"]),
@@ -323,8 +344,8 @@ export const phoneTrivia = (m: Model, h: H, s: P.State, me: P.PlayerView, g: Tri
   switch (g.phase) {
     case "setup":
     case "final": {
-      if (m.triviaDraft.open) return [draftForm(m, h, s), [btn(h, "ghost-ink block", Message.ClosedTriviaDraft(), "Cancel", "x")]];
-      if (m.triviaLevelOpen) return [levelPicker(h, g, lv.id), [btn(h, "plain block", Message.ToggledTriviaLevel(), "Done", "check")]];
+      if (draftOf(m, g).open) return [draftForm(m, h, s, g), [btn(h, "ghost-ink block", setDraft(g, "open", ""), "Cancel", "x")]];
+      if (m.inputs[levelKey(g)] === "1") return [levelPicker(h, g, lv.id), [btn(h, "plain block", Message.ChangedText({ key: levelKey(g), value: "", max: 1 }), "Done", "check")]];
       const canWrite = g.myCustom.length < g.maxCustomEach;
       const top: Html[] =
         g.phase === "final" && mine
@@ -341,8 +362,8 @@ export const phoneTrivia = (m: Model, h: H, s: P.State, me: P.PlayerView, g: Tri
             : null,
         ],
         [
-          canWrite ? btn(h, "plain block", Message.OpenedTriviaDraft(), g.myCustom.length ? "Write another question" : "Write a family question", "plus") : null,
-          btn(h, "ghost-ink block", Message.ToggledTriviaLevel(), `Level: ${lv.emoji} ${lv.name}`, "swap"),
+          canWrite ? btn(h, "plain block", setDraft(g, "open", "1"), g.myCustom.length ? "Write another question" : "Write a family question", "plus") : null,
+          btn(h, "ghost-ink block", Message.ChangedText({ key: levelKey(g), value: "1", max: 1 }), `Level: ${lv.emoji} ${lv.name}`, "swap"),
         ],
       ];
     }
@@ -409,12 +430,36 @@ export const triviaHelper = (m: Model, h: H, g: TriviaView): Html[] => {
 };
 
 /** The lobby's settings panel when Buzzer Trivia is picked. */
-export const triviaOptions = (h: H, o: P.Opts, opt: (key: string) => (v: P.Opts[string]) => Message): Html =>
-  h.div(
-    [h.Class("panel opts")],
-    [
+export const triviaOptions = (h: H, o: P.Opts, opt: (key: string) => (v: P.Opts[string]) => Message): Html[] => [
       seg(h, "Questions", [5, 10, 15, 20], o.questions, opt("questions")),
       seg(h, "Seconds", [15, 20, 30], o.seconds, opt("seconds")),
-      seg(h, "Teams", [false, true], o.teams, opt("teams"), (v) => (v ? "Yes" : "No")),
-    ],
-  );
+      seg(h, "Teams", [false, true], o.teams, opt("teams"), yesNo),
+];
+
+/** Sounds on the TV, buzzes on phones: a ding per buzz-in, a fanfare on the reveal. */
+const cues = (prev: TriviaView | null, g: TriviaView, ctx: { onTv: boolean; me: P.PlayerView | null }): Cue[] => {
+  if (!prev) return [];
+  const out: Cue[] = [];
+  const beep = (freq: number, dur: number, wave: OscillatorType, vol: number): Cue => ({ kind: "beep", freq, dur, wave, vol });
+  if (ctx.onTv && g.phase === "question" && g.answered.length > prev.answered.length) out.push(beep(988, 0.12, "triangle", 0.25));
+  if (g.phase === "question" && (prev.phase !== "question" || prev.idx !== g.idx)) {
+    if (ctx.onTv) out.push(beep(660, 0.1, "square", 0.18), beep(880, 0.16, "square", 0.18));
+    out.push({ kind: "buzz", pattern: [60] });
+  }
+  if (g.phase === "reveal" && prev.phase === "question") {
+    if (ctx.onTv) out.push(beep(523, 0.12, "sine", 0.25), beep(784, 0.22, "sine", 0.25));
+    const o = ctx.me ? g.outcomes[ctx.me.id] : undefined;
+    if (o) out.push({ kind: "buzz", pattern: o.correct ? [40, 60, 40] : [300] });
+  }
+  return out;
+};
+
+export const TriviaUi: GameUi<TriviaView> = {
+  teamless: true, // solo scores by default; team totals are an option
+  piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["🛎️"]),
+  lobbyOpts: triviaOptions,
+  tv: tvTrivia,
+  phone: phoneTrivia,
+  helper: (m, h, _s, g) => triviaHelper(m, h, g),
+  cues,
+};

@@ -1,0 +1,68 @@
+import type * as P from "../../../src/protocol";
+import { CharadesUi } from "./charades";
+import * as Family from "./familygame";
+import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
+import { NameGameUi } from "./namegame";
+import { TriviaUi } from "./trivia/view";
+import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
+import type { Cue, GameUi, GameUis, H } from "./types";
+import { Message } from "../main";
+import { seg, yesNo } from "../ui";
+
+const emojiPiece = (emoji: string) => (h: H, _size: string) =>
+  h.span([h.Class("gem"), h.AriaHidden(true)], [emoji]);
+
+const ThinkingCapUi: GameUi<P.ThinkingCapView> = {
+  piece: emojiPiece("🧢"),
+  lobbyOpts: tvCapOptions,
+  tv: tvCap,
+  phone: phoneCap,
+  helper: (m, h, _s, g) => helperCap(m, h, g),
+};
+
+const MoonlightUi: GameUi<P.MoonlightView> = {
+  teamless: true,
+  piece: emojiPiece("🦊"),
+  lobbyOpts: (h, o, opt) => moonOptions(h, o, (label, values, current, key, fmt) => seg(h, label, values, current, opt(key), fmt)),
+  tv: (m, h, s, g) => tvMoonlight(m.now, h, s, g),
+  phone: (m, h, s, _me, g) => phoneMoonlight(m.now, h, s, g),
+  helper: (m, h, _s, g) => helperMoonlight(h, g, m.armed),
+  cues: (prev, g, { onTv, state }) => {
+    const out: Cue[] = [];
+    const line = onTv ? narration(state.room, prev, g) : null;
+    if (line) out.push({ kind: "say", text: line });
+    if (!onTv && prev && prev.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push({ kind: "buzz", pattern: [120, 80, 120] });
+    return out;
+  },
+};
+
+const FamilyGameUi: GameUi<P.FamilyGameView> = {
+  teamless: true, // families form during play
+  piece: emojiPiece("🗣️"),
+  lobbyOpts: (h, o, opt) => [seg(h, "Read answers aloud", [true, false], o.readAloud, opt("readAloud"), yesNo), seg(h, "Picture answers", [true, false], o.pictures, opt("pictures"), yesNo)],
+  tv: (m, h, s, g) => Family.tv(h, s, g, m.now, m.armed),
+  phone: (m, h, s, me, g) => {
+    const text = m.inputs.answer ?? "";
+    return Family.phone(h, s, me, g, text, (value) => Message.ChangedText({ key: "answer", value, max: 40 }),
+      Message.SubmittedText({ key: "answer", act: { t: "act", scope: "game", a: "answer", text: text.trim() } }));
+  },
+  helper: (m, h, _s, g) => Family.helper(h, g, m.armed),
+  cues: (prev, g, { onTv, state }) =>
+    Family.cues(onTv, prev, g, state).map((c): Cue => (c.kind === "beep" ? { ...c, wave: c.wave as OscillatorType } : c)),
+};
+
+/** Client half of each game, keyed by the server view's `kind` (= game id). */
+export const GAME_UIS: GameUis = {
+  namegame: NameGameUi,
+  charades: CharadesUi,
+  thinkingcap: ThinkingCapUi,
+  moonlight: MoonlightUi,
+  familygame: FamilyGameUi,
+  trivia: TriviaUi,
+};
+
+/** The UI for a server game view, typed to that view. */
+export const uiFor = <V extends P.GameView>(g: V): GameUi<V> => GAME_UIS[g.kind] as unknown as GameUi<V>;
+
+/** The UI for a game id from the lobby list (unknown ids have no UI yet). */
+export const uiForId = (id: string): GameUi<P.GameView> | undefined => (GAME_UIS as Record<string, GameUi<any>>)[id];

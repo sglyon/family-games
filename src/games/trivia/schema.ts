@@ -44,6 +44,7 @@ export const TriviaView = Schema.Struct({
   idx: Schema.Number,
   total: Schema.Number,
   slot: Schema.NullOr(SlotView),
+  deadline: Schema.NullOr(Schema.Number), // when the open question shuts for every level (drives the TV countdown)
   deadlines: Schema.Struct({ little: Schema.Number, middle: Schema.Number, grown: Schema.Number }),
   openedAt: Schema.Number,
   answered: Schema.Array(Schema.String),

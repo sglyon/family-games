@@ -1,8 +1,9 @@
 // Buzzer Trivia as a room game: adapts the room to the Quiz aggregate (commands in, views out).
+import { Schema } from "effect";
 import { ActionError, type Actor, type GameModule, type RoomCtx, type Viewer } from "../../types";
 import { CATEGORIES } from "./bank";
 import * as Q from "./domain";
-import type { TriviaAct, TriviaView } from "./schema";
+import { TriviaAct, type TriviaView } from "./schema";
 
 const rosterOf = (ctx: RoomCtx): Q.Roster => ({
   ids: () => ctx.state.order.filter((id) => ctx.state.players[id]),
@@ -27,12 +28,13 @@ const controllerOnly = (ctx: RoomCtx, actor: Actor) => {
   if (!ctx.isController(actor)) throw new ActionError("Only the host or helper can do that");
 };
 
-export const Trivia: GameModule<Q.Quiz> = {
+export const Trivia: GameModule<Q.Quiz, TriviaAct> = {
   id: "trivia",
   title: "Buzzer Trivia",
   emoji: "🛎️",
   blurb: "Everyone races to buzz in. Each player gets questions at their own level.",
   minPlayers: 2,
+  decodeAct: Schema.decodeUnknownOption(TriviaAct),
   defaultOpts: { questions: 10, seconds: 20, teams: false },
 
   start(_ctx, raw) {
@@ -48,7 +50,7 @@ export const Trivia: GameModule<Q.Quiz> = {
   },
 
   action(ctx, s, actor, raw) {
-    const msg = raw as TriviaAct;
+    const msg = raw;
     const roster = rosterOf(ctx);
     const pid = actor.kind === "player" ? actor.pid : null;
     const needPlayer = () => {
@@ -142,6 +144,7 @@ export const project = (ctx: RoomCtx, s: Q.Quiz, viewer: Viewer): TriviaView => 
     idx: s.idx,
     total: s.slots.length,
     slot: slot ? { kind: slot.kind, cat: cat ? { name: cat.name, emoji: cat.emoji } : null, author: slot.kind === "family" ? slot.author : null, cards } : null,
+    deadline: s.phase === "question" ? s.closesAt : null,
     deadlines: s.deadlines,
     openedAt: s.openedAt,
     answered: Object.keys(s.answers),

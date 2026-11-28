@@ -6,11 +6,9 @@ import { defineMessageUnion } from "foldkit/message";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import * as P from "../../src/protocol";
-import { narration } from "./games/moonlight";
-import * as Family from "./games/familygame";
+import { uiForId } from "./games";
 import { beep, buzz, speak } from "./sound";
 import * as Cap from "./games/thinkingcap/update";
-import * as Trivia from "./games/trivia/update";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
 
@@ -32,14 +30,6 @@ export const Conn = defineTaggedUnion({
 });
 export type Conn = typeof Conn.Type;
 
-export const TriviaDraft = Schema.Struct({
-  open: Schema.Boolean,
-  kind: Schema.Literals(["who", "quiz"]),
-  text: Schema.String,
-  answer: Schema.String,
-  wrong: Schema.Array(Schema.String),
-});
-
 export const Model = Schema.Struct({
   route: Route,
   wsBase: Schema.String,
@@ -57,14 +47,12 @@ export const Model = Schema.Struct({
   codeInput: Schema.String,
   joinName: Schema.String,
   joinAvatar: Schema.String,
-  slipInput: Schema.String,
+  inputs: Schema.Record(Schema.String, Schema.String), // text fields in game screens, by key
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
-  triviaDraft: TriviaDraft, // a family question being written on this phone (Buzzer Trivia)
-  triviaLevelOpen: Schema.Boolean,
 });
 export type Model = typeof Model.Type;
 
@@ -111,18 +99,15 @@ export const Message = defineMessageUnion({
   OpenedPlayerMenu: { pid: Schema.String },
   ClosedPlayerMenu: {},
   ClickedStart: {},
-  ChangedSlip: { value: Schema.String },
-  SubmittedSlip: {},
+  ClickedStartGame: { id: Schema.String },
+  ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
+  // the view builds the act from the current text; update sends it and clears the field
+  SubmittedText: { key: Schema.String, act: P.ClientMsg },
+  ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
   ClickedHome: {},
   FailedSend: {},
   Completed: {},
   HidToast: { id: Schema.Number },
-  OpenedTriviaDraft: {},
-  ClosedTriviaDraft: {},
-  ChangedTriviaDraft: { field: Schema.String, value: Schema.String },
-  SubmittedTriviaDraft: {},
-  ToggledTriviaLevel: {},
-  ClickedSpeak: { text: Schema.String },
 });
 export type Message = typeof Message.Type;
 
@@ -135,10 +120,6 @@ export const G = (x: DistOmit<P.GameAct, "t" | "scope">) =>
 export const confirm = (key: string, act: P.ClientMsg) => Message.ClickedConfirm({ key, act });
 export const gameAct = (x: DistOmit<P.GameAct, "t" | "scope">) => ({ t: "act", scope: "game", ...x }) as P.GameAct;
 export const roomAct = (x: DistOmit<P.RoomAct, "t" | "scope">) => ({ t: "act", scope: "room", ...x }) as P.RoomAct;
-
-/** When the running game's clock next runs out (drives the ticking subscription and countdown beeps). */
-const deadlineOf = (g: P.GameView | null | undefined): number | null =>
-  !g ? null : g.kind === "trivia" ? Trivia.deadline(g) : g.deadline;
 
 // ---------- SOCKET RESOURCE ----------
 
@@ -271,15 +252,15 @@ export const Beep = Command.define("Beep", {
   messages: [Message.Completed],
   execute: ({ freq, dur, wave, vol }) => Effect.sync(() => (beep(freq, dur, wave as OscillatorType, vol), Message.Completed())),
 });
-const SpeakScript = Command.define("SpeakScript", {
-  args: { lines: Schema.Array(Schema.Struct({ text: Schema.String, at: Schema.Number })), offset: Schema.Number },
-  messages: [Message.Completed],
-  execute: ({ lines, offset }) => speakScript(lines, offset).pipe(Effect.as(Message.Completed())),
-});
 export const Buzz = Command.define("Buzz", {
   args: { pattern: Schema.Array(Schema.Number) },
   messages: [Message.Completed],
   execute: ({ pattern }) => Effect.sync(() => (buzz([...pattern]), Message.Completed())),
+});
+const SpeakScript = Command.define("SpeakScript", {
+  args: { lines: Schema.Array(Schema.Struct({ text: Schema.String, at: Schema.Number })), offset: Schema.Number },
+  messages: [Message.Completed],
+  execute: ({ lines, offset }) => speakScript(lines, offset).pipe(Effect.as(Message.Completed())),
 });
 const Speak = Command.define("Speak", {
   args: { text: Schema.String },
@@ -324,9 +305,8 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   let model: Model = {
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
-    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, slipInput: "",
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {},
     pickedGame: "namegame", opts: {}, menuPid: null, armed: null, motion: f.motion,
-    triviaDraft: Trivia.emptyDraft(), triviaLevelOpen: false,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -364,37 +344,23 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
   return { model: modifyFields(m, { conn: () => Conn.Fatal({ msg: text }) }), commands };
 };
 
-/** Sounds and buzzes for what changed between two server states. */
+/** Sounds, buzzes and speech for what changed between two server states, as declared by the game.
+ *  offset converts server-clock times to this device's clock. */
 const cues = (m: Model, prev: P.State | null, next: P.State, offset: number): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
-  if (g?.kind === "moonlight") {
-    const onTv = m.route._tag === "Host";
-    const before = pg?.kind === "moonlight" ? pg : null;
-    const out: Array<NonNullable<Ret["commands"]>[number]> = [];
-    const line = onTv ? narration(next.room, before, g) : null;
-    if (line) out.push(Speak({ text: line }));
-    if (!onTv && before && before.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push(Buzz({ pattern: [120, 80, 120] }));
-    return out;
-  }
+  if (!g) return [];
   const onTv = m.route._tag === "Host";
-  if (g?.kind === "familygame")
-    return Family.cues(onTv, pg?.kind === "familygame" ? pg : null, g, next).map((c) =>
-      c.kind === "beep" ? Beep(c) : c.kind === "buzz" ? Buzz({ pattern: c.pattern }) : SpeakScript({ lines: c.lines, offset }),
-    );
-  if (!g || !pg) return [];
-  if (g.kind === "thinkingcap") return pg.kind === "thinkingcap" ? Cap.cues(onTv, next.me?.id ?? null, pg, g) : [];
-  if (g.kind === "trivia") return pg.kind === "trivia" ? Trivia.cues(onTv, next.me?.id ?? null, pg, g) : [];
-  if (g.kind !== "namegame" || pg.kind !== "namegame") return [];
-  const out: Array<NonNullable<Ret["commands"]>[number]> = [];
-  if (onTv && g.phase === "turn" && g.turnGotCount > pg.turnGotCount)
-    out.push(Beep({ freq: 880, dur: 0.1, wave: "sine", vol: 0.25 }), Beep({ freq: 1320, dur: 0.15, wave: "sine", vol: 0.25 }));
-  if (pg.phase === "turn" && g.phase !== "turn") {
-    if (onTv) out.push(Beep({ freq: 180, dur: 0.6, wave: "sawtooth", vol: 0.3 }));
-    out.push(Buzz({ pattern: [200, 100, 200] }));
-  }
-  if (g.phase === "turn" && pg.phase !== "turn") out.push(Buzz({ pattern: [60] }));
-  if (next.me && g.giver === next.me.id && pg.giver !== next.me.id && g.phase === "ready") out.push(Buzz({ pattern: [100, 60, 100, 60, 300] }));
-  return out;
+  if (g.kind === "thinkingcap") return pg?.kind === "thinkingcap" ? Cap.cues(onTv, next.me?.id ?? null, pg, g) : [];
+  const before = pg && pg.kind === g.kind ? pg : null;
+  const list = uiForId(g.kind)?.cues?.(before, g, { onTv, me: next.me, state: next }) ?? [];
+  return list.map((c) => {
+    switch (c.kind) {
+      case "beep": return Beep({ freq: c.freq, dur: c.dur, wave: c.wave, vol: c.vol });
+      case "buzz": return Buzz({ pattern: c.pattern });
+      case "say": return Speak({ text: c.text });
+      case "speak": return SpeakScript({ lines: c.lines, offset });
+    }
+  });
 };
 
 const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
@@ -464,7 +430,7 @@ export const update = (model: Model, message: Message): Ret =>
     Ticked: ({ at }) => {
       const now = at + model.offset;
       const g = model.server?.game;
-      const deadline = deadlineOf(g);
+      const deadline = g && "deadline" in g ? g.deadline : null;
       const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
       const commands =
         model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question") && secs !== model.lastSec && secs > 0 && secs <= 5
@@ -473,16 +439,10 @@ export const update = (model: Model, message: Message): Ret =>
       return { model: modifyFields(model, { now: () => now, lastSec: () => secs }), commands };
     },
     Tilted: ({ dir }) => Cap.onTilt(model, dir),
-    OpenedTriviaDraft: () => ({ model: modifyFields(model, { triviaDraft: () => Trivia.emptyDraft(true), triviaLevelOpen: () => false }) }),
-    ClosedTriviaDraft: () => ({ model: modifyFields(model, { triviaDraft: () => Trivia.emptyDraft() }) }),
-    ChangedTriviaDraft: ({ field, value }) => ({ model: modifyFields(model, { triviaDraft: (d) => Trivia.editDraft(d, field, value) }) }),
-    SubmittedTriviaDraft: () => ({ model: modifyFields(model, { triviaDraft: () => Trivia.emptyDraft() }), commands: [send(Trivia.draftAct(model.triviaDraft))] }),
-    ToggledTriviaLevel: () => ({ model: modifyFields(model, { triviaLevelOpen: (o) => !o }) }),
-    ClickedSpeak: ({ text }) => ({ model, commands: [Speak({ text })] }),
     AnsweredMotion: ({ motion }) => ({ model: modifyFields(model, { motion: () => motion }) }),
     ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
     ClickedGameAct: ({ act }) => ({
-      model: act.a === "submit" ? modifyFields(model, { slipInput: () => "" }) : act.a === "pickLevel" ? modifyFields(model, { triviaLevelOpen: () => false }) : model,
+      model,
       commands: [send(act), Buzz({ pattern: [20] })],
     }),
     ClickedConfirm: ({ key, act }) =>
@@ -501,13 +461,17 @@ export const update = (model: Model, message: Message): Ret =>
       const opts = model.route._tag === "Host" ? { ...g.defaultOpts, ...model.opts } : g.defaultOpts;
       return { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts }))] };
     },
-    ChangedSlip: ({ value }) => ({ model: modifyFields(model, { slipInput: () => value.slice(0, 40) }) }),
-    SubmittedSlip: () => {
-      const text = model.slipInput.trim();
-      if (!text) return { model };
-      const act: P.GameAct = model.server?.game?.kind === "familygame" ? { t: "act", scope: "game", a: "answer", text } : gameAct({ a: "submit", text });
-      return { model: modifyFields(model, { slipInput: () => "" }), commands: [send(act)] };
+    ClickedStartGame: ({ id }) => {
+      // the helper's phone: start a specific game with the options it last ran with
+      const g = model.server?.room.games.find((x) => x.id === id);
+      return g ? { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts: g.defaultOpts }))] } : { model };
     },
+    ClickedSpeak: ({ text }) => ({ model, commands: [Speak({ text })] }),
+    ChangedText: ({ key, value, max }) => ({ model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: value.slice(0, max) }) }) }),
+    SubmittedText: ({ key, act }) =>
+      (model.inputs[key] ?? "").trim()
+        ? { model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: "" }) }), commands: [send(act), Buzz({ pattern: [20] })] }
+        : { model },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
@@ -553,7 +517,10 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
   clock: entry(
     { ticking: Schema.Boolean },
     {
-      modelToDependencies: (m) => ({ ticking: deadlineOf(m.server?.game) != null }),
+      modelToDependencies: (m) => {
+        const g = m.server?.game;
+        return { ticking: g != null && "deadline" in g && g.deadline != null };
+      },
       dependenciesToStream: ({ ticking }) =>
         ticking ? Stream.tick(Duration.millis(200)).pipe(Stream.map(() => Message.Ticked({ at: Date.now() }))) : Stream.empty,
     },
