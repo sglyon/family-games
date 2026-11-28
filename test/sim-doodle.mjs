@@ -1,0 +1,116 @@
+// End-to-end Doodle Relay against a running worker: N simulated phones in two crews,
+// a timed-out page, a player removed mid-game, the whole show with reactions, play again.
+// Usage: node test/sim-doodle.mjs [baseUrl] [players]
+import WebSocket from "ws";
+const BASE = process.argv[2] || "http://127.0.0.1:8787";
+const N = Number(process.argv[3] || 9);
+const WS = BASE.replace(/^http/, "ws");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } else console.log("ok -", m); };
+
+function client(url) {
+  const ws = new WebSocket(url);
+  const c = { ws, state: null, errors: [], waiters: [] };
+  ws.on("message", (d) => {
+    const m = JSON.parse(d.toString());
+    if (m.t === "state") c.state = m;
+    if (m.t === "error") c.errors.push(m.msg);
+    c.waiters = c.waiters.filter((w) => !w());
+  });
+  c.open = new Promise((r, j) => { ws.on("open", r); ws.on("error", j); });
+  c.act = (a, extra = {}, scope = "room") => ws.send(JSON.stringify({ t: "act", scope, a, ...extra }));
+  c.g = (a, extra) => c.act(a, extra, "game");
+  c.until = (pred, ms = 5000) => new Promise((res, rej) => {
+    if (c.state && pred(c.state)) return res(c.state);
+    const t = setTimeout(() => rej(new Error("timeout; phase=" + c.state?.game?.phase + " " + JSON.stringify({ step: c.state?.game?.step, crews: c.state?.game?.crews, task: c.state?.game?.task && { ...c.state.game.task, sketch: undefined } }))), ms);
+    c.waiters.push(() => { if (c.state && pred(c.state)) { clearTimeout(t); res(c.state); return true; } return false; });
+  });
+  return c;
+}
+
+const sketch = (i) => ({ strokes: [{ c: i % 9, w: 1, d: `M${50 + i} 50L${200 + i} 300L400 ${100 + i}` }] });
+
+const { code, hostToken } = await (await fetch(`${BASE}/api/rooms`, { method: "POST" })).json();
+const host = client(`${WS}/ws/${code}?role=host&token=${hostToken}`);
+await host.open;
+const players = [];
+for (let i = 0; i < N; i++) {
+  const p = client(`${WS}/ws/${code}?role=player&name=D${i}&avatar=${encodeURIComponent("🦊")}`);
+  await p.open; players.push(p);
+}
+await host.until((s) => s.room.players.length === N);
+assert(host.state.room.games.some((g) => g.id === "doodle"), "Doodle Relay is in the lobby list");
+
+host.act("startGame", { game: "doodle", opts: { pace: "off", crewSize: 5, starters: "silly" } });
+await host.until((s) => s.game?.kind === "doodle" && s.game.phase === "pick");
+const crewSizes = host.state.game.crews.map((c) => c.members.length).sort();
+assert(crewSizes.join() === "4,5", `9 players make two crews (${crewSizes})`);
+
+host.g("fillRandom"); host.g("bogus");
+await sleep(150);
+assert(host.state.game.phase === "pick", "other games' acts are ignored");
+
+for (const [i, p] of players.entries()) {
+  await p.until((s) => s.game?.phase === "pick" && s.game.choices.length === 3);
+  if (i === 0) p.g("writeStarter", { text: "A cat on the moon" });
+  else p.g("pickStarter", { index: i % 3 });
+}
+await host.until((s) => s.game.phase === "play" && s.game.step === 0);
+assert(players[0].state.game.task.words.text === "A cat on the moon", "you draw your own starter first");
+assert(host.state.game.task === null, "the TV never sees a task");
+
+// Remove a player mid-game: their pages fill themselves.
+const gone = players.pop();
+host.act("kick", { pid: gone.state.me.id });
+
+let steps = 0;
+while (host.state.game.phase === "play") {
+  const step = host.state.game.step;
+  for (const p of players) await p.until((s) => s.game.phase === "reveal" || (s.game.phase === "play" && s.game.step === step));
+  for (const [i, p] of players.entries()) {
+    const t = p.state.game.task;
+    if (!t) continue;
+    if (step === 1 && i === 1) continue; // this one runs out of time
+    if (t.kind === "sketch") p.g("submitSketch", { book: t.book, page: t.page, sketch: sketch(i) });
+    else p.g("submitGuess", { book: t.book, page: t.page, words: { text: `guess ${step}.${i}` } });
+  }
+  if (step === 1) {
+    await sleep(200);
+    assert(host.state.game.step === 1, "the step waits for the missing guess");
+    host.g("hurry");
+    await host.until((s) => s.game.phase === "play" && s.game.deadline !== null);
+    assert(host.state.game.deadline - Date.now() < 21_000, "hurry sets a 20 second clock");
+    // The server fills it at the deadline plus grace; the sim doesn't wait that long:
+    // the late phone hands in now (as a phone does when its clock hits zero).
+    const late = players[1].state.game.task;
+    players[1].g("submitGuess", { book: late.book, page: late.page, words: { text: "late guess" } });
+  }
+  await host.until((s) => s.game.phase !== "play" || s.game.step !== step, 8000);
+  steps++;
+}
+assert(host.state.game.phase === "reveal", `the relay ends in the show after ${steps} steps`);
+
+let pages = 0;
+while (host.state.game.phase === "reveal") {
+  const g = host.state.game;
+  if (g.book.shown >= 0) {
+    pages++;
+    for (const p of players) p.g("react", { reaction: "laugh" });
+  }
+  const before = `${g.bookIndex}:${g.book.shown}`;
+  host.g("nextPage");
+  await host.until((s) => s.game.phase !== "reveal" || `${s.game.bookIndex}:${s.game.book.shown}` !== before);
+}
+assert(host.state.game.phase === "over", `the show walked ${pages} pages`);
+assert(host.state.game.favorites.length > 0, "the crowd has favorites");
+assert(host.state.game.books.length === N, "every sketchbook is listed at the end");
+
+host.g("playAgain");
+await host.until((s) => s.game.phase === "pick");
+assert(host.state.game.crews.flatMap((c) => c.members).length === N - 1, "play again reseats the players still here");
+host.act("endGame");
+await host.until((s) => s.game === null);
+const errs = [...host.errors, ...players.flatMap((p) => p.errors)];
+assert(errs.length === 0, `no errors (${errs.join("; ")})`);
+console.log("ALL PASSED");
+process.exit(0);

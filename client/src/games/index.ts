@@ -1,5 +1,6 @@
 import type * as P from "../../../src/protocol";
 import { CharadesUi } from "./charades";
+import { DoodleUi } from "./doodle/view";
 import * as Family from "./familygame";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
 import { NameGameUi } from "./namegame";
@@ -60,6 +61,7 @@ export const GAME_UIS: GameUis = {
   moonlight: MoonlightUi,
   familygame: FamilyGameUi,
   trivia: TriviaUi,
+  doodle: DoodleUi,
   oddoneout: OddOneOutUi,
 };
 

@@ -1,7 +1,7 @@
 // Game Night client: Model, Messages, update, Commands, socket resource, Subscriptions.
 // One program renders both the TV host screen and the phone controller.
 import { Duration, Effect, Option, Queue, Schema, Stream } from "effect";
-import { Command, ManagedResource, Runtime, Subscription, type Update } from "foldkit";
+import { Command, ManagedResource, Runtime, Subscription, Update } from "foldkit";
 import { defineMessageUnion } from "foldkit/message";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
@@ -9,6 +9,8 @@ import * as P from "../../src/protocol";
 import { uiForId } from "./games";
 import { beep, buzz, speak } from "./sound";
 import * as Cap from "./games/thinkingcap/update";
+import * as Pad from "./games/doodle/pad";
+import * as Doodle from "./games/doodle/state";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
 
@@ -48,6 +50,7 @@ export const Model = Schema.Struct({
   joinName: Schema.String,
   joinAvatar: Schema.String,
   inputs: Schema.Record(Schema.String, Schema.String), // text fields in game screens, by key
+  doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
@@ -104,6 +107,7 @@ export const Message = defineMessageUnion({
   // the view builds the act from the current text; update sends it and clears the field
   SubmittedText: { key: Schema.String, act: P.ClientMsg },
   ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
+  GotDoodleMessage: { message: Doodle.Message },
   ClickedHome: {},
   FailedSend: {},
   Completed: {},
@@ -297,6 +301,22 @@ const wsUrl = (m: Pick<Model, "wsBase">, code: string, q: Record<string, string>
 
 export type Ret = Update.Return<Model, Message, SocketService>;
 
+const foldDoodle = Update.foldChild({
+  update: Doodle.update,
+  read: (m: Model) => Option.some(m.doodle),
+  write: (m: Model, doodle: Doodle.Model) => modifyFields(m, { doodle: () => doodle }),
+  toParentMessage: (message: Doodle.Message) => Message.GotDoodleMessage({ message }),
+  foldOutMessage: (out: Doodle.OutMessage) => (m: Model) =>
+    Doodle.OutMessage.match<Ret>(out, { Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }) }),
+});
+
+/** Doodle Relay: a phone whose step clock ran out hands in what it has (the server waits a short grace). */
+const doodleDeadline = (m: Model): Ret => {
+  const g = m.server?.game;
+  if (m.route._tag !== "Player" || g?.kind !== "doodle" || g.phase !== "play" || !g.task || g.deadline === null || m.now < g.deadline) return { model: m };
+  return foldDoodle(m, Doodle.Message.ReachedDeadline({ book: g.task.book, page: g.task.page, kind: g.task.kind }));
+};
+
 const connect = (m: Model, url: string): Model =>
   modifyFields(m, { conn: () => Conn.Connecting({ url }), connectUrl: () => url, retry: () => 0 });
 
@@ -305,7 +325,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   let model: Model = {
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
-    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {},
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, armed: null, motion: f.motion,
   };
   if (route._tag === "Host") {
@@ -433,10 +453,11 @@ export const update = (model: Model, message: Message): Ret =>
       const deadline = g && "deadline" in g ? g.deadline : null;
       const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
       const commands =
-        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question" || g?.phase === "clues") && secs !== model.lastSec && secs > 0 && secs <= 5
+        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question" || g?.phase === "play" || g?.phase === "clues") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
-      return { model: modifyFields(model, { now: () => now, lastSec: () => secs }), commands };
+      const next = doodleDeadline(modifyFields(model, { now: () => now, lastSec: () => secs }));
+      return { model: next.model, commands: [...commands, ...(next.commands ?? [])] };
     },
     Tilted: ({ dir }) => Cap.onTilt(model, dir),
     AnsweredMotion: ({ motion }) => ({ model: modifyFields(model, { motion: () => motion }) }),
@@ -476,6 +497,7 @@ export const update = (model: Model, message: Message): Ret =>
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
+    GotDoodleMessage: ({ message }) => foldDoodle(model, message),
   });
 
 // ---------- SUBSCRIPTIONS ----------
@@ -537,6 +559,19 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
     {
       modelToDependencies: (m) => ({ on: m.motion === "ask" }),
       dependenciesToStream: ({ on }) => (on ? motionAnswers().pipe(Stream.map((motion) => Message.AnsweredMotion({ motion }))) : Stream.empty),
+    },
+  ),
+  // Doodle Relay: a finger that slides off the drawing pad and lets go still ends the stroke.
+  penUp: entry(
+    { down: Schema.Boolean },
+    {
+      modelToDependencies: (m) => ({ down: m.doodle.pad.live !== null }),
+      dependenciesToStream: ({ down }) =>
+        down
+          ? Stream.merge(Stream.fromEventListener(window, "pointerup"), Stream.fromEventListener(window, "pointercancel")).pipe(
+              Stream.map(() => Message.GotDoodleMessage({ message: Doodle.Message.GotPadMessage({ message: Pad.Message.LiftedPen() }) })),
+            )
+          : Stream.empty,
     },
   ),
   wake: entry(
