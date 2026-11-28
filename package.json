@@ -12,7 +12,8 @@
     "sim": "node test/sim.mjs && node test/sim-charades.mjs",
     "e2e:thinkingcap": "node test/e2e-thinkingcap.mjs",
     "e2e:moonlight": "node test/e2e-moonlight.mjs",
-    "sim:familygame": "node test/sim-familygame.mjs"
+    "sim:familygame": "node test/sim-familygame.mjs",
+    "sim:oddoneout": "node test/sim-oddoneout.mjs"
   },
   "keywords": [],
   "author": "",

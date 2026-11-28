@@ -3,6 +3,7 @@ import { Charades } from "./charades";
 import { Moonlight } from "./moonlight";
 import { FamilyGame } from "./familygame";
 import { NameGame } from "./namegame";
+import { OddOneOut } from "./oddoneout";
 import { ThinkingCap } from "./thinkingcap";
 import { Trivia } from "./trivia";
 
@@ -14,4 +15,5 @@ export const GAMES: Record<string, GameModule> = {
   [Trivia.id]: Trivia,
   [Moonlight.id]: Moonlight,
   [FamilyGame.id]: FamilyGame,
+  [OddOneOut.id]: OddOneOut,
 };

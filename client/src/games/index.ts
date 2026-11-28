@@ -4,6 +4,7 @@ import * as Family from "./familygame";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
 import { NameGameUi } from "./namegame";
 import { TriviaUi } from "./trivia/view";
+import { OddOneOutUi } from "./oddoneout/view";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -59,6 +60,7 @@ export const GAME_UIS: GameUis = {
   moonlight: MoonlightUi,
   familygame: FamilyGameUi,
   trivia: TriviaUi,
+  oddoneout: OddOneOutUi,
 };
 
 /** The UI for a server game view, typed to that view. */
