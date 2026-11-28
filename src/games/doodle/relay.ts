@@ -1,0 +1,344 @@
+// Doodle Relay, the domain model.
+//
+// Ubiquitous language:
+//   Crew       a group of players who pass sketchbooks around a circle (big rooms split into crews)
+//   Sketchbook one per player; it starts with that player's Starter (words to draw)
+//   Page       what one player adds to a book on one Step: a Sketch of the words before it,
+//              or a Guess (words) of the sketch before it
+//   Step       one pass of every book to the next crew member; all crews move in lockstep
+//   Show       the reveal on the TV, one page at a time, while phones send Reactions
+//
+// The RelayState is the aggregate root, persisted by the room as plain JSON. Every rule
+// lives in the command functions below; the GameModule adapter (./module.ts) only routes.
+import { ActionError } from "../../types";
+import { MAX_SKETCH_CHARS, type DoodleOpts, type Pace, type Reaction, type Reactions, type Sketch, type Words } from "./protocol";
+import { deckFor } from "./starters";
+
+export class Refusal extends ActionError {}
+
+/** Reaction counts on a page (mutable inside the aggregate). */
+export type Tally = { -readonly [K in keyof Reactions]: number };
+
+export interface SketchPage { kind: "sketch"; by: string; sketch: Sketch | null; reactions: Tally }
+export interface GuessPage { kind: "guess"; by: string; words: Words; auto: boolean; reactions: Tally }
+export type Page = SketchPage | GuessPage;
+
+export interface Book { id: string; owner: string; starter: Words | null; pages: Page[] }
+
+export type Phase = "pick" | "play" | "reveal" | "over";
+
+export interface RelayState {
+  phase: Phase;
+  opts: DoodleOpts;
+  crews: string[][]; // pass order within each crew
+  books: Record<string, Book>; // keyed by book id
+  bookOf: Record<string, string>; // owner pid -> book id
+  choices: Record<string, Words[]>;
+  gone: string[]; // players removed mid-game; their pages fill themselves
+  step: number;
+  deadline: number | null;
+  show: { book: number; page: number }; // page -1 = the starter card
+  reacted: Record<string, number>; // `${book}:${page}:${pid}` -> taps used
+  seq: number;
+}
+
+export const CHOICES = 3;
+export const GRACE_MS = 4000; // phones hand in what they have at the deadline; the server waits this long
+export const HURRY_MS = 20_000;
+export const MAX_REACTIONS = 5; // per player per page
+export const MAX_WORDS = 40;
+
+const PACES: Record<Pace, { sketch: number; guess: number } | null> = {
+  quick: { sketch: 60, guess: 25 },
+  normal: { sketch: 90, guess: 40 },
+  relaxed: { sketch: 150, guess: 60 },
+  off: null,
+};
+
+const noReactions = (): Tally => ({ laugh: 0, love: 0, wow: 0 });
+const total = (r: Reactions) => r.laugh + r.love + r.wow;
+
+function shuffle<T>(a: T[], rnd = Math.random): T[] {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ---------- pure rules (side-effect free) ----------
+
+export const parseOpts = (raw: Record<string, unknown>): DoodleOpts => {
+  const pace = (["quick", "normal", "relaxed", "off"] as const).find((p) => p === raw.pace) ?? "normal";
+  const n = Math.round(Number(raw.crewSize));
+  const crewSize = Number.isFinite(n) ? Math.min(10, Math.max(3, n)) : 6;
+  const starters = raw.starters === "silly" ? "silly" : "simple";
+  return { pace, crewSize, starters };
+};
+
+/** Split players into the fewest crews of at most `target`, sizes as even as possible. */
+export const formCrews = (pids: ReadonlyArray<string>, target: number): string[][] => {
+  if (pids.length === 0) return [];
+  const count = Math.ceil(pids.length / target);
+  const crews: string[][] = Array.from({ length: count }, () => []);
+  pids.forEach((p, i) => crews[i % count].push(p));
+  return crews;
+};
+
+export const stepsOf = (s: Pick<RelayState, "crews">) => Math.max(0, ...s.crews.map((c) => c.length));
+export const kindOf = (step: number): "sketch" | "guess" => (step % 2 === 0 ? "sketch" : "guess");
+
+/** Who fills page `step` of a book: the member `step` seats after the owner. */
+export const holderOf = (crew: ReadonlyArray<string>, owner: string, step: number) =>
+  crew[(crew.indexOf(owner) + step) % crew.length];
+
+/** Which book a player holds on a step (null when their crew has already finished). */
+export const bookHeldBy = (s: RelayState, pid: string, step = s.step): Book | null => {
+  const crew = s.crews.find((c) => c.includes(pid));
+  if (!crew || step >= crew.length) return null;
+  const owner = crew[(crew.indexOf(pid) - step + crew.length * 2) % crew.length];
+  return s.books[s.bookOf[owner]] ?? null;
+};
+
+/** The words a sketch on page `page` should draw: the starter, or the guess before it. */
+export const wordsBefore = (b: Book, page: number): Words => {
+  for (let k = page - 1; k >= 0; k--) {
+    const p = b.pages[k];
+    if (p.kind === "guess") return p.words;
+  }
+  return b.starter ?? { text: "Anything you like" };
+};
+
+export type Task =
+  | { kind: "sketch"; book: Book; page: number; words: Words }
+  | { kind: "guess"; book: Book; page: number; sketch: Sketch | null };
+
+/** What a player still has to do this step, or null if handed in / not playing. */
+export const taskOf = (s: RelayState, pid: string): Task | null => {
+  if (s.phase !== "play") return null;
+  const b = bookHeldBy(s, pid);
+  if (!b || b.pages.length > s.step) return null;
+  if (kindOf(s.step) === "sketch") return { kind: "sketch", book: b, page: s.step, words: wordsBefore(b, s.step) };
+  const prev = b.pages[s.step - 1];
+  return { kind: "guess", book: b, page: s.step, sketch: prev?.kind === "sketch" ? prev.sketch : null };
+};
+
+export const isPlaying = (s: RelayState, pid: string) => s.crews.some((c) => c.includes(pid));
+
+/** Has everyone who holds a book this step handed in their page? */
+export const stepComplete = (s: RelayState) =>
+  s.crews.every((crew) => s.step >= crew.length || crew.every((pid) => (bookHeldBy(s, pid)?.pages.length ?? 0) > s.step));
+
+export const sketchSize = (sk: Sketch) => sk.strokes.reduce((n, st) => n + st.d.length, 0);
+
+export const cleanWords = (w: Words): Words | null => {
+  const text = w.text.replace(/\s+/g, " ").trim().slice(0, MAX_WORDS);
+  if (!text) return null;
+  const emoji = w.emoji && [...w.emoji].length <= 8 ? w.emoji : undefined;
+  return emoji ? { text, emoji } : { text };
+};
+
+// ---------- factory ----------
+
+let idSeq = 0;
+const newId = () => `b${Date.now().toString(36)}${(idSeq++).toString(36)}`;
+
+export const newRelay = (players: ReadonlyArray<string>, opts: DoodleOpts, rnd = Math.random): RelayState => {
+  const order = shuffle([...players], rnd);
+  const s: RelayState = {
+    phase: "pick", opts, crews: formCrews(order, opts.crewSize), books: {}, bookOf: {}, choices: {},
+    gone: [], step: 0, deadline: null, show: { book: 0, page: -1 }, reacted: {}, seq: 0,
+  };
+  const deck = shuffle([...deckFor(opts.starters)], rnd);
+  for (const pid of order) addReader(s, pid, deck);
+  return s;
+};
+
+/** Seat a player: their own book plus three starter cards to choose from. */
+function addReader(s: RelayState, pid: string, deck: Words[] = shuffle([...deckFor(s.opts.starters)])) {
+  const taken = new Set(Object.values(s.choices).flat().map((w) => w.text));
+  const fresh = deck.filter((w) => !taken.has(w.text));
+  s.choices[pid] = (fresh.length >= CHOICES ? fresh : deck).slice(0, CHOICES);
+  const id = newId();
+  s.books[id] = { id, owner: pid, starter: null, pages: [] };
+  s.bookOf[pid] = id;
+}
+
+// ---------- commands ----------
+
+export interface Clock { now: number }
+
+const need = (ok: boolean, why: string) => {
+  if (!ok) throw new Refusal(why);
+};
+
+export function pickStarter(s: RelayState, pid: string, words: Words, c: Clock) {
+  need(s.phase === "pick", "Starters are already picked");
+  const b = s.books[s.bookOf[pid]];
+  need(!!b, "You're not in this game. Next one!");
+  const w = cleanWords(words);
+  need(!!w, "Type something to draw");
+  b.starter = w;
+  s.seq++;
+  if (Object.values(s.books).every((x) => x.starter)) beginStep(s, 0, c);
+}
+
+export function pickChoice(s: RelayState, pid: string, index: number, c: Clock) {
+  const w = s.choices[pid]?.[index];
+  need(!!w, "Pick one of the cards");
+  pickStarter(s, pid, w!, c);
+}
+
+export function pickForEveryone(s: RelayState, c: Clock) {
+  need(s.phase === "pick", "Not now");
+  for (const b of Object.values(s.books)) if (!b.starter) b.starter = s.choices[b.owner]?.[0] ?? { text: "A happy monster", emoji: "👾" };
+  beginStep(s, 0, c);
+}
+
+function beginStep(s: RelayState, step: number, c: Clock) {
+  s.phase = "play";
+  s.step = step;
+  const pace = PACES[s.opts.pace];
+  s.deadline = pace ? c.now + pace[kindOf(step)] * 1000 : null;
+  s.seq++;
+  for (const pid of s.gone) fillFor(s, pid);
+  settle(s, c);
+}
+
+/** Move on while the current step is complete (a step can complete instantly when the
+ *  only holders are players who left). */
+function settle(s: RelayState, c: Clock) {
+  if (s.phase !== "play" || !stepComplete(s)) return;
+  if (s.step + 1 >= stepsOf(s)) {
+    s.phase = "reveal";
+    s.deadline = null;
+    s.show = { book: 0, page: -1 };
+    s.seq++;
+    return;
+  }
+  beginStep(s, s.step + 1, c);
+}
+
+export function submitSketch(s: RelayState, pid: string, bookId: string, page: number, sketch: Sketch, c: Clock) {
+  const t = taskOf(s, pid);
+  if (!t || t.book.id !== bookId || t.page !== page) return; // late or repeated hand-in: ignore quietly
+  need(t.kind === "sketch", "This page needs a guess");
+  need(sketchSize(sketch) <= MAX_SKETCH_CHARS, "That drawing is too big. Try fewer scribbles!");
+  t.book.pages.push({ kind: "sketch", by: pid, sketch: sketch.strokes.length ? sketch : null, reactions: noReactions() });
+  s.seq++;
+  settle(s, c);
+}
+
+export function submitGuess(s: RelayState, pid: string, bookId: string, page: number, words: Words, c: Clock) {
+  const t = taskOf(s, pid);
+  if (!t || t.book.id !== bookId || t.page !== page) return;
+  need(t.kind === "guess", "This page needs a drawing");
+  const w = cleanWords(words);
+  need(!!w, "Type your guess, or pick a picture");
+  t.book.pages.push({ kind: "guess", by: pid, words: w!, auto: false, reactions: noReactions() });
+  s.seq++;
+  settle(s, c);
+}
+
+/** A page nobody handed in: a blank sketch, or the words carried forward unchanged. */
+function fillFor(s: RelayState, pid: string) {
+  const t = taskOf(s, pid);
+  if (!t) return;
+  if (t.kind === "sketch") t.book.pages.push({ kind: "sketch", by: pid, sketch: null, reactions: noReactions() });
+  else t.book.pages.push({ kind: "guess", by: pid, words: wordsBefore(t.book, t.page - 1), auto: true, reactions: noReactions() });
+}
+
+export function hurry(s: RelayState, c: Clock) {
+  need(s.phase === "play", "Not now");
+  s.deadline = Math.min(s.deadline ?? Infinity, c.now + HURRY_MS);
+  s.seq++;
+}
+
+/** Apply an expired deadline: fill every missing page and move on. */
+export function tick(s: RelayState, c: Clock) {
+  if (s.phase !== "play" || s.deadline === null || c.now < s.deadline + GRACE_MS) return;
+  for (const crew of s.crews) for (const pid of crew) fillFor(s, pid);
+  settle(s, c);
+}
+
+export const nextAlarm = (s: RelayState) => (s.phase === "play" && s.deadline !== null ? s.deadline + GRACE_MS : null);
+
+export const bookOrder = (s: RelayState): Book[] => s.crews.flat().map((pid) => s.books[s.bookOf[pid]]).filter(Boolean);
+
+export function nextPage(s: RelayState) {
+  need(s.phase === "reveal", "Not now");
+  const books = bookOrder(s);
+  const b = books[s.show.book];
+  if (b && s.show.page < b.pages.length - 1) s.show = { book: s.show.book, page: s.show.page + 1 };
+  else nextBook(s, books.length);
+  s.seq++;
+}
+
+export function skipBook(s: RelayState) {
+  need(s.phase === "reveal", "Not now");
+  nextBook(s, bookOrder(s).length);
+  s.seq++;
+}
+
+function nextBook(s: RelayState, count: number) {
+  if (s.show.book + 1 >= count) s.phase = "over";
+  else s.show = { book: s.show.book + 1, page: -1 };
+}
+
+export const reactionsLeft = (s: RelayState, pid: string) => {
+  const b = bookOrder(s)[s.show.book];
+  if (s.phase !== "reveal" || !b || s.show.page < 0) return 0;
+  return MAX_REACTIONS - (s.reacted[`${b.id}:${s.show.page}:${pid}`] ?? 0);
+};
+
+export function react(s: RelayState, pid: string, r: Reaction) {
+  if (reactionsLeft(s, pid) <= 0) return; // out of taps, or nothing on show: ignore
+  const b = bookOrder(s)[s.show.book];
+  const key = `${b.id}:${s.show.page}:${pid}`;
+  s.reacted[key] = (s.reacted[key] ?? 0) + 1;
+  b.pages[s.show.page].reactions[r]++;
+  s.seq++;
+}
+
+export interface FavoritePage { book: Book; page: Page }
+
+/** The crowd's favorite pages, most reactions first (sketches win ties). */
+export const favorites = (s: RelayState, n = 3): FavoritePage[] =>
+  bookOrder(s)
+    .flatMap((book) => book.pages.map((page) => ({ book, page })))
+    .filter((f) => total(f.page.reactions) > 0 && !(f.page.kind === "sketch" && !f.page.sketch))
+    .sort((a, b) => total(b.page.reactions) - total(a.page.reactions) || (a.page.kind === "sketch" ? -1 : 1) - (b.page.kind === "sketch" ? -1 : 1))
+    .slice(0, n);
+
+/** The last words a book ended on (its final guess), if any. */
+export const endingOf = (b: Book): Words | null => {
+  const last = b.pages[b.pages.length - 1];
+  return last?.kind === "guess" ? last.words : null;
+};
+
+// ---------- membership changes ----------
+
+/** Someone joined mid-game: during the pick they take a seat in the smallest crew;
+ *  later they sit this one out and play the next. */
+export function join(s: RelayState, pid: string) {
+  if (s.phase !== "pick" || isPlaying(s, pid)) return;
+  const crew = s.crews.reduce((a, b) => (b.length < a.length ? b : a), s.crews[0] ?? []);
+  if (!s.crews.length) s.crews.push(crew);
+  crew.push(pid);
+  addReader(s, pid);
+  s.seq++;
+}
+
+export function leave(s: RelayState, pid: string, c: Clock) {
+  if (!isPlaying(s, pid) || s.gone.includes(pid)) return;
+  s.gone.push(pid);
+  if (s.phase === "pick") {
+    const b = s.books[s.bookOf[pid]];
+    if (b && !b.starter) b.starter = s.choices[pid]?.[0] ?? { text: "A happy monster", emoji: "👾" };
+    if (Object.values(s.books).every((x) => x.starter)) beginStep(s, 0, c);
+  } else if (s.phase === "play") {
+    fillFor(s, pid);
+    settle(s, c);
+  }
+  s.seq++;
+}
