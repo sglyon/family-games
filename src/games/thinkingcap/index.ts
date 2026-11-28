@@ -73,6 +73,7 @@ export const ThinkingCap: GameModule<ThinkingCapState> = {
   emoji: "🧢",
   blurb: "Phone on your forehead. Your team gives clues. Tip down if you got it, up to pass.",
   minPlayers: 2,
+  decodeAct,
   defaultOpts: { turnSeconds: 60, turnsPerTeam: 3, deck: "mix" },
 
   start(ctx, raw) {
