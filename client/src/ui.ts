@@ -2,6 +2,7 @@
 // the spinner timer (pie), team board lanes (pile), name tags.
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../src/protocol";
+import type { Cue, CueCtx } from "./games/types";
 import type { Message } from "./main";
 
 type H = HtmlBuilder<Message>;
@@ -9,6 +10,10 @@ type H = HtmlBuilder<Message>;
 // One stroke family (24 grid, 2.6 round) for every control icon.
 const ICONS = {
   play: ["M8 5.2v13.6L19 12z"],
+  paw: ["M12 13c-3 0-5.5 2.6-5.5 4.8 0 1.6 1.4 2.4 3 2.1 1-.2 1.6-.6 2.5-.6s1.5.4 2.5.6c1.6.3 3-.5 3-2.1C17.5 15.6 15 13 12 13z", "M6 9.5a1.6 2 0 1 0 .1 0", "M9.8 5.5a1.7 2.1 0 1 0 .1 0", "M14.2 5.5a1.7 2.1 0 1 0 .1 0", "M18 9.5a1.6 2 0 1 0 .1 0"],
+  person: ["M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z", "M5 20.5c.6-4.2 3.3-6.5 7-6.5s6.4 2.3 7 6.5"],
+  box: ["M4 8.5l8-4 8 4v8l-8 4-8-4z", "M4 8.5l8 4 8-4", "M12 12.5v8"],
+  ball: ["M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z", "M3.8 10c3 1.6 5.4 4.6 6.2 10.3", "M14 3.7c-.6 4.2 1.3 8 6.4 9.6"],
   check: ["M4.5 12.8l5 5L19.5 6.8"],
   skip: ["M5 6l6.5 6L5 18", "M12.5 6l6.5 6-6.5 6"],
   undo: ["M9 14L4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"],
@@ -70,8 +75,10 @@ export const hat = (h: H, count: number | null, size: string, cls = ""): Html =>
   );
 
 /** Turn timer: a board-game spinner whose teal wedge shrinks. Readable without the number. */
-/** What the spinner needs from any timed game. */
-export type Clock = { readonly turnMs: number; readonly deadline: number | null; readonly pausedLeft: number | null };
+/** Anything with a turn clock. */
+export interface Clock { turnMs: number; pausedLeft: number | null; deadline: number | null }
+/** Anything with team scores and a team whose turn it is. */
+export interface Scored { totals: ReadonlyArray<number>; teamTurn: number; giver: string | null }
 
 export const pie = (h: H, g: Clock, now: number, cls = "", inner?: Html): Html => {
   const total = Math.max(1, g.turnMs);
@@ -99,9 +106,9 @@ export const teamOf = (room: P.RoomView, i: number | null): P.Team =>
   (i === null ? undefined : room.teams[i]) ?? { name: "?", emoji: "❔", color: "#6a6f96" };
 
 /** A team's lane on the board: one square per name caught, the pawn on the latest. */
-export const pile = (h: H, room: P.RoomView, g: { readonly totals: ReadonlyArray<number> }, i: number, turn: boolean, len = 12): Html => {
+export const pile = (h: H, room: P.RoomView, totals: ReadonlyArray<number>, i: number, turn: boolean, len = 12): Html => {
   const t = teamOf(room, i);
-  const n = g.totals[i] ?? 0;
+  const n = totals[i] ?? 0;
   return h.div(
     [h.Class(`lane ${turn ? "turn" : ""}`), h.Style({ "--team": t.color })],
     [
@@ -125,6 +132,128 @@ export const tag = (h: H, p: P.PlayerView, room: P.RoomView, attrs: ReturnType<H
       p.connected ? null : h.span([h.Class("zz"), h.AriaLabel("phone asleep")], [icon(h, "moon")]),
     ],
   );
+
+export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+export const say = (h: H, big: string, small?: string, size: "h1" | "h2" = "h2"): Html =>
+  h.div([h.Class("say")], [h[size]([], [big]), small ? h.p([], [small]) : null]);
+
+export const teamPill = (h: H, room: P.RoomView, team: number): Html => {
+  const t = teamOf(room, team);
+  return h.span([h.Class("pill"), h.Style({ "--team": t.color })], [h.span([], [t.emoji]), t.name]);
+};
+
+/** The player whose turn it is, in their team color. */
+export const giverTag = (h: H, room: P.RoomView, g: Scored, cls = ""): Html => {
+  const p = room.players.find((x) => x.id === g.giver);
+  const t = teamOf(room, g.teamTurn);
+  return h.div(
+    [h.Class(`giver-tag ${cls}`), h.Style({ "--team": t.color })],
+    [
+      h.span([h.Class("av")], [p?.avatar ?? "?"]),
+      h.div([], [h.b([], [p?.name ?? "Someone"]), h.small([], [`${t.emoji} ${t.name}`, p && !p.connected ? " · phone asleep" : ""])]),
+    ],
+  );
+};
+
+/** TV layout for team games: the score board along the bottom, the action above it. */
+export const stage = (h: H, room: P.RoomView, g: Pick<Scored, "totals" | "teamTurn">, center: Html[], highlight: boolean): Html => {
+  const ids = room.teams.map((_, i) => i).filter((i) => i < g.totals.length);
+  const len = Math.max(20, Math.ceil((Math.max(...g.totals) + 1) / 20) * 20); // full rows of 20
+  return h.div(
+    [h.Class("stage")],
+    [
+      h.div([h.Class("board")], ids.map((i) => pile(h, room, g.totals, i, highlight && g.teamTurn === i, len))),
+      h.div([h.Class("stage-center")], center),
+    ],
+  );
+};
+
+export type SlipView = { readonly text: string; readonly emoji?: string | undefined };
+export const slips = (h: H, got: ReadonlyArray<SlipView>, cls = ""): Html =>
+  got.length
+    ? h.div(
+        [h.Class(`slips ${cls}`)],
+        got.map((x, k) => h.span([h.Class("slip dropped"), h.Style({ "animation-delay": `${k * 70}ms` })], [x.emoji ? `${x.emoji} ` : "", x.text])),
+      )
+    : null;
+
+export const confetti = (h: H, room: P.RoomView): Html =>
+  h.div(
+    [h.Class("confetti"), h.AriaHidden(true)],
+    Array.from({ length: 36 }, (_, k) =>
+      h.i(
+        [
+          h.Style({
+            left: `${(k * 37) % 100}%`,
+            background: [...room.teams.map((t) => t.color), "#ffc531", "#ff5fa2", "#fff8e9"][k % (room.teams.length + 3)],
+            "animation-duration": `${4 + ((k * 13) % 5)}s`,
+            "animation-delay": `${-((k * 7) % 6)}s`,
+          }),
+        ],
+        [],
+      ),
+    ),
+  );
+
+export const winners = (totals: ReadonlyArray<number>): number[] => {
+  const max = Math.max(...totals);
+  return totals.flatMap((v, i) => (v === max ? [i] : []));
+};
+
+/** The TV's winner card. */
+export const winnerCard = (h: H, room: P.RoomView, totals: ReadonlyArray<number>): Html => {
+  const ws = winners(totals);
+  const w = teamOf(room, ws[0] ?? null);
+  return h.div(
+    [h.Class("panel winner in"), h.Style({ "--team": ws.length > 1 ? "#ff5fa2" : w.color })],
+    [h.div([h.Class("big")], [ws.length > 1 ? "🤝" : w.emoji]), h.h1([], [ws.length > 1 ? "It's a tie!" : `${w.name} win!`])],
+  );
+};
+
+/** The phone's end-of-game screen. */
+export const phoneOver = (h: H, room: P.RoomView, me: P.PlayerView, totals: ReadonlyArray<number>): Html[] => {
+  const won = me.team !== null && winners(totals).includes(me.team);
+  return [
+    h.div([h.Class("big-pic in")], [won ? "🏆" : "👏"]),
+    say(h, won ? "Your team won!" : "Good game!", `${teamOf(room, me.team).name}: ${me.team !== null ? (totals[me.team] ?? 0) : 0}`, "h1"),
+  ];
+};
+
+/** A two-tap button: the first tap arms it, the second within a few seconds sends. */
+export const confirmBtn = (h: H, armed: string | null, key: string, msg: Message, cls: string, label: string, again: string, ic: IconName): Html =>
+  h.button([h.Class(`btn ${cls}`), h.Type("button"), h.OnClick(msg)], [icon(h, ic), armed === key ? again : label]);
+
+/** A labelled segmented control (lobby options, team count). */
+export const seg = (h: H, label: string, values: ReadonlyArray<P.Opts[string]>, current: unknown, toMsg: (v: P.Opts[string]) => Message, fmt: (v: P.Opts[string]) => string = String): Html =>
+  h.span(
+    [h.Class("optlabel")],
+    [
+      label,
+      h.span(
+        [h.Class("seg"), h.Role("radiogroup"), h.AriaLabel(label)],
+        values.map((v) => h.button([h.Type("button"), h.Class(v === current ? "on" : ""), h.Role("radio"), h.AriaChecked(v === current), h.OnClick(toMsg(v))], [fmt(v)])),
+      ),
+    ],
+  );
+
+export const yesNo = (v: P.Opts[string]) => (v ? "Yes" : "No");
+
+/** The usual cues for a timed team turn: a ding per card got (TV), a buzzer at time (TV + phones),
+ *  a tap when the turn starts, and a long buzz on the phone of whoever is up next. */
+export const turnCues = (pg: { phase: string; turnGotCount: number; giver: string | null } | null, g: NonNullable<typeof pg>, ctx: CueCtx): Cue[] => {
+  const out: Cue[] = [];
+  if (!pg) return out;
+  const beepC = (freq: number, dur: number, wave: OscillatorType, vol: number): Cue => ({ kind: "beep", freq, dur, wave, vol });
+  if (ctx.onTv && g.phase === "turn" && g.turnGotCount > pg.turnGotCount) out.push(beepC(880, 0.1, "sine", 0.25), beepC(1320, 0.15, "sine", 0.25));
+  if (pg.phase === "turn" && g.phase !== "turn") {
+    if (ctx.onTv) out.push(beepC(180, 0.6, "sawtooth", 0.3));
+    out.push({ kind: "buzz", pattern: [200, 100, 200] });
+  }
+  if (g.phase === "turn" && pg.phase !== "turn") out.push({ kind: "buzz", pattern: [60] });
+  if (ctx.me && g.giver === ctx.me.id && pg.giver !== ctx.me.id && g.phase === "ready") out.push({ kind: "buzz", pattern: [100, 60, 100, 60, 300] });
+  return out;
+};
 
 export const btn = (h: H, cls: string, msg: Message, label: string, ic?: IconName, disabled = false): Html =>
   h.button([h.Class(`btn ${cls}`), h.Type("button"), h.OnClick(msg), h.Disabled(disabled)], [ic ? icon(h, ic) : null, label]);

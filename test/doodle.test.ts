@@ -210,7 +210,7 @@ describe("the module and the wire", () => {
   });
 
   it("drops malformed sketches at the trust boundary", () => {
-    const base = { t: "act", scope: "game", game: "doodle", a: "submitSketch", book: "b", page: 0 };
+    const base = { t: "act", scope: "game", a: "submitSketch", book: "b", page: 0 };
     expect(Option.isSome(decodeAct({ ...base, sketch: scribble }))).toBe(true);
     expect(Option.isNone(decodeAct({ ...base, sketch: { strokes: [{ c: 0, w: 0, d: "M1 1\" onload=\"x" }] } }))).toBe(true);
     expect(Option.isNone(decodeAct({ ...base, sketch: { strokes: [{ c: 42, w: 0, d: "M1 1" }] } }))).toBe(true);
@@ -220,7 +220,7 @@ describe("the module and the wire", () => {
     const players = pids(3);
     const ctx = ctxFor(players);
     const s = playThrough(DoodleRelay.start(ctx, DoodleRelay.defaultOpts));
-    const next = { t: "act", scope: "game", game: "doodle", a: "nextPage" } as never;
+    const next = { t: "act", scope: "game", a: "nextPage" } as const;
     expect(() => DoodleRelay.action(ctx, s, { kind: "player", pid: "p2" }, next)).toThrow();
     DoodleRelay.action(ctx, s, { kind: "host" }, next);
     expect(s.show.page).toBe(0);

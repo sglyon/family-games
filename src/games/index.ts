@@ -1,12 +1,17 @@
 import type { GameModule } from "../types";
+import { Charades } from "./charades";
 import { DoodleRelay } from "./doodle/module";
 import { Moonlight } from "./moonlight";
+import { FamilyGame } from "./familygame";
 import { NameGame } from "./namegame";
 import { ThinkingCap } from "./thinkingcap";
 
+/** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
   [NameGame.id]: NameGame,
+  [Charades.id]: Charades,
   [ThinkingCap.id]: ThinkingCap,
   [Moonlight.id]: Moonlight,
+  [FamilyGame.id]: FamilyGame,
   [DoodleRelay.id]: DoodleRelay,
 };

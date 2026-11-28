@@ -5,6 +5,7 @@ import { Schema } from "effect";
 import { DoodleAct, DoodleView } from "./games/doodle/protocol";
 import { MoonlightAct, MoonlightView } from "./games/moonlight/protocol";
 import { ThinkingCapAct, ThinkingCapView } from "./games/thinkingcap/protocol";
+import { FamilyGameAct, FamilyGameView } from "./games/familygame/schema";
 
 // ---------- server -> client ----------
 
@@ -30,6 +31,7 @@ export const GameInfo = Schema.Struct({
   title: Schema.String,
   emoji: Schema.String,
   blurb: Schema.String,
+  minPlayers: Schema.Number,
   defaultOpts: Opts,
 });
 
@@ -79,10 +81,52 @@ export const NameGameView = Schema.Struct({
 });
 export type NameGameView = typeof NameGameView.Type;
 
-/** One view per game, told apart by `kind`. */
-export const GameView = Schema.Union([NameGameView, ThinkingCapView, MoonlightView, DoodleView]);
+export const CharadesCat = Schema.Literals(["animal", "action", "person", "thing", "sport"]);
+export type CharadesCat = typeof CharadesCat.Type;
+const CharadesCard = Schema.Struct({ id: Schema.String, text: Schema.String, emoji: Schema.String, cat: CharadesCat });
+
+export const CharadesOpts = Schema.Struct({
+  turnSeconds: Schema.Number,
+  rounds: Schema.Number,
+  skips: Schema.Boolean,
+  deck: Schema.Literals(["easy", "mix", "hard"]),
+  showCategory: Schema.Boolean,
+});
+export type CharadesOpts = typeof CharadesOpts.Type;
+
+export const CharadesPhase = Schema.Literals(["ready", "turn", "turnEnd", "gameOver"]);
+export type CharadesPhase = typeof CharadesPhase.Type;
+
+export const CharadesView = Schema.Struct({
+  kind: Schema.Literal("charades"),
+  phase: CharadesPhase,
+  opts: CharadesOpts,
+  round: Schema.Number, // 0-based; every team acts once per round
+  turnInRound: Schema.Number,
+  teamsInRound: Schema.Number,
+  isLastTurn: Schema.Boolean,
+  totals: Schema.Array(Schema.Number),
+  teamTurn: Schema.Number,
+  giver: Schema.NullOr(Schema.String),
+  isGiver: Schema.Boolean,
+  controller: Schema.Boolean,
+  deadline: Schema.NullOr(Schema.Number),
+  pausedLeft: Schema.NullOr(Schema.Number),
+  turnMs: Schema.Number,
+  card: Schema.NullOr(CharadesCard), // the actor's phone only
+  category: Schema.NullOr(CharadesCat), // everyone, during a turn, when showCategory is on
+  turnGotCount: Schema.Number,
+  turnGot: Schema.Array(Slip), // guessed cards are public: they drop onto the TV as they're got
+  turnPassed: Schema.Array(Slip), // shown once the turn is over
+  lastEnd: Schema.NullOr(Schema.Literals(["time", "host"])),
+  canSkip: Schema.Boolean,
+});
+export type CharadesView = typeof CharadesView.Type;
+
+/** Every game's per-viewer state, told apart by `kind` (the game id). */
+export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, DoodleView]);
 export type GameView = typeof GameView.Type;
-export type { DoodleView, MoonlightView, ThinkingCapView };
+export type { MoonlightView, ThinkingCapView, FamilyGameView, DoodleView };
 
 export const Welcome = Schema.Struct({ t: Schema.Literal("welcome"), pid: Schema.String, token: Schema.String });
 export const State = Schema.Struct({
@@ -119,11 +163,8 @@ export const RoomAct = Schema.Union([
 ]);
 export type RoomAct = typeof RoomAct.Type;
 
-export const NameGameAct = Schema.Union([
-  act("game", "submit", { text: Schema.optional(Schema.String), random: Schema.optional(Schema.Boolean) }),
-  act("game", "unsubmit", { id: Schema.String }),
-  act("game", "fillRandom"),
-  act("game", "beginPlay"),
+// Turn controls shared by the team games (Name Game, Charades).
+const turnActs = [
   act("game", "startTurn"),
   act("game", "got", { card: Schema.String }),
   act("game", "skip", { card: Schema.String }),
@@ -132,20 +173,38 @@ export const NameGameAct = Schema.Union([
   act("game", "endTurn"),
   act("game", "nextTurn"),
   act("game", "skipGiver"),
-  act("game", "nextRound"),
   act("game", "playAgain"),
-]);
-export type NameGameAct = typeof NameGameAct.Type;
+] as const;
 
-/** Every game's actions. The room hands them to the running game, which decodes its own. */
-// DoodleAct carries a `game` tag, so it goes first: untagged acts fall through to the others.
-export const GameAct = Schema.Union([DoodleAct, NameGameAct, ThinkingCapAct, MoonlightAct]);
+const nameGameOnly = [
+  act("game", "submit", { text: Schema.optional(Schema.String), random: Schema.optional(Schema.Boolean) }),
+  act("game", "unsubmit", { id: Schema.String }),
+  act("game", "fillRandom"),
+  act("game", "beginPlay"),
+  act("game", "nextRound"),
+] as const;
+
+export const TurnAct = Schema.Union(turnActs);
+export type TurnAct = typeof TurnAct.Type;
+export const NameGameAct = Schema.Union([...turnActs, ...nameGameOnly]);
+export type NameGameAct = typeof NameGameAct.Type;
+export const CharadesAct = TurnAct;
+export type CharadesAct = TurnAct;
+
+/** Every in-game action any game understands. A game refuses the ones that aren't its own. */
+export const GameAct = Schema.Union([...turnActs, ...nameGameOnly, ThinkingCapAct, MoonlightAct, FamilyGameAct, DoodleAct]);
 export type GameAct = typeof GameAct.Type;
-export type { DoodleAct, MoonlightAct, ThinkingCapAct };
+export type { MoonlightAct, ThinkingCapAct, FamilyGameAct, DoodleAct };
 
 export const ClientMsg = Schema.Union([RoomAct, GameAct]);
 export type ClientMsg = typeof ClientMsg.Type;
 
-/** Server-side trust boundary: anything that doesn't decode is dropped. */
+/** Server-side trust boundary, step 1: JSON with a known scope. Anything else is dropped. */
+const Envelope = Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literals(["room", "game"]) });
+export const decodeEnvelope = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+export const isEnvelope = Schema.is(Envelope);
+/** Whole-union decode (tests and tools). The room itself uses the two steps here. */
 export const decodeClientMsg = Schema.decodeUnknownOption(Schema.fromJsonString(ClientMsg));
+/** Step 2a: room acts. Step 2b, game acts, is each game module's own `decodeAct`. */
+export const decodeRoomAct = Schema.decodeUnknownOption(RoomAct);
 export const decodeServerMsg = Schema.decodeUnknownOption(Schema.fromJsonString(ServerMsg));

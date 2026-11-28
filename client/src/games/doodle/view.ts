@@ -5,7 +5,8 @@ import { PICTURE_CARDS } from "../../../../src/deck";
 import { PALETTE, SKETCH_SIZE, WIDTHS, type DoodleView, type PageView, type Reaction, type Sketch, type Words } from "../../../../src/games/doodle/protocol";
 import type * as P from "../../../../src/protocol";
 import { Message, confirm, roomAct, type Model } from "../../main";
-import { btn, icon } from "../../ui";
+import { btn, icon, plural, say, seg } from "../../ui";
+import type { Cue, CueCtx, GameUi } from "../types";
 import * as Pad from "./pad";
 import * as Doodle from "./state";
 
@@ -21,7 +22,6 @@ const A = (x: Parameters<typeof Doodle.act>[0]) => D(Doodle.Message.ClickedAct({
 
 const CREW_COLORS = ["#e2572b", "#2f8f83", "#f29a24", "#a14a8c", "#7a9a2a", "#3a6fb0", "#c8372d"];
 const REACTION_FACES: Record<Reaction, string> = { laugh: "😂", love: "😍", wow: "😮" };
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 const who = (s: P.State, pid: string) => s.room.players.find((p) => p.id === pid) ?? { id: pid, name: "Someone", avatar: "❔" };
 const wordsText = (w: Words) => `${w.emoji ? `${w.emoji} ` : ""}${w.text}`;
@@ -245,8 +245,6 @@ export const phoneDoodle = (m: Model, h: H, s: P.State, g: DoodleView): [Html[],
   }
 };
 
-const say = (h: H, big: string, small?: string, size: "h1" | "h2" = "h2"): Html =>
-  h.div([h.Class("say")], [h[size]([], [big]), small ? h.p([], [small]) : null]);
 
 const phonePick = (h: H, d: Doodle.Model, g: Pick): [Html[], Html[]] => {
   if (g.picked) return [[say(h, "Got it!", "You'll draw this first:"), starterCard(h, g.picked, "in"), h.p([h.Class("count-note")], ["Waiting for everyone else…"])], []];
@@ -360,13 +358,29 @@ export const helperDoodle = (m: Model, h: H, g: DoodleView): Html[] => {
   }
 };
 
-/** Doodle's lobby options (shown on the TV when the game is picked). */
-export const doodleOpts = (h: H, o: P.Opts, seg: (label: string, values: ReadonlyArray<P.Opts[string]>, current: unknown, toMsg: (v: P.Opts[string]) => Message, fmt?: (v: P.Opts[string]) => string) => Html): Html[] => {
-  const set = (key: string) => (v: P.Opts[string]) => Message.SetOpt({ key, value: v });
-  const paceName: Record<string, string> = { quick: "Quick", normal: "Normal", relaxed: "Slow", off: "No timer" };
-  return [
-    seg("Timer", ["quick", "normal", "relaxed", "off"], o.pace, set("pace"), (v) => paceName[String(v)]),
-    seg("Pages per book", [4, 6, 8], o.crewSize, set("crewSize")),
-    seg("Cards", ["simple", "silly"], o.starters, set("starters"), (v) => (v === "silly" ? "Silly" : "Simple")),
-  ];
+const PACE_NAMES: Record<string, string> = { quick: "Quick", normal: "Normal", relaxed: "Slow", off: "No timer" };
+
+/** Sounds on the TV and buzzes on phones, as data (main.ts plays them). */
+const doodleCues = (prev: DoodleView | null, g: DoodleView, { onTv }: CueCtx): Cue[] => {
+  if (!prev) return [];
+  const newStep = g.phase === "play" && (prev.phase !== "play" || prev.step !== g.step);
+  if (!onTv) return newStep && g.task ? [{ kind: "buzz", pattern: [80, 60, 80] }] : [];
+  if (newStep) return [{ kind: "beep", freq: 660, dur: 0.12, wave: "triangle", vol: 0.2 }];
+  if (g.phase === "reveal" && prev.phase === "reveal" && (g.book.shown !== prev.book.shown || g.bookIndex !== prev.bookIndex))
+    return [{ kind: "beep", freq: 520, dur: 0.08, wave: "sine", vol: 0.2 }, { kind: "beep", freq: 780, dur: 0.12, wave: "sine", vol: 0.2 }];
+  return [];
+};
+
+export const DoodleUi: GameUi<DoodleView> = {
+  teamless: true,
+  piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["✏️"]),
+  lobbyOpts: (h, o, set) => [
+    seg(h, "Timer", ["quick", "normal", "relaxed", "off"], o.pace, set("pace"), (v) => PACE_NAMES[String(v)]),
+    seg(h, "Pages per book", [4, 6, 8], o.crewSize, set("crewSize")),
+    seg(h, "Cards", ["simple", "silly"], o.starters, set("starters"), (v) => (v === "silly" ? "Silly" : "Simple")),
+  ],
+  tv: tvDoodle,
+  phone: (m, h, s, _me, g) => phoneDoodle(m, h, s, g),
+  helper: (m, h, _s, g) => helperDoodle(m, h, g),
+  cues: doodleCues,
 };

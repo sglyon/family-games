@@ -6,12 +6,13 @@ import { defineMessageUnion } from "foldkit/message";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import * as P from "../../src/protocol";
-import { narration } from "./games/moonlight";
+import { uiForId } from "./games";
 import { beep, buzz, speak } from "./sound";
 import * as Cap from "./games/thinkingcap/update";
 import * as Pad from "./games/doodle/pad";
 import * as Doodle from "./games/doodle/state";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
+import { speakScript } from "./speech";
 
 // ---------- MODEL ----------
 
@@ -48,13 +49,13 @@ export const Model = Schema.Struct({
   codeInput: Schema.String,
   joinName: Schema.String,
   joinAvatar: Schema.String,
-  slipInput: Schema.String,
+  inputs: Schema.Record(Schema.String, Schema.String), // text fields in game screens, by key
+  doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
-  doodle: Doodle.Model, // Doodle Relay's phone-side state (pad, guess, starter)
 });
 export type Model = typeof Model.Type;
 
@@ -94,7 +95,6 @@ export const Message = defineMessageUnion({
   ClickedGameAct: { act: P.GameAct },
   Tilted: { dir: Schema.Literals(["down", "up"]) },
   AnsweredMotion: { motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]) },
-  GotDoodleMessage: { message: Doodle.Message },
   ClickedConfirm: { key: Schema.String, act: P.ClientMsg },
   ElapsedConfirm: { key: Schema.String },
   PickedGame: { id: Schema.String },
@@ -102,8 +102,11 @@ export const Message = defineMessageUnion({
   OpenedPlayerMenu: { pid: Schema.String },
   ClosedPlayerMenu: {},
   ClickedStart: {},
-  ChangedSlip: { value: Schema.String },
-  SubmittedSlip: {},
+  ClickedStartGame: { id: Schema.String },
+  ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
+  // the view builds the act from the current text; update sends it and clears the field
+  SubmittedText: { key: Schema.String, act: P.ClientMsg },
+  GotDoodleMessage: { message: Doodle.Message },
   ClickedHome: {},
   FailedSend: {},
   Completed: {},
@@ -257,6 +260,11 @@ export const Buzz = Command.define("Buzz", {
   messages: [Message.Completed],
   execute: ({ pattern }) => Effect.sync(() => (buzz([...pattern]), Message.Completed())),
 });
+const SpeakScript = Command.define("SpeakScript", {
+  args: { lines: Schema.Array(Schema.Struct({ text: Schema.String, at: Schema.Number })), offset: Schema.Number },
+  messages: [Message.Completed],
+  execute: ({ lines, offset }) => speakScript(lines, offset).pipe(Effect.as(Message.Completed())),
+});
 const Speak = Command.define("Speak", {
   args: { text: Schema.String },
   messages: [Message.Completed],
@@ -292,6 +300,22 @@ const wsUrl = (m: Pick<Model, "wsBase">, code: string, q: Record<string, string>
 
 export type Ret = Update.Return<Model, Message, SocketService>;
 
+const foldDoodle = Update.foldChild({
+  update: Doodle.update,
+  read: (m: Model) => Option.some(m.doodle),
+  write: (m: Model, doodle: Doodle.Model) => modifyFields(m, { doodle: () => doodle }),
+  toParentMessage: (message: Doodle.Message) => Message.GotDoodleMessage({ message }),
+  foldOutMessage: (out: Doodle.OutMessage) => (m: Model) =>
+    Doodle.OutMessage.match<Ret>(out, { Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }) }),
+});
+
+/** Doodle Relay: a phone whose step clock ran out hands in what it has (the server waits a short grace). */
+const doodleDeadline = (m: Model): Ret => {
+  const g = m.server?.game;
+  if (m.route._tag !== "Player" || g?.kind !== "doodle" || g.phase !== "play" || !g.task || g.deadline === null || m.now < g.deadline) return { model: m };
+  return foldDoodle(m, Doodle.Message.ReachedDeadline({ book: g.task.book, page: g.task.page, kind: g.task.kind }));
+};
+
 const connect = (m: Model, url: string): Model =>
   modifyFields(m, { conn: () => Conn.Connecting({ url }), connectUrl: () => url, retry: () => 0 });
 
@@ -300,8 +324,8 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   let model: Model = {
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
-    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, slipInput: "",
-    pickedGame: "namegame", opts: {}, menuPid: null, armed: null, motion: f.motion, doodle: Doodle.init,
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, doodle: Doodle.init,
+    pickedGame: "namegame", opts: {}, menuPid: null, armed: null, motion: f.motion,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -339,61 +363,23 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
   return { model: modifyFields(m, { conn: () => Conn.Fatal({ msg: text }) }), commands };
 };
 
-const deadlineOf = (g: P.State["game"]): number | null => (g && "deadline" in g ? (g.deadline ?? null) : null);
-
-const foldDoodle = Update.foldChild({
-  update: Doodle.update,
-  read: (m: Model) => Option.some(m.doodle),
-  write: (m: Model, doodle: Doodle.Model) => modifyFields(m, { doodle: () => doodle }),
-  toParentMessage: (message: Doodle.Message) => Message.GotDoodleMessage({ message }),
-  foldOutMessage: (out: Doodle.OutMessage) => (m: Model) =>
-    Doodle.OutMessage.match<Ret>(out, { Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }) }),
-});
-
-/** A phone whose step clock ran out hands in what it has (the server waits a short grace). */
-const doodleDeadline = (m: Model): Ret => {
-  const g = m.server?.game;
-  if (m.route._tag !== "Player" || g?.kind !== "doodle" || g.phase !== "play" || !g.task || g.deadline === null || m.now < g.deadline) return { model: m };
-  return foldDoodle(m, Doodle.Message.ReachedDeadline({ book: g.task.book, page: g.task.page, kind: g.task.kind }));
-};
-
-type DoodleView = Extract<NonNullable<P.State["game"]>, { kind: "doodle" }>;
-const doodleCues = (onTv: boolean, pg: DoodleView, g: DoodleView): Ret["commands"] => {
-  const newStep = g.phase === "play" && (pg.phase !== "play" || pg.step !== g.step);
-  if (!onTv) return newStep && g.task ? [Buzz({ pattern: [80, 60, 80] })] : [];
-  if (newStep) return [Beep({ freq: 660, dur: 0.12, wave: "triangle", vol: 0.2 })];
-  if (g.phase === "reveal" && pg.phase === "reveal" && (g.book.shown !== pg.book.shown || g.bookIndex !== pg.bookIndex))
-    return [Beep({ freq: 520, dur: 0.08, wave: "sine", vol: 0.2 }), Beep({ freq: 780, dur: 0.12, wave: "sine", vol: 0.2 })];
-  return [];
-};
-
-/** Sounds and buzzes for what changed between two server states. */
-const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
+/** Sounds, buzzes and speech for what changed between two server states, as declared by the game.
+ *  offset converts server-clock times to this device's clock. */
+const cues = (m: Model, prev: P.State | null, next: P.State, offset: number): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
-  if (g?.kind === "moonlight") {
-    const onTv = m.route._tag === "Host";
-    const before = pg?.kind === "moonlight" ? pg : null;
-    const out: Array<NonNullable<Ret["commands"]>[number]> = [];
-    const line = onTv ? narration(next.room, before, g) : null;
-    if (line) out.push(Speak({ text: line }));
-    if (!onTv && before && before.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push(Buzz({ pattern: [120, 80, 120] }));
-    return out;
-  }
-  if (!g || !pg) return [];
-  if (g.kind === "thinkingcap") return pg.kind === "thinkingcap" ? Cap.cues(m.route._tag === "Host", next.me?.id ?? null, pg, g) : [];
-  if (g.kind === "doodle") return pg.kind === "doodle" ? doodleCues(m.route._tag === "Host", pg, g) : [];
-  if (g.kind !== "namegame" || pg.kind !== "namegame") return [];
+  if (!g) return [];
   const onTv = m.route._tag === "Host";
-  const out: Array<NonNullable<Ret["commands"]>[number]> = [];
-  if (onTv && g.phase === "turn" && g.turnGotCount > pg.turnGotCount)
-    out.push(Beep({ freq: 880, dur: 0.1, wave: "sine", vol: 0.25 }), Beep({ freq: 1320, dur: 0.15, wave: "sine", vol: 0.25 }));
-  if (pg.phase === "turn" && g.phase !== "turn") {
-    if (onTv) out.push(Beep({ freq: 180, dur: 0.6, wave: "sawtooth", vol: 0.3 }));
-    out.push(Buzz({ pattern: [200, 100, 200] }));
-  }
-  if (g.phase === "turn" && pg.phase !== "turn") out.push(Buzz({ pattern: [60] }));
-  if (next.me && g.giver === next.me.id && pg.giver !== next.me.id && g.phase === "ready") out.push(Buzz({ pattern: [100, 60, 100, 60, 300] }));
-  return out;
+  if (g.kind === "thinkingcap") return pg?.kind === "thinkingcap" ? Cap.cues(onTv, next.me?.id ?? null, pg, g) : [];
+  const before = pg && pg.kind === g.kind ? pg : null;
+  const list = uiForId(g.kind)?.cues?.(before, g, { onTv, me: next.me, state: next }) ?? [];
+  return list.map((c) => {
+    switch (c.kind) {
+      case "beep": return Beep({ freq: c.freq, dur: c.dur, wave: c.wave, vol: c.vol });
+      case "buzz": return Buzz({ pattern: c.pattern });
+      case "say": return Speak({ text: c.text });
+      case "speak": return SpeakScript({ lines: c.lines, offset });
+    }
+  });
 };
 
 const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
@@ -413,7 +399,7 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
       });
-      return { model, commands: cues(m, m.server, msg) };
+      return { model, commands: cues(m, m.server, msg, msg.now - at) };
     }
     case "error":
       return withToast(m, msg.msg, [Buzz({ pattern: [80] })]);
@@ -462,8 +448,8 @@ export const update = (model: Model, message: Message): Ret =>
     DuePing: () => ({ model, commands: [SendJson({ json: '{"t":"ping"}' })] }),
     Ticked: ({ at }) => {
       const now = at + model.offset;
-      const g = model.server?.game ?? null;
-      const deadline = deadlineOf(g);
+      const g = model.server?.game;
+      const deadline = g && "deadline" in g ? g.deadline : null;
       const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
       const commands =
         model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "play") && secs !== model.lastSec && secs > 0 && secs <= 5
@@ -476,7 +462,7 @@ export const update = (model: Model, message: Message): Ret =>
     AnsweredMotion: ({ motion }) => ({ model: modifyFields(model, { motion: () => motion }) }),
     ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
     ClickedGameAct: ({ act }) => ({
-      model: act.a === "submit" ? modifyFields(model, { slipInput: () => "" }) : model,
+      model,
       commands: [send(act), Buzz({ pattern: [20] })],
     }),
     ClickedConfirm: ({ key, act }) =>
@@ -495,12 +481,16 @@ export const update = (model: Model, message: Message): Ret =>
       const opts = model.route._tag === "Host" ? { ...g.defaultOpts, ...model.opts } : g.defaultOpts;
       return { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts }))] };
     },
-    ChangedSlip: ({ value }) => ({ model: modifyFields(model, { slipInput: () => value.slice(0, 40) }) }),
-    SubmittedSlip: () => {
-      const text = model.slipInput.trim();
-      if (!text) return { model };
-      return { model: modifyFields(model, { slipInput: () => "" }), commands: [send(gameAct({ a: "submit", text }))] };
+    ClickedStartGame: ({ id }) => {
+      // the helper's phone: start a specific game with the options it last ran with
+      const g = model.server?.room.games.find((x) => x.id === id);
+      return g ? { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts: g.defaultOpts }))] } : { model };
     },
+    ChangedText: ({ key, value, max }) => ({ model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: value.slice(0, max) }) }) }),
+    SubmittedText: ({ key, act }) =>
+      (model.inputs[key] ?? "").trim()
+        ? { model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: "" }) }), commands: [send(act), Buzz({ pattern: [20] })] }
+        : { model },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
@@ -547,7 +537,10 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
   clock: entry(
     { ticking: Schema.Boolean },
     {
-      modelToDependencies: (m) => ({ ticking: deadlineOf(m.server?.game ?? null) != null }),
+      modelToDependencies: (m) => {
+        const g = m.server?.game;
+        return { ticking: g != null && "deadline" in g && g.deadline != null };
+      },
       dependenciesToStream: ({ ticking }) =>
         ticking ? Stream.tick(Duration.millis(200)).pipe(Stream.map(() => Message.Ticked({ at: Date.now() }))) : Stream.empty,
     },
@@ -566,7 +559,7 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
       dependenciesToStream: ({ on }) => (on ? motionAnswers().pipe(Stream.map((motion) => Message.AnsweredMotion({ motion }))) : Stream.empty),
     },
   ),
-  // A finger that slides off the drawing pad and lets go still ends the stroke.
+  // Doodle Relay: a finger that slides off the drawing pad and lets go still ends the stroke.
   penUp: entry(
     { down: Schema.Boolean },
     {

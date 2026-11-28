@@ -1,4 +1,5 @@
-import type { GameAct, Opts } from "./protocol";
+import type { Option } from "effect";
+import type { GameView, Opts } from "./protocol";
 
 export interface Player {
   id: string;
@@ -47,16 +48,18 @@ export interface RoomCtx {
 
 export class ActionError extends Error {}
 
-export interface GameModule<S = any> {
+export interface GameModule<S = any, A extends { a: string } = any> {
   id: string;
   title: string;
   emoji: string;
   blurb: string;
   minPlayers: number;
   defaultOpts: Opts;
+  /** Decodes this game's actions (scope "game") off the wire. Only the running game's decoder is used. */
+  decodeAct(u: unknown): Option.Option<A>;
   start(ctx: RoomCtx, opts: Opts): S;
   /** Mutates state. Throw ActionError for a user-facing refusal. */
-  action(ctx: RoomCtx, s: S, actor: Actor, msg: GameAct): void;
+  action(ctx: RoomCtx, s: S, actor: Actor, msg: A): void;
   /** Called on every action and alarm before anything else, to apply expired timers. */
   tick(ctx: RoomCtx, s: S): void;
   /** Next wall-clock ms the game needs tick() called, or null. */
@@ -64,5 +67,5 @@ export interface GameModule<S = any> {
   /** A player joined (possibly mid-game). */
   onJoin?(ctx: RoomCtx, s: S, pid: string): void;
   onLeave?(ctx: RoomCtx, s: S, pid: string): void;
-  view(ctx: RoomCtx, s: S, viewer: Viewer): unknown;
+  view(ctx: RoomCtx, s: S, viewer: Viewer): GameView;
 }

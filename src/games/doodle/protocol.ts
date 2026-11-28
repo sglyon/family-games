@@ -125,7 +125,7 @@ export type DoodleView = typeof DoodleView.Type;
 // ---------- actions ----------
 
 const act = <A extends string, F extends Schema.Struct.Fields = {}>(a: A, fields?: F) =>
-  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), game: Schema.Literal("doodle"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
+  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
 
 export const DoodleAct = Schema.Union([
   act("pickStarter", { index: Schema.Number }),

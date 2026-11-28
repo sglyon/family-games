@@ -1,7 +1,8 @@
 // Doodle Relay as a room GameModule: routes decoded actions to the domain commands and
 // projects the aggregate into each viewer's DoodleView (secrets stay on the right phone).
+import { Schema } from "effect";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
-import type { BookView, DoodleAct, DoodleView, PageView } from "./protocol";
+import { DoodleAct, type BookView, type DoodleView, type PageView } from "./protocol";
 import * as Relay from "./relay";
 
 const needController = (ok: boolean) => {
@@ -13,13 +14,14 @@ const pageView = (p: Relay.Page): PageView =>
     ? { kind: "sketch", by: p.by, sketch: p.sketch, reactions: p.reactions }
     : { kind: "guess", by: p.by, words: p.words, auto: p.auto, reactions: p.reactions };
 
-export const DoodleRelay: GameModule<Relay.RelayState> = {
+export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   id: "doodle",
   title: "Doodle Relay",
   emoji: "✏️",
   blurb: "Draw it, guess it, pass it on. Then watch how it ends up.",
   minPlayers: 3,
   defaultOpts: { pace: "normal", crewSize: 6, starters: "simple" },
+  decodeAct: Schema.decodeUnknownOption(DoodleAct),
 
   start(ctx, raw) {
     return Relay.newRelay(ctx.state.order.filter((id) => ctx.state.players[id]), Relay.parseOpts(raw));
@@ -31,9 +33,7 @@ export const DoodleRelay: GameModule<Relay.RelayState> = {
 
   nextAlarm: Relay.nextAlarm,
 
-  action(ctx, s, actor, raw) {
-    if (!("game" in raw) || raw.game !== "doodle") return;
-    const msg: DoodleAct = raw;
+  action(ctx, s, actor, msg) {
     const ctl = ctx.isController(actor);
     const pid = actor.kind === "player" ? actor.pid : null;
     switch (msg.a) {

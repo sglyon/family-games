@@ -41,7 +41,7 @@ export type OutMessage = typeof OutMessage.Type;
 type Ret = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
 
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-export const act = (x: DistOmit<Act, "t" | "scope" | "game">): Act => ({ t: "act", scope: "game", game: "doodle", ...x }) as Act;
+export const act = (x: DistOmit<Act, "t" | "scope">): Act => ({ t: "act", scope: "game", ...x }) as Act;
 
 const send = (model: Model, a: Act): Ret => ({ model, outMessage: OutMessage.Send({ act: a }) });
 const keyOf = (book: string, page: number) => `${book}:${page}`;
