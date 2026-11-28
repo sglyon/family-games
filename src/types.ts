@@ -10,10 +10,10 @@ export interface Player {
 export interface Team { name: string; emoji: string; color: string }
 
 export const TEAM_PRESETS: Team[] = [
-  { name: "Tigers", emoji: "🐯", color: "#f97316" },
-  { name: "Sharks", emoji: "🦈", color: "#3b82f6" },
-  { name: "Frogs", emoji: "🐸", color: "#22c55e" },
-  { name: "Unicorns", emoji: "🦄", color: "#a855f7" },
+  { name: "Tigers", emoji: "🐯", color: "#ff7a1a" },
+  { name: "Sharks", emoji: "🦈", color: "#19a7e0" },
+  { name: "Frogs", emoji: "🐸", color: "#3cc45a" },
+  { name: "Unicorns", emoji: "🦄", color: "#b05cf0" },
 ];
 
 export interface RoomState {
