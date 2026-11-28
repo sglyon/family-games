@@ -2,32 +2,30 @@
 // It authorizes each act (who may do what), feeds the domain the clock, randomness and who's awake,
 // and projects the state into a per-viewer view so a secret only ever reaches its own phone.
 import { Schema } from "effect";
+import { askerOf, int, oneOf, options, refuseUnless, rosterOf, viewerPid } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { OddOneOutAct, type OddOneOutView } from "./protocol";
 
 const rng: D.Rng = Math.random;
-const players = (ctx: RoomCtx) => ctx.state.order.filter((id) => ctx.state.players[id]);
+const players = (ctx: RoomCtx) => rosterOf(ctx).ids();
 const present = (ctx: RoomCtx): D.Present => (pid) => ctx.connected(pid);
 
-function pick<T>(v: unknown, allowed: readonly T[], d: T): T {
-  return allowed.includes(v as T) ? (v as T) : d;
-}
+export const Options = options({
+  mode: oneOf(["blank", "close"], "blank"),
+  clueSeconds: oneOf([10, 15, 20, 30], 20),
+  clueLaps: oneOf([0, 1, 2, 3], 0),
+  oddCount: oneOf([0, 1, 2, 3], 0),
+  rounds: oneOf([3, 5, 8], 5),
+});
 
-export function rulesFrom(raw: Record<string, unknown>): D.Rules {
-  return {
-    mode: pick(raw.mode, ["blank", "close"] as const, "blank"),
-    clueSeconds: pick(raw.clueSeconds, [10, 15, 20, 30], 20),
-    clueLaps: pick(raw.clueLaps, [0, 1, 2, 3], 0),
-    oddCount: pick(raw.oddCount, [0, 1, 2, 3], 0),
-    rounds: pick(raw.rounds, [3, 5, 8], 5),
-  };
-}
+export const rulesFrom = (raw: Record<string, unknown>): D.Rules => Options.parse(raw);
 
 function act(ctx: RoomCtx, g: D.OddOneOutGame, actor: Actor, msg: OddOneOutAct): void {
-  const ctl = ctx.isController(actor);
-  const pid = actor.kind === "player" ? actor.pid : null;
-  const only = (ok: boolean) => { if (!ok) throw new D.Refusal("Not allowed"); };
+  const who = askerOf(ctx, actor);
+  const ctl = who.controller;
+  const pid = who.pid;
+  const only = (ok: boolean) => refuseUnless(ok, "Not allowed");
   switch (msg.a) {
     case "seen":
       only(pid !== null);
@@ -64,7 +62,7 @@ function act(ctx: RoomCtx, g: D.OddOneOutGame, actor: Actor, msg: OddOneOutAct):
 
 /** The projection. Everything secret is gated on `over` (round finished) or on the viewer's own id. */
 export function viewFor(g: D.OddOneOutGame, viewer: Viewer): OddOneOutView {
-  const pid = viewer.kind === "player" ? viewer.pid : null;
+  const pid = viewerPid(viewer);
   const r = g.r;
   const over = g.phase === "result" || g.phase === "gameOver";
   const counted = g.phase === "guess" || over;
@@ -116,7 +114,7 @@ export const OddOneOut: GameModule<D.OddOneOutGame, OddOneOutAct> = {
   emoji: "🕵️",
   blurb: "Everyone shares a secret word except one. Give a clue, then find the odd one out.",
   minPlayers: D.MIN_PLAYERS,
-  defaultOpts: { mode: "blank", clueSeconds: 20, clueLaps: 0, oddCount: 0, rounds: 5 },
+  defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(OddOneOutAct),
   start: (ctx, opts) => D.newGame(rulesFrom(opts), players(ctx), rng),
   action: (ctx, g, actor, msg) => act(ctx, g, actor, msg),

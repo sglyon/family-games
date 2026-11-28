@@ -1,6 +1,7 @@
 // Who Said It? on the wire: what each screen is shown, and what phones and the host can send.
 // Shared by the room (which decodes actions with it) and the client.
 import { Schema } from "effect";
+import { gameAct } from "../../kit/protocol";
 
 const Pic = Schema.Struct({ emoji: Schema.String, word: Schema.String });
 
@@ -42,8 +43,7 @@ export const FamilyGameView = Schema.Struct({
 });
 export type FamilyGameView = typeof FamilyGameView.Type;
 
-const act = <A extends string, F extends Schema.Struct.Fields = {}>(a: A, fields?: F) =>
-  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
+const act = gameAct;
 
 export const FamilyGameAct = Schema.Union([
   act("answer", { text: Schema.String, emoji: Schema.optional(Schema.String) }),

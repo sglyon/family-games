@@ -22,27 +22,59 @@ Live: https://family-games.sglyon.workers.dev
 - **Timers are server-side**: turn deadlines are DO alarms, so a sleeping phone or a refreshed TV can't break a turn. Clients get the server clock with each update and count down locally.
 - **Rejoin**: each phone gets a token in `localStorage`; reopening the page (or waking the phone) reconnects as the same player. The TV keeps a host token the same way, so a refresh restores everything.
 - **Helper (⭐)**: the first player (or anyone the host picks) can run the game from their phone, so the TV can be a pure display.
-- Each game is a module implementing `GameModule` (`src/types.ts`): `start`, `decodeAct`, `action`, `tick`, `nextAlarm`, `view` (per-viewer, so secrets like the current card only go to the right phone). Team-turn games share `src/games/turns.ts` (who's up next, rotation, pause).
-- Moonlight Village (`src/games/moonlight/`) is split the DDD way: `village.ts` is the aggregate (side-effect-free commands returning the next Village, randomness from Effect's `Random` so tests can seed it), `rules.ts` holds the pure policies (deal, tally, win), `projection.ts` is the per-viewer read model and the only place secrets are filtered, and `index.ts` is the thin application layer that checks who may ask and adapts to `GameModule`. `test/moonlight/` plays 60 seeded random games of 4 to 30 players and checks at every step that no screen sees a card it shouldn't.
+- Each game is a module implementing `GameModule` (`src/types.ts`): `start`, `decodeAct`, `action`, `tick`, `nextAlarm`, `view` (per-viewer, so secrets like the current card only go to the right phone). Every game lives in its own folder under `src/games/<id>/`, built from the shared **game kit** (`src/kit/`, below).
+- Moonlight Village (`src/games/moonlight/`) is the fullest example of the DDD split: `village.ts` is the aggregate (side-effect-free commands returning the next Village, randomness from Effect's `Random` so tests can seed it), `rules.ts` holds the pure policies (deal, tally, win), `projection.ts` is the per-viewer read model and the only place secrets are filtered, and `index.ts` is the thin application layer that checks who may ask and adapts to `GameModule`. `test/moonlight/` plays 60 seeded random games of 4 to 30 players and checks at every step that no screen sees a card it shouldn't.
+- Client is an Effect + Foldkit program (`client/src/`) rendering both the host screen and the phone views from server state. The socket protocol is one set of Effect Schemas (`src/protocol.ts`) shared by the room DO (which decodes every incoming action with it) and the client. esbuild bundles the client to `build/app.js`; wrangler runs that build before `dev` and `deploy`.
+
+### The game kit (`src/kit/`)
+
+The patterns every game had been writing for itself, in one place. Import from `src/kit` (`import { askerOf, Clock, options, ... } from "../../kit"`). Every piece is pure or works on plain values, so a game can be a mutable state object (Name Game, Trivia) or an immutable aggregate (Thinking Cap, Moonlight) and use the same parts.
+
+| Piece | What it's for | Used by |
+|---|---|---|
+| `options`, `int`, `bool`, `oneOf` | Declare lobby options once: gives `defaultOpts` and a typed, clamped `parse(raw)` | every game |
+| `Refusal`, `refuse`, `refuseUnless`, `orRefuse`, `runOrRefuse` | The one user-facing "no". The room shows its message as a toast. `orRefuse` unwraps a domain `Result`, `runOrRefuse` a domain `Effect` | every game, the room |
+| `askerOf(ctx, actor)` | Who is asking: `pid`, `controller`, `player()` (refuses the TV), `controllerOnly()`, `is(pid)` | every game |
+| `rosterOf(ctx)` / `Roster` | The people port a domain takes instead of room state: `ids`, `connected`, `name`, `avatar`, `teamOf`, `members`, `activeTeams` | Thinking Cap, Trivia, team games |
+| `Clock` | A pausable countdown value (`running`, `pause`, `resume`, `togglePause`, `expired`, `remaining`, `alarmAt`, `earliest`). While paused, `deadline` is null | Name Game, Charades, Thinking Cap |
+| `TeamTurns` | Which team is up and who gives: `pickGiver` (skips sleeping phones), `passToNextTeam`, `randomTeam` | Name Game, Charades, Thinking Cap |
+| `Collect` | A submission window: everyone seated hands in one secret thing; closes when everyone awake is in or the clock runs out | new games (see below) |
+| `Ballots` | `waitingOn`/`allIn` (who we're still waiting for), `tally`, `clearLeader`, `mostVoted`, `topK` | Moonlight, Odd One Out |
+| `Scores` | `standings` (shared places), `leaders`, `teamTotals`, `perTeam`, `addPoints` | Trivia, Charades, Thinking Cap |
+| `shuffle`, `shuffleInPlace`, `pickOne`, `rid`, `Rng` | Randomness as a parameter so tests can seed it | everywhere |
+| `normalize`, `sameText`, `clip` | Compare typed answers ("Grandma!" = "grandma") | Name Game, Who Said It? |
+| `gameAct`, `ClockFields`, `Standing`, `Slip` (`src/kit/protocol.ts`) | Schema helpers for a game's protocol slice (browser-safe) | every protocol |
+| `fakeRoom`, `fakeRoster` (`src/kit/testing.ts`) | A RoomCtx / Roster from `{ players: { mia: 0, leo: 1 }, asleep: [...] }` for unit tests | `test/kit.test.ts`, `test/teamgames.test.ts` |
+
+On the client, `client/src/ui.ts` has the shared view pieces: the spinner timer (`pie`), team board (`stage`), `giverTag`, `winnerCard`, `phoneOver`, `slips`, `seg`, `say`, `btn`, `turnCues`, plus `playerOf` / `nameOf` / `avatarOf`, `andList`, `ordinal`, `plural`, and `whosIn` (avatars ticked as each player hands in).
 
 ### Adding a game
 
-1. **Protocol** (`src/protocol.ts`): add your view schema with `kind: Schema.Literal("<id>")` to the `GameView` union, and your act schema (`act("game", ...)` structs) to `GameAct`. Act names only need to be unique within your game: the room decodes `scope: "game"` messages with the *running* game's `decodeAct`, so `nextRound` can mean different things in different games.
-2. **Server** (`src/games/<id>.ts`): implement `GameModule<State, YourAct>`, with `decodeAct: Schema.decodeUnknownOption(YourAct)`. Register it in `src/games/index.ts` (order = lobby order).
-3. **Client** (`client/src/games/<id>.ts`): export a `GameUi` (`client/src/games/types.ts`): `piece` (lobby art), `lobbyOpts`, `tv`, `phone`, `helper`, optional `cues` (sounds and buzzes, as data). Register it by kind in `client/src/games/index.ts`. Shared pieces (`stage`, `giverTag`, `pie`, `slips`, `winnerCard`, `phoneOver`, `seg`, `say`, `turnCues`) are in `client/src/ui.ts`; text fields use `Message.ChangedText` / `Message.SubmittedText` keyed by a field name.
-4. **Test**: add a `test/sim-<id>.mjs` that plays a full game over WebSockets and add it to `npm run sim`.
-- Client is an Effect + Foldkit program (`client/src/`) rendering both the host screen and the phone views from server state. The socket protocol is one set of Effect Schemas (`src/protocol.ts`) shared by the room DO (which decodes every incoming action with it) and the client. esbuild bundles the client to `build/app.js`; wrangler runs that build before `dev` and `deploy`.
+1. **Protocol** (`src/games/<id>/protocol.ts`): your view schema with `kind: Schema.Literal("<id>")` and your acts built with `gameAct("name", { ...fields })`. Add both to the `GameView` and `GameAct` unions in `src/protocol.ts`. Act names only need to be unique within your game: the room decodes `scope: "game"` messages with the *running* game's `decodeAct`.
+2. **Domain** (`src/games/<id>/domain.ts`): the rules, with no room in sight. Take `now`, an `Rng` and a `Roster` (or the `Pick` of it you need) as parameters, refuse with `refuse("...")` (or return a `Result` and let the adapter `orRefuse` it). Build on the kit: `Collect` for "everyone answers in secret", `Ballots` for votes, `Scores` for standings, `Clock` for timers, `TeamTurns` for team play.
+3. **Module** (`src/games/<id>/index.ts`): declare `Options = options({...})`, then the `GameModule` adapter: `defaultOpts: Options.defaults`, `start` parses with `Options.parse(raw)`, `action` authorizes with `askerOf(ctx, actor)` and calls the domain, `tick`/`nextAlarm` drive the clocks, `view` projects per viewer (only here do secrets get filtered). Register it in `src/games/index.ts` (order = lobby order).
+4. **Client** (`client/src/games/<id>.ts`): export a `GameUi` (`client/src/games/types.ts`): `piece` (lobby art), `lobbyOpts`, `tv`, `phone`, `helper`, optional `teamless` and `cues` (sounds and buzzes, as data). Register it by kind in `client/src/games/index.ts`. Text fields use `Message.ChangedText` / `Message.SubmittedText` keyed by a field name. Class-prefix your CSS (e.g. `.cat-`), then check `npx esbuild client/style.css --outfile=/dev/null`.
+5. **Test**: unit-test the domain with a seeded `Rng` and `fakeRoom`, and add a `test/sim-<id>.mjs` that plays a full game over WebSockets (add it to `npm run sim`). `npm run e2e:smoke` starts every registered game in a real browser.
+
+How the next games map onto the kit:
+
+- **Categories**: a letter and a list; one `Collect` window per round (answers per category, on a `Clock`), then a review phase where `normalize`/`sameText` find duplicates (unique answers score) and the helper can strike bad ones; `Scores.standings` at the end.
+- **Would You Rather**: one `Collect` window holding `{ pick, guessMajority }`; `Ballots.tally` for the split, points for predicting the majority.
+- **Fictionary**: two windows in a row, fake definitions then votes (`Collect` of definition ids, refusing your own); `Ballots.tally` per definition, points for fooling people and for finding the real one.
+- **Twenty Questions (team mode)**: `TeamTurns` picks the answerer, a `Clock` per turn, a question counter in the domain, team scores with `Scores.perTeam`.
 
 ## Develop
 
 ```sh
 npm install
 npm run dev            # wrangler dev on :8787
-npm run sim            # full Name Game, then full Charades, against the dev server (6 simulated phones)
+npm run sim            # full Name Game, Charades and Doodle Relay against the dev server (simulated phones)
+npm run sim:oddoneout  # a full game of Odd One Out against the dev server
 npm run sim:familygame # a full round of Who Said It? against the dev server
 npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
+npm run e2e:smoke -- http://localhost:8787         # browser: start and quit every game (TV + 4 phones)
 npm run deploy         # wrangler deploy
 ```
 

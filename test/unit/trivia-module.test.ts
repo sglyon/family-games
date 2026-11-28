@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Trivia, project } from "../../src/games/trivia";
 import type { Quiz } from "../../src/games/trivia/domain";
 import { decodeClientMsg } from "../../src/protocol";
-import { ActionError, type RoomCtx, type RoomState } from "../../src/types";
+import { type RoomCtx, type RoomState } from "../../src/types";
+import { Refusal } from "../../src/kit";
 
 const ctxFor = (now = 0): RoomCtx => {
   const players: RoomState["players"] = {};
@@ -26,7 +27,7 @@ describe("Buzzer Trivia in a room", () => {
     Trivia.action(ctx, s, { kind: "player", pid: "kid" }, act("pickLevel", { tier: "little" }));
     Trivia.action(ctx, s, { kind: "player", pid: "mom" }, act("pickLevel", { tier: "grown" }));
     Trivia.action(ctx, s, { kind: "player", pid: "dad" }, act("pickLevel", { tier: "grown" }));
-    expect(() => Trivia.action(ctx, s, { kind: "player", pid: "kid" }, act("beginQuiz"))).toThrow(ActionError);
+    expect(() => Trivia.action(ctx, s, { kind: "player", pid: "kid" }, act("beginQuiz"))).toThrow(Refusal);
     Trivia.action(ctx, s, { kind: "host" }, act("beginQuiz"));
 
     const tv = project(ctx, s, { kind: "host" });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Result } from "effect";
-import { isDeckId } from "../src/games/thinkingcap/deck";
 import * as D from "../src/games/thinkingcap/domain";
 
 // A fake room: two teams of two, everyone's phone awake unless we say otherwise.
@@ -8,7 +7,7 @@ const room = (teams: Record<string, number> = { a1: 0, a2: 0, b1: 1, b2: 1 }, as
   activeTeams: () => [...new Set(Object.values(teams))].sort(),
   members: (t) => Object.keys(teams).filter((p) => teams[p] === t),
   teamOf: (p) => teams[p] ?? null,
-  isConnected: (p) => !asleep.includes(p),
+  connected: (p) => !asleep.includes(p),
 });
 
 const seq = (xs: number[]) => { let i = 0; return () => xs[i++ % xs.length]; };
@@ -19,10 +18,10 @@ const as = (pid: string): D.Actor => ({ pid, controller: false });
 const opts = (o: Partial<D.Options> = {}): D.Options => ({ turnSeconds: 60, turnsPerTeam: 2, deck: "animals", ...o });
 
 const ok = (r: ReturnType<typeof D.decide>) => {
-  if (Result.isFailure(r)) throw new Error("rejected: " + r.failure.reason);
+  if (Result.isFailure(r)) throw new Error("rejected: " + r.failure.message);
   return r.success;
 };
-const why = (r: ReturnType<typeof D.decide>) => (Result.isFailure(r) ? r.failure.reason : "accepted");
+const why = (r: ReturnType<typeof D.decide>) => (Result.isFailure(r) ? r.failure.message : "accepted");
 
 /** Start a turn and run out the countdown. */
 const playing = (g: D.ThinkingCap, t = 0) => {
@@ -40,7 +39,7 @@ describe("Thinking Cap", () => {
   });
 
   it("clamps options and falls back to the mixed deck", () => {
-    expect(D.clampOptions({ turnSeconds: 5, turnsPerTeam: 99, deck: "nope" }, isDeckId)).toEqual({ turnSeconds: 15, turnsPerTeam: 10, deck: "mix" });
+    expect(D.clampOptions({ turnSeconds: 5, turnsPerTeam: 99, deck: "nope" })).toEqual({ turnSeconds: 15, turnsPerTeam: 10, deck: "mix" });
   });
 
   it("prefers a guesser whose phone is awake", () => {

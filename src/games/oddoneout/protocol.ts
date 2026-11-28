@@ -1,6 +1,7 @@
 // Odd One Out's slice of the socket protocol: the per-viewer view and the acts, as Effect Schemas.
 // The view is built per socket on the server, so a field that's secret for this viewer is simply absent.
 import { Schema } from "effect";
+import { gameAct } from "../../kit/protocol";
 
 const Word = Schema.Struct({ word: Schema.String, emoji: Schema.String });
 
@@ -56,8 +57,7 @@ export const OddOneOutView = Schema.Struct({
 });
 export type OddOneOutView = typeof OddOneOutView.Type;
 
-const act = <A extends string, F extends Schema.Struct.Fields = {}>(a: A, fields?: F) =>
-  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
+const act = gameAct;
 
 export const OddOneOutAct = Schema.Union([
   act("seen"),

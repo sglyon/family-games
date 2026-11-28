@@ -1,27 +1,21 @@
 // Thinking Cap plugged into the room: translates between the room's mutable GameModule
 // contract and the pure domain model, and projects the per-screen view.
-import { Option, Result, Schema } from "effect";
-import { ActionError, type Actor as RoomActor, type GameModule, type RoomCtx } from "../../types";
-import { deckById, isDeckId } from "./deck";
+import { Option, Schema } from "effect";
+import { askerOf, orRefuse, refuse, rosterOf } from "../../kit";
+import type { Actor as RoomActor, GameModule, RoomCtx } from "../../types";
+import { deckById } from "./deck";
 import * as D from "./domain";
 import { ThinkingCapAct, type ThinkingCapView } from "./protocol";
 
 /** The room keeps game state as a mutable box; the domain value lives inside it. */
 export interface ThinkingCapState { game: D.ThinkingCap }
 
-const roster = (ctx: RoomCtx): D.Roster => ({
-  activeTeams: () => ctx.activeTeams(),
-  members: (team) => ctx.playersOnTeam(team).map((p) => p.id),
-  teamOf: (pid) => ctx.state.players[pid]?.team ?? null,
-  isConnected: (pid) => ctx.connected(pid),
-});
+const env = (ctx: RoomCtx): D.Env => ({ now: ctx.now, roster: rosterOf(ctx), random: Math.random });
 
-const env = (ctx: RoomCtx): D.Env => ({ now: ctx.now, roster: roster(ctx), random: Math.random });
-
-const actor = (ctx: RoomCtx, a: RoomActor): D.Actor => ({
-  pid: a.kind === "player" ? a.pid : null,
-  controller: ctx.isController(a),
-});
+const actor = (ctx: RoomCtx, a: RoomActor): D.Actor => {
+  const { pid, controller } = askerOf(ctx, a);
+  return { pid, controller };
+};
 
 const decodeAct = Schema.decodeUnknownOption(ThinkingCapAct);
 
@@ -74,10 +68,10 @@ export const ThinkingCap: GameModule<ThinkingCapState> = {
   blurb: "Phone on your forehead. Your team gives clues. Tip down if you got it, up to pass.",
   minPlayers: 2,
   decodeAct,
-  defaultOpts: { turnSeconds: 60, turnsPerTeam: 3, deck: "mix" },
+  defaultOpts: D.defaultOptions,
 
   start(ctx, raw) {
-    return { game: D.start(D.clampOptions(raw, isDeckId), env(ctx)) };
+    return { game: D.start(D.clampOptions(raw), env(ctx)) };
   },
 
   tick(ctx, s) {
@@ -90,10 +84,8 @@ export const ThinkingCap: GameModule<ThinkingCapState> = {
 
   action(ctx, s, a, msg) {
     const decoded = decodeAct(msg);
-    if (Option.isNone(decoded)) throw new ActionError("That doesn't work in this game");
-    const result = D.decide(s.game, toCommand(decoded.value), actor(ctx, a), env(ctx));
-    if (Result.isFailure(result)) throw new ActionError(result.failure.reason);
-    s.game = result.success;
+    if (Option.isNone(decoded)) refuse("That doesn't work in this game");
+    s.game = orRefuse(D.decide(s.game, toCommand(decoded.value), actor(ctx, a), env(ctx)));
   },
 
   onLeave(ctx, s, pid) {

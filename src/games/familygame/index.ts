@@ -1,7 +1,8 @@
 // Who Said It? plugged into the room: translates socket actions into domain commands,
 // applies them to the round, and projects a per-viewer view (who wrote what stays secret).
-import { Result, Schema } from "effect";
-import { ActionError, type Actor, type GameModule, type RoomCtx, type Viewer } from "../../types";
+import { Schema } from "effect";
+import { askerOf, bool, options, orRefuse, refuse, viewerPid } from "../../kit";
+import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { PICS, type PicSet } from "./prompts";
 import { FamilyGameAct, type FamilyGameView } from "./schema";
@@ -12,15 +13,12 @@ const env = (ctx: RoomCtx): D.Env => ({ now: ctx.now, random: Math.random });
 /** The room hands us its own mutable copy of the state; swap in the next state in place. */
 const commit = (s: D.RoundState, next: D.RoundState) => void Object.assign(s, next);
 
+export const Options = options({ readAloud: bool(true), pictures: bool(true) });
+
 const toCommand = (ctx: RoomCtx, actor: Actor, msg: FamilyGameAct): D.Command => {
-  const pid = actor.kind === "player" ? actor.pid : null;
-  const player = () => {
-    if (!pid) throw new ActionError("That's for phones");
-    return pid;
-  };
-  const controller = () => {
-    if (!ctx.isController(actor)) throw new ActionError("Only the host or helper can do that");
-  };
+  const who = askerOf(ctx, actor);
+  const player = who.player;
+  const controller = who.controllerOnly;
   switch (msg.a) {
     case "answer": return D.Command.SubmitAnswer({ pid: player(), text: msg.text, emoji: msg.emoji });
     case "unanswer": return D.Command.WithdrawAnswer({ pid: player() });
@@ -36,13 +34,7 @@ const toCommand = (ctx: RoomCtx, actor: Actor, msg: FamilyGameAct): D.Command =>
   }
 };
 
-const run = (ctx: RoomCtx, s: D.RoundState, cmd: D.Command) =>
-  Result.match(D.handle(s, cmd, env(ctx)), {
-    onSuccess: (next) => commit(s, next),
-    onFailure: (r) => {
-      throw new ActionError(r.message);
-    },
-  });
+const run = (ctx: RoomCtx, s: D.RoundState, cmd: D.Command) => commit(s, orRefuse(D.handle(s, cmd, env(ctx))));
 
 export const FamilyGame: GameModule<D.RoundState> = {
   id: "familygame",
@@ -51,14 +43,14 @@ export const FamilyGame: GameModule<D.RoundState> = {
   blurb: "Everyone answers in secret. Guess who said what to win them over to your family.",
   minPlayers: 3,
   decodeAct: Schema.decodeUnknownOption(FamilyGameAct),
-  defaultOpts: { readAloud: true, pictures: true },
+  defaultOpts: Options.defaults,
 
   start(ctx, raw) {
-    return D.start(env(ctx), { readAloud: raw.readAloud !== false, pictures: raw.pictures !== false });
+    return D.start(env(ctx), Options.parse(raw));
   },
 
   action(ctx, s, actor, msg) {
-    if (!isAct(msg)) throw new ActionError("Not in this game");
+    if (!isAct(msg)) refuse("Not in this game");
     run(ctx, s, toCommand(ctx, actor, msg));
   },
 
@@ -78,7 +70,7 @@ export const FamilyGame: GameModule<D.RoundState> = {
   },
 
   view(ctx, s, viewer: Viewer): FamilyGameView {
-    const pid = viewer.kind === "player" ? viewer.pid : null;
+    const pid = viewerPid(viewer);
     const writing = s.phase === "write";
     const mine = pid ? s.answers[pid] : undefined;
     const byAnswer = new Map(Object.entries(s.answers).map(([p, a]) => [a.id, { p, a }]));

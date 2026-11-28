@@ -5,18 +5,14 @@ import type { Html } from "foldkit/html";
 import type * as P from "../../../../src/protocol";
 import type { OddOneOutView } from "../../../../src/games/oddoneout/protocol";
 import { G as O, confirm, roomAct, type Model } from "../../main";
-import { btn, icon, pie, say, seg } from "../../ui";
+import { andList, btn, icon, nameOf, ordinal, pie, playerOf, plural, say, seg, whosIn } from "../../ui";
 import type { Cue, GameUi, H, SetOpt } from "../types";
 
 type V = OddOneOutView;
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-const byId = (s: P.State, id: string | null | undefined) => s.room.players.find((p) => p.id === id);
-const names = (s: P.State, ids: readonly string[]) => {
-  const ns = ids.map((id) => byId(s, id)?.name ?? "Someone");
-  return ns.length <= 1 ? (ns[0] ?? "") : `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}`;
-};
+const byId = (s: P.State, id: string | null | undefined) => playerOf(s.room, id);
+const names = (s: P.State, ids: readonly string[]) => andList(ids.map((id) => nameOf(s.room, id)));
 const oddWord = (n: number) => (n === 1 ? "one odd one out" : `${n} odd ones out`);
 const clock = (g: V) => ({ turnMs: g.turnMs, deadline: g.deadline, pausedLeft: null });
 
@@ -54,18 +50,7 @@ const order = (h: H, s: P.State, g: V): Html => {
   );
 };
 
-const checklist = (h: H, s: P.State, g: V, done: readonly string[]): Html =>
-  h.div(
-    [h.Class("progress")],
-    g.seated.map((id) => {
-      const p = byId(s, id);
-      const ok = done.includes(id);
-      return h.div(
-        [h.Class(`p ${p?.connected ? "" : "asleep"}`), h.Style({ "--team": "var(--amber)" })],
-        [h.span([h.Class("av")], [p?.avatar ?? "?", ok ? h.span([h.Class("done")], [icon(h, "check")]) : null]), p?.name ?? "?"],
-      );
-    }),
-  );
+const checklist = (h: H, s: P.State, g: V, done: readonly string[]): Html => whosIn(h, s.room, g.seated, done);
 
 /** Scoreboard: everyone in a ranked column, with this round's points. */
 const scoreboard = (h: H, s: P.State, g: V, limit = 12): Html => {
@@ -302,7 +287,6 @@ export const phone = (m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html
   }
 };
 
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 
 /** Buttons for the helper's phone (the player who runs the game when the TV is just a display). */
 export const helper = (m: Model, h: H, g: V): Html[] => {

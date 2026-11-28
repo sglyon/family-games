@@ -1,5 +1,6 @@
 // Buzzer Trivia's half of the socket protocol: the per-viewer view and the actions phones send.
 import { Schema } from "effect";
+import { gameAct } from "../../kit/protocol";
 
 export const TierSchema = Schema.Literals(["little", "middle", "grown"]);
 
@@ -57,8 +58,7 @@ export const TriviaView = Schema.Struct({
 });
 export type TriviaView = typeof TriviaView.Type;
 
-const act = <A extends string, F extends Schema.Struct.Fields = {}>(a: A, fields?: F) =>
-  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
+const act = gameAct;
 
 export const TriviaAct = Schema.Union([
   act("pickLevel", { tier: TierSchema }),

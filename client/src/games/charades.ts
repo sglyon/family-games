@@ -2,7 +2,7 @@
 import type { Html } from "foldkit/html";
 import type * as P from "../../../src/protocol";
 import { G, confirm, gameAct, roomAct, type Model } from "../main";
-import { btn, confetti, giverTag, icon, phoneOver, pie, plural, say, seg, slips, stage, teamOf, teamPill, winnerCard, yesNo, type IconName, turnCues } from "../ui";
+import { btn, confetti, giverTag, icon, phoneOver, pie, playerOf, plural, say, seg, slips, stage, teamOf, teamPill, winnerCard, yesNo, type IconName, turnCues } from "../ui";
 import type { GameUi, H } from "./types";
 
 type V = P.CharadesView;
@@ -67,7 +67,7 @@ const nextLabel = (g: V) => (g.isLastTurn ? "See who won" : "Next team");
 
 const tv = (m: Model, h: H, s: P.State, g: V): [Html, Html[], string] => {
   const r = s.room;
-  const giver = r.players.find((x) => x.id === g.giver);
+  const giver = playerOf(r, g.giver);
   switch (g.phase) {
     case "ready":
       return [
@@ -128,7 +128,7 @@ const tv = (m: Model, h: H, s: P.State, g: V): [Html, Html[], string] => {
 
 const phone = (m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html[], Html[]] => {
   const r = s.room;
-  const giver = r.players.find((x) => x.id === g.giver);
+  const giver = playerOf(r, g.giver);
   const turnTeam = teamOf(r, g.teamTurn);
   const guessing = me.team === g.teamTurn;
   switch (g.phase) {

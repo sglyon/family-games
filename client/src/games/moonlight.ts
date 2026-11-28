@@ -5,7 +5,7 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../src/protocol";
 import type { MoonlightAct, MoonlightView, MoonSeat } from "../../../src/games/moonlight/protocol";
 import { Message, confirm, roomAct } from "../main";
-import { btn, icon, type IconName } from "../ui";
+import { avatarOf, btn, icon, nameOf, playerOf, plural, type IconName } from "../ui";
 
 type H = HtmlBuilder<Message>;
 type Role = NonNullable<MoonSeat["role"]>;
@@ -21,10 +21,7 @@ export const CARDS: Record<Role, { emoji: string; name: string; side: "foxes" | 
   villager: { emoji: "🏡", name: "Villager", side: "village", job: "Find the foxes and vote them out!" },
 };
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const who = (room: P.RoomView, id: string | null) => room.players.find((p) => p.id === id);
-const nameOf = (room: P.RoomView, id: string | null) => who(room, id)?.name ?? "Someone";
-const avatarOf = (room: P.RoomView, id: string | null) => who(room, id)?.avatar ?? "❔";
+const who = playerOf;
 const seatOf = (g: MoonlightView, id: string | null) => g.seats.find((s) => s.id === id);
 const inGame = (g: MoonlightView) => g.seats.filter((s) => s.out === null);
 

@@ -1,6 +1,7 @@
 // Moonlight Village on the wire: what one screen is allowed to see, and what a phone can ask for.
 // Shared by the room (which builds a view per viewer) and the client (which decodes it).
 import { Schema } from "effect";
+import { gameAct } from "../../kit/protocol";
 
 export const RoleLit = Schema.Literals(["fox", "owl", "dog", "villager"]);
 export const SideLit = Schema.Literals(["foxes", "village"]);
@@ -69,8 +70,7 @@ export const MoonlightView = Schema.Struct({
 });
 export type MoonlightView = typeof MoonlightView.Type;
 
-const act = <A extends string, F extends Schema.Struct.Fields = {}>(a: A, fields?: F) =>
-  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
+const act = gameAct;
 
 export const MoonlightAct = Schema.Union([
   act("moonReady"),

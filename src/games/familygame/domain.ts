@@ -17,6 +17,7 @@
 // touching state; `evolve` folds one event into the next state. Anything random (question,
 // reading order, who starts) is drawn in `decide` from the injected Env and recorded in the
 // event, so `evolve` is deterministic and tests can replay a whole round.
+import * as Kit from "../../kit";
 import { Data, Result, Schema } from "effect";
 import { ALL_PICS, PROMPTS, type Prompt } from "./prompts";
 
@@ -115,21 +116,14 @@ const ok = (...events: Event[]) => Result.succeed(events);
 export interface Env {
   readonly now: number;
   /** uniform in [0, 1) */
-  readonly random: () => number;
+  readonly random: Kit.Rng;
 }
 
-export const shuffle = <T>(env: Env, xs: ReadonlyArray<T>): T[] => {
-  const a = [...xs];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(env.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
+export const shuffle = <T>(env: Env, xs: ReadonlyArray<T>): T[] => Kit.shuffle(xs, env.random);
 
-const pickOne = <T>(env: Env, xs: ReadonlyArray<T>): T => xs[Math.floor(env.random() * xs.length)];
+const pickOne = <T>(env: Env, xs: ReadonlyArray<T>): T => Kit.pickOne(xs, env.random);
 
-export const normalize = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const normalize = Kit.normalize;
 
 // ---------- queries on state ----------
 

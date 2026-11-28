@@ -3,7 +3,9 @@ import { AVATARS } from "./deck";
 import { GAMES } from "./games";
 import { Option } from "effect";
 import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } from "./protocol";
-import { ActionError, TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
+import { Refusal } from "./kit/refusal";
+import { pickOne, rid, shuffleInPlace } from "./kit/rng";
+import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
 const MAX_PLAYERS = 40;
@@ -71,11 +73,11 @@ export class Room extends DurableObject<Env> {
       if (!p) {
         const name = (url.searchParams.get("name") ?? "").trim().slice(0, 16);
         let avatar = url.searchParams.get("avatar") ?? "";
-        if (!AVATARS.includes(avatar)) avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+        if (!AVATARS.includes(avatar)) avatar = pickOne(AVATARS);
         if (!name && !url.searchParams.has("avatar")) return reject(4010, "Please join again.");
         if (s.order.length >= MAX_PLAYERS) return reject(4009, "That room is full.");
         p = {
-          id: crypto.randomUUID().slice(0, 8), token: token(), name: name || "Player", avatar,
+          id: rid(), token: token(), name: name || "Player", avatar,
           team: this.smallestTeam(), joinedAt: Date.now(),
         };
         s.players[p.id] = p;
@@ -109,7 +111,7 @@ export class Room extends DurableObject<Env> {
     try {
       if (g) g.tick(this.roomCtx(), s.game);
       if (json.value.scope === "game") {
-        if (!g) throw new ActionError("No game running");
+        if (!g) throw new Refusal("No game running");
         const act = g.decodeAct(json.value);
         if (Option.isNone(act)) return; // not one of this game's actions: drop it
         g.action(this.roomCtx(), s.game, actor, act.value);
@@ -119,7 +121,7 @@ export class Room extends DurableObject<Env> {
         this.roomAction(actor, act.value);
       }
     } catch (e) {
-      if (e instanceof ActionError) ws.send(JSON.stringify({ t: "error", msg: e.message }));
+      if (e instanceof Refusal) ws.send(JSON.stringify({ t: "error", msg: e.message }));
       else { console.error(e); ws.send(JSON.stringify({ t: "error", msg: "Something went wrong" })); }
     }
     await this.touch();
@@ -156,26 +158,26 @@ export class Room extends DurableObject<Env> {
     const ctl = this.isController(actor);
     switch (msg.a) {
       case "setTeams": {
-        if (!ctl) throw new ActionError("Not allowed");
+        if (!ctl) throw new Refusal("Not allowed");
         const n = Math.min(TEAM_PRESETS.length, Math.max(2, Number(msg.n) | 0));
         s.teamCount = n;
         this.shuffleTeams();
         return;
       }
       case "shuffleTeams":
-        if (!ctl) throw new ActionError("Not allowed");
+        if (!ctl) throw new Refusal("Not allowed");
         this.shuffleTeams();
         return;
       case "movePlayer": {
         const p = s.players[msg.pid];
         if (!p) return;
         const self = actor.kind === "player" && actor.pid === p.id;
-        if (!ctl && !(self && !s.gameId)) throw new ActionError("Not allowed");
+        if (!ctl && !(self && !s.gameId)) throw new Refusal("Not allowed");
         p.team = ((Number(msg.team) % s.teamCount) + s.teamCount) % s.teamCount;
         return;
       }
       case "kick": {
-        if (!ctl) throw new ActionError("Not allowed");
+        if (!ctl) throw new Refusal("Not allowed");
         const p = s.players[msg.pid];
         if (!p) return;
         this.game()?.onLeave?.(this.roomCtx(), s.game, p.id);
@@ -186,7 +188,7 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "setVip":
-        if (actor.kind !== "host") throw new ActionError("Only the host screen can do that");
+        if (actor.kind !== "host") throw new Refusal("Only the host screen can do that");
         if (s.players[msg.pid]) s.vip = msg.pid;
         return;
       case "rename": {
@@ -198,10 +200,10 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "startGame": {
-        if (!ctl) throw new ActionError("Not allowed");
+        if (!ctl) throw new Refusal("Not allowed");
         const g = GAMES[msg.game];
-        if (!g) throw new ActionError("Unknown game");
-        if (s.order.length < g.minPlayers) throw new ActionError("Need at least " + g.minPlayers + " players");
+        if (!g) throw new Refusal("Unknown game");
+        if (s.order.length < g.minPlayers) throw new Refusal("Need at least " + g.minPlayers + " players");
         const opts = { ...g.defaultOpts, ...(msg.opts ?? {}) };
         s.lastGameOpts[g.id] = opts;
         for (const p of Object.values(s.players)) if (p.team === null || p.team >= s.teamCount) p.team = this.smallestTeam();
@@ -210,7 +212,7 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "endGame":
-        if (!ctl) throw new ActionError("Not allowed");
+        if (!ctl) throw new Refusal("Not allowed");
         s.gameId = null;
         s.game = null;
         return;
@@ -259,11 +261,7 @@ export class Room extends DurableObject<Env> {
 
   shuffleTeams() {
     const s = this.state!;
-    const ids = [...s.order];
-    for (let i = ids.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-    }
+    const ids = shuffleInPlace([...s.order]);
     ids.forEach((id, i) => (s.players[id].team = i % s.teamCount));
   }
 
