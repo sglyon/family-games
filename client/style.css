@@ -369,6 +369,107 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .phone .cap-how small { font-size: 16px; }
 .cap-judge .btn { min-width: 0; min-height: 96px; padding: 8px 12px; font-size: 34px; white-space: nowrap; }
 
+/* ================= MOONLIGHT VILLAGE ================= */
+:root { --night: #1d2546; --night-2: #2b3766; --moon: #fbe7a1; }
+
+/* TV */
+.moon-stage { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; text-align: center; }
+.moon-stage .deck { font-size: clamp(20px, 1.6vw, 28px); background: var(--card); border: 3px solid var(--brown); border-radius: 14px; padding: 6px 16px; }
+.village { --n: 8; width: min(100%, 1500px); display: grid; gap: 1.4vh 1vw; justify-content: center;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(110px, calc(84vw / max(6, min(var(--n), 10))), 190px), 1fr)); }
+.house { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 30px 8px 10px; background: var(--card); border: 4px solid var(--brown); border-radius: 6px 6px 14px 14px; box-shadow: 4px 5px 0 rgba(59, 35, 20, .2); margin-top: 22px; }
+.house::before { content: ""; position: absolute; left: -10px; right: -10px; top: -24px; height: 34px; background: var(--orange); border: 4px solid var(--brown); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.house:nth-child(4n+2)::before { background: var(--amber); } .house:nth-child(4n+3)::before { background: var(--teal); } .house:nth-child(4n)::before { background: var(--mustard); }
+.house .av { position: relative; width: clamp(46px, 4.4vw, 70px); aspect-ratio: 1; display: grid; place-items: center; font-size: clamp(28px, 2.7vw, 42px); border-radius: 50%; background: var(--lid-deep); border: 3px solid var(--brown); }
+.house .nm { font-size: clamp(17px, 1.3vw, 24px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.house .was { font-size: clamp(14px, 1vw, 18px); padding: 2px 10px; border-radius: 99px; background: var(--brown); color: var(--card); }
+.house.out { background: var(--lid-deep); }
+.house.out .av { filter: grayscale(1); opacity: .55; }
+.house.out::before { background: var(--brown-soft); }
+.house.asleep .nm { opacity: .5; }
+.house .done, .progress .done { position: absolute; right: -10px; bottom: -8px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; background: var(--mustard); border: 3px solid var(--brown); }
+.day-row { display: flex; align-items: center; justify-content: center; gap: 4vw; }
+.day-row > div { display: flex; flex-direction: column; gap: 1.4vh; text-align: left; max-width: 52vw; }
+.day-row .spinner.big { --size: min(28vh, 22vw); }
+.sky { position: relative; width: min(100%, 1500px); height: 100%; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; color: var(--card);
+  background: radial-gradient(circle at 80% 18%, var(--night-2), var(--night) 60%); }
+.sky .headline { color: var(--moon); }
+.sky .subline { color: var(--card); }
+.moon-disc { position: absolute; right: 7%; top: 9%; width: min(18vh, 160px); aspect-ratio: 1; border-radius: 50%; background: var(--moon); border: 5px solid var(--brown); box-shadow: inset -22px -10px 0 rgba(59, 35, 20, .12), 0 0 0 18px rgba(251, 231, 161, .08); }
+.stars { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(3px 3px at 12% 22%, var(--moon) 98%, transparent), radial-gradient(3px 3px at 28% 64%, var(--moon) 98%, transparent), radial-gradient(4px 4px at 46% 14%, var(--card) 98%, transparent),
+    radial-gradient(3px 3px at 62% 78%, var(--moon) 98%, transparent), radial-gradient(4px 4px at 88% 56%, var(--card) 98%, transparent), radial-gradient(3px 3px at 8% 84%, var(--card) 98%, transparent),
+    radial-gradient(3px 3px at 72% 34%, var(--moon) 98%, transparent), radial-gradient(4px 4px at 36% 40%, var(--card) 98%, transparent); animation: twinkle 4s ease-in-out infinite; }
+@keyframes twinkle { 50% { opacity: .55; } }
+.night-row { display: flex; align-items: center; gap: 4vw; }
+.sky .spinner { --size: min(34vh, 26vw); }
+.out-tag { display: inline-flex; align-items: center; gap: 18px; padding: 10px 34px 10px 10px; border-radius: 99px; background: var(--card); border: var(--line); box-shadow: var(--drop); rotate: -2deg; }
+.out-tag .av { width: 104px; height: 104px; display: grid; place-items: center; font-size: 62px; border-radius: 50%; background: var(--lid-deep); border: 5px solid var(--brown); filter: grayscale(.6); }
+.out-tag b { font-family: var(--display); font-weight: 400; font-size: clamp(44px, 4.4vw, 76px); }
+.big-emoji { font-size: clamp(90px, 14vh, 150px); line-height: 1; }
+.tally { width: min(100%, 1100px); display: flex; flex-direction: column; gap: 1.4vh; }
+.tally .bar { display: grid; grid-template-columns: minmax(200px, 28%) 1fr auto; align-items: center; gap: 16px; padding: 10px 20px; background: var(--card); border: 4px solid var(--brown); border-radius: 16px; text-align: left; }
+.tally .bar.chosen { background: var(--mustard); box-shadow: var(--drop); rotate: -.6deg; }
+.tally .whom { font-family: var(--display); font-size: clamp(24px, 2vw, 36px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tally .votes { display: flex; flex-wrap: wrap; gap: 6px; }
+.tally .v { width: 44px; height: 44px; display: grid; place-items: center; font-size: 26px; border-radius: 50%; background: var(--lid-deep); border: 3px solid var(--brown); animation: land .4s var(--ease-settle) both; }
+.tally b { font-family: var(--display); font-weight: 400; font-size: clamp(32px, 2.6vw, 48px); }
+.winner.village { --team: var(--teal); } .winner.foxes { --team: var(--orange); }
+.reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: min(1500px, 94vw); }
+.reveal-card { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 128px; padding: 8px; font-size: 16px; background: var(--card); border: 4px solid var(--brown); border-radius: 14px; }
+.reveal-card.foxes { background: var(--orange); color: var(--card); }
+.reveal-card .av { font-size: 34px; }
+.reveal-card b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* role cards */
+.moon-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 34px 20px 22px; text-align: center; border-radius: 22px; background: var(--card); border: var(--line); box-shadow: 8px 9px 0 rgba(59, 35, 20, .22); overflow: hidden; }
+.moon-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 16px; background: var(--stripes-x); border-bottom: 4px solid var(--brown); }
+.moon-card .pic { width: 132px; aspect-ratio: 1; display: grid; place-items: center; font-size: 84px; border-radius: 50%; background: var(--teal); border: 5px solid var(--brown); }
+.moon-card.foxes .pic { background: var(--orange); }
+.moon-card .nm { font-family: var(--display); font-size: 44px; line-height: 1; }
+.moon-card p { font-size: 19px; color: var(--brown-soft); }
+.moon-card.small .pic { width: 96px; font-size: 60px; }
+.moon-card.small .nm { font-size: 34px; }
+.moon-peek { border-radius: 22px; }
+.moon-peek summary { list-style: none; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 72px; padding: 10px 20px; border-radius: 20px; border: var(--line); background: var(--night); color: var(--moon); font-family: var(--display); font-size: 24px; box-shadow: 0 7px 0 var(--brown); cursor: pointer; }
+.moon-peek summary::-webkit-details-marker { display: none; }
+.moon-peek summary .back { font-size: 30px; }
+.moon-peek[open] summary { margin-bottom: 14px; }
+.moon-peek[open] summary span:last-child::after { content: " (tap to hide)"; font: 800 16px var(--ui); }
+
+/* phone at night: every card looks the same from across the room */
+.phone-ground:has(.night-card) { --team: var(--night-2); background: var(--night); }
+.phone-ground:has(.night-card) .phone-top .tag { background: var(--night-2); color: var(--card); }
+.phone-ground:has(.night-card) .phone-foot { background: linear-gradient(transparent, var(--night) 30%); }
+.night-bar { display: flex; align-items: center; gap: 14px; }
+.night-bar .spinner { --size: 92px; border-width: 4px; }
+.night-bar .spinner .hub { border-width: 3px; font-size: 22px; }
+.night-bar .say { text-align: left; flex: 1; }
+.phone-ground:has(.night-card) .night-bar .say h2 { color: var(--moon); }
+.phone-ground:has(.night-card) .night-bar .say p { color: var(--card); }
+.night-card { padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; background: var(--night-2); border-color: var(--brown); color: var(--card); }
+.night-card .say h2 { color: var(--moon); font-size: clamp(26px, 7vw, 34px); }
+.night-card .say p, .night-card .count-note { color: var(--card); }
+.night-card .big-pic { --team: var(--moon); }
+.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pick { position: relative; display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 6px 12px 6px 6px; border-radius: 18px; background: var(--card); color: var(--brown); border: 4px solid var(--brown); box-shadow: 0 5px 0 var(--brown); text-align: left; font-size: 20px; }
+.pick:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--brown); }
+.pick .av { width: 48px; height: 48px; flex: none; display: grid; place-items: center; font-size: 30px; border-radius: 50%; background: var(--lid-deep); border: 3px solid var(--brown); }
+.pick .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick.on { background: var(--mustard); outline: 4px solid var(--moon); outline-offset: 2px; }
+.pick .badge { position: absolute; right: -6px; top: -10px; display: flex; padding: 0 6px; border-radius: 99px; background: var(--orange); border: 3px solid var(--brown); font-size: 18px; }
+.btn.picked { --p: var(--mustard); }
+.moon-sheet { --team: var(--night); }
+.moon-sheet .tag .av { background: var(--lid-deep); }
+.lobby-right:has(.moon-sheet) .opts { gap: 10px 20px; padding: 12px 16px; }
+.lobby-right:has(.moon-sheet) .opts .seg button { min-height: 40px; font-size: 20px; padding: 2px 10px; }
+.lobby-right:has(.moon-sheet) .teams { flex: 1 1 auto; min-height: 0; }
+.lobby-right:has(.moon-sheet) .opts { display: grid; grid-template-columns: repeat(2, max-content); }
+/* no teams in Moonlight Village */
+.moon-mark { display: none; }
+.phone-ground:has(.moon-mark) { --team: var(--night-2); }
+.phone:has(.moon-mark) .teamchip { display: none; }
+
 /* ================= BUZZER TRIVIA ================= */
 /* level colors */
 .lv-little { --lv: #f28bb0; } .lv-middle { --lv: var(--amber); } .lv-grown { --lv: var(--teal); } .lv-all { --lv: #a14a8c; }

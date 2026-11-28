@@ -29,3 +29,16 @@ export function beep(freq: number, dur: number, wave: OscillatorType, vol: numbe
 export const buzz = (pattern: number[]) => {
   try { navigator.vibrate?.(pattern); } catch { /* unsupported */ }
 };
+
+/** Read a line aloud on the host screen (the Moonlight Village narrator). */
+export const speak = (text: string) => {
+  try {
+    const s = window.speechSynthesis;
+    if (!s) return;
+    s.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.92;
+    u.pitch = 1.05;
+    s.speak(u);
+  } catch { /* unsupported */ }
+};

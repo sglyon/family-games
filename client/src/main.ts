@@ -6,7 +6,8 @@ import { defineMessageUnion } from "foldkit/message";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import * as P from "../../src/protocol";
-import { beep, buzz } from "./sound";
+import { narration } from "./games/moonlight";
+import { beep, buzz, speak } from "./sound";
 import * as Cap from "./games/thinkingcap/update";
 import * as Trivia from "./games/trivia/update";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
@@ -273,20 +274,10 @@ export const Buzz = Command.define("Buzz", {
   messages: [Message.Completed],
   execute: ({ pattern }) => Effect.sync(() => (buzz([...pattern]), Message.Completed())),
 });
-/** Read a question aloud on the phone, for players still learning to read. */
 const Speak = Command.define("Speak", {
   args: { text: Schema.String },
   messages: [Message.Completed],
-  execute: ({ text }) =>
-    Effect.sync(() => {
-      try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.rate = 0.9;
-        speechSynthesis.speak(u);
-      } catch { /* no speech on this device */ }
-      return Message.Completed();
-    }),
+  execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
 });
 let wakeLock: { release(): Promise<void> } | null = null;
 const KeepAwake = Command.define("KeepAwake", {
@@ -369,6 +360,15 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
 /** Sounds and buzzes for what changed between two server states. */
 const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
+  if (g?.kind === "moonlight") {
+    const onTv = m.route._tag === "Host";
+    const before = pg?.kind === "moonlight" ? pg : null;
+    const out: Array<NonNullable<Ret["commands"]>[number]> = [];
+    const line = onTv ? narration(next.room, before, g) : null;
+    if (line) out.push(Speak({ text: line }));
+    if (!onTv && before && before.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push(Buzz({ pattern: [120, 80, 120] }));
+    return out;
+  }
   if (!g || !pg) return [];
   if (g.kind === "thinkingcap") return pg.kind === "thinkingcap" ? Cap.cues(m.route._tag === "Host", next.me?.id ?? null, pg, g) : [];
   if (g.kind === "trivia") return pg.kind === "trivia" ? Trivia.cues(m.route._tag === "Host", next.me?.id ?? null, pg, g) : [];
@@ -456,7 +456,7 @@ export const update = (model: Model, message: Message): Ret =>
       const deadline = deadlineOf(g);
       const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
       const commands =
-        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "question") && secs !== model.lastSec && secs > 0 && secs <= 5
+        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
       return { model: modifyFields(model, { now: () => now, lastSec: () => secs }), commands };
