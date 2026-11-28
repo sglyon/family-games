@@ -70,7 +70,10 @@ export const hat = (h: H, count: number | null, size: string, cls = ""): Html =>
   );
 
 /** Turn timer: a board-game spinner whose teal wedge shrinks. Readable without the number. */
-export const pie = (h: H, g: P.NameGameView, now: number, cls = "", inner?: Html): Html => {
+/** What the spinner needs from any timed game. */
+export type Clock = { readonly turnMs: number; readonly deadline: number | null; readonly pausedLeft: number | null };
+
+export const pie = (h: H, g: Clock, now: number, cls = "", inner?: Html): Html => {
   const total = Math.max(1, g.turnMs);
   const left = g.pausedLeft !== null ? g.pausedLeft : g.deadline ? Math.max(0, g.deadline - now) : g.turnMs;
   const secs = Math.ceil(left / 1000);
@@ -96,7 +99,7 @@ export const teamOf = (room: P.RoomView, i: number | null): P.Team =>
   (i === null ? undefined : room.teams[i]) ?? { name: "?", emoji: "❔", color: "#6a6f96" };
 
 /** A team's lane on the board: one square per name caught, the pawn on the latest. */
-export const pile = (h: H, room: P.RoomView, g: P.NameGameView, i: number, turn: boolean, len = 12): Html => {
+export const pile = (h: H, room: P.RoomView, g: { readonly totals: ReadonlyArray<number> }, i: number, turn: boolean, len = 12): Html => {
   const t = teamOf(room, i);
   const n = g.totals[i] ?? 0;
   return h.div(
