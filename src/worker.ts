@@ -1,7 +1,7 @@
 import { Room, type Env } from "./room";
 import html from "../client/index.html";
 import css from "../client/style.css";
-import js from "../client/app.js";
+import js from "../build/app.js";
 
 export { Room };
 

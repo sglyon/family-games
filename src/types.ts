@@ -1,3 +1,5 @@
+import type { NameGameAct, Opts } from "./protocol";
+
 export interface Player {
   id: string;
   token: string;
@@ -10,10 +12,10 @@ export interface Player {
 export interface Team { name: string; emoji: string; color: string }
 
 export const TEAM_PRESETS: Team[] = [
-  { name: "Tigers", emoji: "🐯", color: "#f97316" },
-  { name: "Sharks", emoji: "🦈", color: "#3b82f6" },
-  { name: "Frogs", emoji: "🐸", color: "#22c55e" },
-  { name: "Unicorns", emoji: "🦄", color: "#a855f7" },
+  { name: "Tigers", emoji: "🐯", color: "#e2572b" },
+  { name: "Sharks", emoji: "🦈", color: "#2f8f83" },
+  { name: "Frogs", emoji: "🐸", color: "#7a9a2a" },
+  { name: "Unicorns", emoji: "🦄", color: "#a14a8c" },
 ];
 
 export interface RoomState {
@@ -27,7 +29,7 @@ export interface RoomState {
   teamCount: number;
   gameId: string | null;
   game: unknown;
-  lastGameOpts: Record<string, Record<string, unknown>>;
+  lastGameOpts: Record<string, Opts>;
 }
 
 export type Actor = { kind: "host" } | { kind: "player"; pid: string };
@@ -51,10 +53,10 @@ export interface GameModule<S = any> {
   emoji: string;
   blurb: string;
   minPlayers: number;
-  defaultOpts: Record<string, unknown>;
-  start(ctx: RoomCtx, opts: Record<string, unknown>): S;
+  defaultOpts: Opts;
+  start(ctx: RoomCtx, opts: Opts): S;
   /** Mutates state. Throw ActionError for a user-facing refusal. */
-  action(ctx: RoomCtx, s: S, actor: Actor, msg: any): void;
+  action(ctx: RoomCtx, s: S, actor: Actor, msg: NameGameAct): void;
   /** Called on every action and alarm before anything else, to apply expired timers. */
   tick(ctx: RoomCtx, s: S): void;
   /** Next wall-clock ms the game needs tick() called, or null. */

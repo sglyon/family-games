@@ -8,7 +8,7 @@
     "dev": "wrangler dev",
     "build": "node build.mjs",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc -p .",
+    "typecheck": "tsc -p . && tsc -p client",
     "sim": "node test/sim.mjs"
   },
   "keywords": [],
@@ -21,5 +21,11 @@
     "wrangler": "^4.169.0",
     "ws": "^8.23.1"
   },
-  "private": true
+  "private": true,
+  "dependencies": {
+    "@effect/platform-browser": "~4.1.0",
+    "effect": "~4.1.0",
+    "foldkit": "^0.171.0",
+    "qrcode-generator": "^1.4.4"
+  }
 }

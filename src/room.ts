@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { AVATARS } from "./deck";
 import { GAMES } from "./games";
+import { Option } from "effect";
+import { decodeClientMsg, type NameGameView, type RoomAct, type State } from "./protocol";
 import { ActionError, TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
@@ -101,9 +103,9 @@ export class Room extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Attachment;
     const actor: Actor = att.role === "host" ? { kind: "host" } : { kind: "player", pid: att.pid! };
     if (actor.kind === "player" && !s.players[actor.pid]) { ws.close(4003, "removed"); return; }
-    let msg: any;
-    try { msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)); } catch { return; }
-    if (msg.t !== "act") return;
+    const decoded = decodeClientMsg(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    if (Option.isNone(decoded)) return; // malformed or unknown action: drop it
+    const msg = decoded.value;
     try {
       const g = this.game();
       if (g) g.tick(this.roomCtx(), s.game);
@@ -146,7 +148,7 @@ export class Room extends DurableObject<Env> {
   }
 
   // ---- room-level actions ----
-  roomAction(actor: Actor, msg: any) {
+  roomAction(actor: Actor, msg: RoomAct) {
     const s = this.state!;
     const ctl = this.isController(actor);
     switch (msg.a) {
@@ -209,8 +211,6 @@ export class Room extends DurableObject<Env> {
         s.gameId = null;
         s.game = null;
         return;
-      default:
-        throw new ActionError("Unknown action");
     }
   }
 
@@ -291,7 +291,7 @@ export class Room extends DurableObject<Env> {
     const ctx = this.roomCtx();
     ctx.connected = (pid) => conn.has(pid);
     const g = this.game();
-    const room = {
+    const room: State["room"] = {
       code: s.code,
       teamCount: s.teamCount,
       teams: TEAM_PRESETS.slice(0, s.teamCount),
@@ -312,9 +312,10 @@ export class Room extends DurableObject<Env> {
       const viewer: Actor = a.role === "host" ? { kind: "host" } : { kind: "player", pid: a.pid! };
       if (viewer.kind === "player" && !s.players[viewer.pid]) continue;
       const me = viewer.kind === "player" ? room.players.find((p) => p.id === viewer.pid) : null;
-      const game = g ? g.view(ctx, s.game, viewer) : null;
+      const game = g ? (g.view(ctx, s.game, viewer) as NameGameView) : null;
+      const out: State = { t: "state", now, role: a.role, me: me ?? null, controller: this.isController(viewer), room, game };
       try {
-        ws.send(JSON.stringify({ t: "state", now, role: a.role, me, controller: this.isController(viewer), room, game }));
+        ws.send(JSON.stringify(out));
       } catch { /* socket went away */ }
     }
   }

@@ -1,0 +1,505 @@
+// Game Night client: Model, Messages, update, Commands, socket resource, Subscriptions.
+// One program renders both the TV host screen and the phone controller.
+import { Duration, Effect, Option, Queue, Schema, Stream } from "effect";
+import { Command, ManagedResource, Runtime, Subscription, type Update } from "foldkit";
+import { defineMessageUnion } from "foldkit/message";
+import { defineTaggedUnion } from "foldkit/schema";
+import { modifyFields } from "foldkit/struct";
+import * as P from "../../src/protocol";
+import { beep, buzz } from "./sound";
+
+// ---------- MODEL ----------
+
+export const Route = defineTaggedUnion({
+  Landing: {},
+  Host: { code: Schema.String },
+  Player: { code: Schema.String },
+});
+export type Route = typeof Route.Type;
+
+export const Conn = defineTaggedUnion({
+  Idle: {}, // not connected on purpose (landing, join form)
+  Connecting: { url: Schema.String },
+  Open: { url: Schema.String },
+  Waiting: {}, // lost the socket, retry scheduled
+  Fatal: { msg: Schema.String },
+});
+export type Conn = typeof Conn.Type;
+
+export const Model = Schema.Struct({
+  route: Route,
+  wsBase: Schema.String,
+  origin: Schema.String,
+  host: Schema.String,
+  conn: Conn,
+  connectUrl: Schema.String, // where the next (re)connect goes; switches to the token once welcomed
+  retry: Schema.Number,
+  server: Schema.NullOr(P.State),
+  offset: Schema.Number, // server clock minus client clock
+  now: Schema.Number, // server-clock "now", advanced by Ticked
+  lastSec: Schema.Number,
+  toast: Schema.NullOr(Schema.String),
+  toastId: Schema.Number,
+  codeInput: Schema.String,
+  joinName: Schema.String,
+  joinAvatar: Schema.String,
+  slipInput: Schema.String,
+  pickedGame: Schema.String,
+  opts: P.Opts, // host lobby edits on top of the game's defaults
+  menuPid: Schema.NullOr(Schema.String),
+  armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
+});
+export type Model = typeof Model.Type;
+
+export const Flags = Schema.Struct({
+  path: Schema.String,
+  wsBase: Schema.String,
+  origin: Schema.String,
+  host: Schema.String,
+  hostToken: Schema.NullOr(Schema.String),
+  playerToken: Schema.NullOr(Schema.String),
+  avatar: Schema.String,
+});
+export type Flags = typeof Flags.Type;
+
+// ---------- MESSAGE ----------
+
+export const Message = defineMessageUnion({
+  ChangedCode: { value: Schema.String },
+  SubmittedCode: {},
+  ClickedHost: {},
+  CreatedRoom: {},
+  FailedCreateRoom: {},
+  ChangedName: { value: Schema.String },
+  PickedAvatar: { avatar: Schema.String },
+  SubmittedJoin: {},
+  OpenedSocket: {},
+  ReleasedSocket: {},
+  FailedOpenSocket: {},
+  ClosedSocket: { code: Schema.Number, reason: Schema.String },
+  ReceivedServerMsg: { msg: P.ServerMsg, at: Schema.Number },
+  ElapsedRetry: {},
+  BecameVisible: {},
+  DuePing: {},
+  Ticked: { at: Schema.Number },
+  ClickedRoomAct: { act: P.RoomAct },
+  ClickedGameAct: { act: P.NameGameAct },
+  ClickedConfirm: { key: Schema.String, act: P.ClientMsg },
+  ElapsedConfirm: { key: Schema.String },
+  PickedGame: { id: Schema.String },
+  SetOpt: { key: Schema.String, value: P.OptValue },
+  OpenedPlayerMenu: { pid: Schema.String },
+  ClosedPlayerMenu: {},
+  ClickedStart: {},
+  ChangedSlip: { value: Schema.String },
+  SubmittedSlip: {},
+  ClickedHome: {},
+  FailedSend: {},
+  Completed: {},
+  HidToast: { id: Schema.Number },
+});
+export type Message = typeof Message.Type;
+
+// Builders so views can write R({ a: "shuffleTeams" }) instead of the full wire shape.
+type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+export const R = (x: DistOmit<P.RoomAct, "t" | "scope">) =>
+  Message.ClickedRoomAct({ act: { t: "act", scope: "room", ...x } as P.RoomAct });
+export const G = (x: DistOmit<P.NameGameAct, "t" | "scope">) =>
+  Message.ClickedGameAct({ act: { t: "act", scope: "game", ...x } as P.NameGameAct });
+export const confirm = (key: string, act: P.ClientMsg) => Message.ClickedConfirm({ key, act });
+export const gameAct = (x: DistOmit<P.NameGameAct, "t" | "scope">) => ({ t: "act", scope: "game", ...x }) as P.NameGameAct;
+export const roomAct = (x: DistOmit<P.RoomAct, "t" | "scope">) => ({ t: "act", scope: "room", ...x }) as P.RoomAct;
+
+// ---------- SOCKET RESOURCE ----------
+
+type SocketEvent = { kind: "msg"; msg: P.ServerMsg; at: number } | { kind: "close"; code: number; reason: string };
+
+/** Buffers socket events from the moment it opens, so the welcome sent on connect
+ *  isn't lost before the Subscription attaches. */
+class Pipe {
+  private sink: ((e: SocketEvent) => void) | null = null;
+  private backlog: SocketEvent[] = [];
+  constructor(readonly ws: WebSocket) {
+    ws.addEventListener("message", (e) => {
+      const m = P.decodeServerMsg(String(e.data));
+      if (Option.isSome(m)) this.emit({ kind: "msg", msg: m.value, at: Date.now() });
+    });
+    ws.addEventListener("close", (e) => this.emit({ kind: "close", code: e.code, reason: e.reason }));
+  }
+  private emit(e: SocketEvent) {
+    if (this.sink) this.sink(e);
+    else this.backlog.push(e);
+  }
+  attach(sink: (e: SocketEvent) => void) {
+    this.sink = sink;
+    for (const e of this.backlog.splice(0)) sink(e);
+  }
+  detach() {
+    this.sink = null;
+  }
+}
+
+const Socket = ManagedResource.tag<Pipe>()("Socket");
+type SocketService = ManagedResource.ServiceOf<typeof Socket>;
+
+export const managedResources = ManagedResource.make<Model, Message>()((entry) => ({
+  socket: entry(Schema.Option(Schema.String), {
+    resource: Socket,
+    modelToMaybeRequirements: (m) =>
+      m.conn._tag === "Connecting" || m.conn._tag === "Open" ? Option.some(m.conn.url) : Option.none(),
+    acquire: (url) =>
+      Effect.callback<Pipe, Error>((resume) => {
+        const ws = new WebSocket(url);
+        const pipe = new Pipe(ws);
+        const ok = () => resume(Effect.succeed(pipe));
+        const bad = () => resume(Effect.fail(new Error("socket failed")));
+        ws.addEventListener("open", ok, { once: true });
+        ws.addEventListener("error", bad, { once: true });
+        return Effect.sync(() => {
+          ws.removeEventListener("open", ok);
+          ws.removeEventListener("error", bad);
+        });
+      }).pipe(
+        Effect.timeout(Duration.seconds(8)),
+        Effect.catchTag("TimeoutError", () => Effect.fail(new Error("timeout"))),
+      ),
+    release: (pipe) => Effect.sync(() => pipe.ws.close()),
+    onAcquired: () => Message.OpenedSocket(),
+    onReleased: () => Message.ReleasedSocket(),
+    onAcquireError: () => Message.FailedOpenSocket(),
+  }),
+}));
+
+// ---------- COMMANDS ----------
+
+const SendJson = Command.define("SendJson", {
+  args: { json: Schema.String },
+  messages: [Message.Completed, Message.FailedSend],
+  execute: ({ json }) =>
+    Socket.get.pipe(
+      Effect.flatMap((pipe) =>
+        Effect.sync(() => {
+          if (pipe.ws.readyState !== WebSocket.OPEN) return Message.FailedSend();
+          pipe.ws.send(json);
+          return Message.Completed();
+        }),
+      ),
+      Effect.catchTag("ResourceNotAvailable", () => Effect.succeed(Message.FailedSend())),
+    ),
+});
+const send = (m: P.ClientMsg) => SendJson({ json: JSON.stringify(m) });
+
+const storage = {
+  set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+  del: (k: string) => { try { localStorage.removeItem(k); } catch { /* private mode */ } },
+};
+
+const SaveToken = Command.define("SaveToken", {
+  args: { key: Schema.String, value: Schema.Unknown },
+  messages: [Message.Completed],
+  execute: ({ key, value }) => Effect.sync(() => (storage.set(key, value), Message.Completed())),
+});
+const DropToken = Command.define("DropToken", {
+  args: { key: Schema.String },
+  messages: [Message.Completed],
+  execute: ({ key }) => Effect.sync(() => (storage.del(key), Message.Completed())),
+});
+const Navigate = Command.define("Navigate", {
+  args: { path: Schema.String },
+  messages: [Message.Completed],
+  execute: ({ path }) => Effect.sync(() => (location.assign(path), Message.Completed())),
+});
+const CreateRoom = Command.define("CreateRoom", {
+  messages: [Message.CreatedRoom, Message.FailedCreateRoom],
+  execute: Effect.tryPromise(async () => {
+    const r = await fetch("/api/rooms", { method: "POST" });
+    if (!r.ok) throw new Error(String(r.status));
+    const { code, hostToken } = (await r.json()) as { code: string; hostToken: string };
+    storage.set(`fg:host:${code}`, { hostToken });
+    location.assign(`/host/${code}`);
+    return Message.CreatedRoom();
+  }).pipe(Effect.catch(() => Effect.succeed(Message.FailedCreateRoom()))),
+});
+const After = (name: string) => <M>(ms: number, msg: M) => Effect.sleep(Duration.millis(ms)).pipe(Effect.as(msg));
+const ScheduleRetry = Command.define("ScheduleRetry", {
+  args: { ms: Schema.Number },
+  messages: [Message.ElapsedRetry],
+  execute: ({ ms }) => After("retry")(ms, Message.ElapsedRetry()),
+});
+const HideToast = Command.define("HideToast", {
+  args: { id: Schema.Number },
+  messages: [Message.HidToast],
+  execute: ({ id }) => After("toast")(2600, Message.HidToast({ id })),
+});
+const Disarm = Command.define("Disarm", {
+  args: { key: Schema.String },
+  messages: [Message.ElapsedConfirm],
+  execute: ({ key }) => After("confirm")(2500, Message.ElapsedConfirm({ key })),
+});
+const Beep = Command.define("Beep", {
+  args: { freq: Schema.Number, dur: Schema.Number, wave: Schema.String, vol: Schema.Number },
+  messages: [Message.Completed],
+  execute: ({ freq, dur, wave, vol }) => Effect.sync(() => (beep(freq, dur, wave as OscillatorType, vol), Message.Completed())),
+});
+const Buzz = Command.define("Buzz", {
+  args: { pattern: Schema.Array(Schema.Number) },
+  messages: [Message.Completed],
+  execute: ({ pattern }) => Effect.sync(() => (buzz([...pattern]), Message.Completed())),
+});
+let wakeLock: { release(): Promise<void> } | null = null;
+const KeepAwake = Command.define("KeepAwake", {
+  messages: [Message.Completed],
+  execute: Effect.promise(async () => {
+    try {
+      const nav = navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<any> } };
+      if (nav.wakeLock && !wakeLock && document.visibilityState === "visible") {
+        wakeLock = await nav.wakeLock.request("screen");
+        (wakeLock as any).addEventListener?.("release", () => (wakeLock = null));
+      }
+    } catch { /* not supported or denied */ }
+    return Message.Completed();
+  }),
+});
+
+// ---------- INIT ----------
+
+const parseRoute = (path: string): Route => {
+  const p = path.replace(/\/+$/, "");
+  let m: RegExpMatchArray | null;
+  if ((m = p.match(/^\/host\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase() });
+  if ((m = p.match(/^\/(?:join\/)?([A-Za-z]{4})$/))) return Route.Player({ code: m[1].toUpperCase() });
+  return Route.Landing();
+};
+
+const wsUrl = (m: Pick<Model, "wsBase">, code: string, q: Record<string, string>) =>
+  `${m.wsBase}/ws/${code}?${new URLSearchParams(q)}`;
+
+type Ret = Update.Return<Model, Message, SocketService>;
+
+const connect = (m: Model, url: string): Model =>
+  modifyFields(m, { conn: () => Conn.Connecting({ url }), connectUrl: () => url, retry: () => 0 });
+
+export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketService> = (f) => {
+  const route = parseRoute(f.path);
+  let model: Model = {
+    route, wsBase: f.wsBase, origin: f.origin, host: f.host,
+    conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, slipInput: "",
+    pickedGame: "namegame", opts: {}, menuPid: null, armed: null,
+  };
+  if (route._tag === "Host") {
+    if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
+    model = connect(model, wsUrl(model, route.code, { role: "host", token: f.hostToken }));
+    return { model, commands: [KeepAwake()] };
+  }
+  if (route._tag === "Player" && f.playerToken) {
+    model = connect(model, wsUrl(model, route.code, { role: "player", token: f.playerToken }));
+    return { model, commands: [KeepAwake()] };
+  }
+  return { model };
+};
+
+// ---------- UPDATE ----------
+
+const withToast = (m: Model, text: string, extra: Ret["commands"] = []): Ret => {
+  const id = m.toastId + 1;
+  return { model: modifyFields(m, { toast: () => text, toastId: () => id }), commands: [...(extra ?? []), HideToast({ id })] };
+};
+
+const codeOf = (r: Route) => (r._tag === "Landing" ? "" : r.code);
+
+const lostSocket = (m: Model): Ret => {
+  if (m.conn._tag !== "Connecting" && m.conn._tag !== "Open") return { model: m };
+  const ms = Math.min(8000, 400 * 2 ** m.retry);
+  return { model: modifyFields(m, { conn: () => Conn.Waiting(), retry: (r) => r + 1 }), commands: [ScheduleRetry({ ms })] };
+};
+
+const fatal = (m: Model, code: number, msg: string): Ret => {
+  const key = `fg:player:${codeOf(m.route)}`;
+  const commands = code === 4010 || code === 4003 ? [DropToken({ key })] : [];
+  if (code === 4010 && m.route._tag === "Player")
+    return { model: modifyFields(m, { conn: () => Conn.Idle(), server: () => null }), commands }; // back to the join form
+  const text = code === 4003 ? "You were removed from the room." : msg || "Disconnected";
+  return { model: modifyFields(m, { conn: () => Conn.Fatal({ msg: text }) }), commands };
+};
+
+/** Sounds and buzzes for what changed between two server states. */
+const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
+  const g = next.game, pg = prev?.game;
+  if (!g || !pg) return [];
+  const onTv = m.route._tag === "Host";
+  const out: Array<NonNullable<Ret["commands"]>[number]> = [];
+  if (onTv && g.phase === "turn" && g.turnGotCount > pg.turnGotCount)
+    out.push(Beep({ freq: 880, dur: 0.1, wave: "sine", vol: 0.25 }), Beep({ freq: 1320, dur: 0.15, wave: "sine", vol: 0.25 }));
+  if (pg.phase === "turn" && g.phase !== "turn") {
+    if (onTv) out.push(Beep({ freq: 180, dur: 0.6, wave: "sawtooth", vol: 0.3 }));
+    out.push(Buzz({ pattern: [200, 100, 200] }));
+  }
+  if (g.phase === "turn" && pg.phase !== "turn") out.push(Buzz({ pattern: [60] }));
+  if (next.me && g.giver === next.me.id && pg.giver !== next.me.id && g.phase === "ready") out.push(Buzz({ pattern: [100, 60, 100, 60, 300] }));
+  return out;
+};
+
+const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
+  switch (msg.t) {
+    case "welcome": {
+      const code = codeOf(m.route);
+      return {
+        model: modifyFields(m, { connectUrl: () => wsUrl(m, code, { role: "player", token: msg.token }) }),
+        commands: [SaveToken({ key: `fg:player:${code}`, value: { pid: msg.pid, token: msg.token } })],
+      };
+    }
+    case "state": {
+      const menuGone = m.menuPid !== null && !msg.room.players.some((p) => p.id === m.menuPid);
+      const model = modifyFields(m, {
+        server: () => msg,
+        offset: () => msg.now - at,
+        now: () => msg.now,
+        menuPid: (x) => (menuGone ? null : x),
+      });
+      return { model, commands: cues(m, m.server, msg) };
+    }
+    case "error":
+      return withToast(m, msg.msg, [Buzz({ pattern: [80] })]);
+    case "fatal":
+      return fatal(m, msg.code, msg.msg);
+    case "pong":
+      return { model: m };
+  }
+};
+
+export const update = (model: Model, message: Message): Ret =>
+  Message.match<Ret>(message, {
+    ChangedCode: ({ value }) => ({ model: modifyFields(model, { codeInput: () => value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) }) }),
+    SubmittedCode: () =>
+      /^[A-Z]{4}$/.test(model.codeInput)
+        ? { model, commands: [Navigate({ path: `/${model.codeInput}` })] }
+        : withToast(model, "Room codes are 4 letters"),
+    ClickedHost: () => ({ model, commands: [CreateRoom()] }),
+    CreatedRoom: () => ({ model }),
+    FailedCreateRoom: () => withToast(model, "Couldn't make a room. Try again."),
+    ChangedName: ({ value }) => ({ model: modifyFields(model, { joinName: () => value.slice(0, 16) }) }),
+    PickedAvatar: ({ avatar }) => ({ model: modifyFields(model, { joinAvatar: () => avatar }) }),
+    SubmittedJoin: () => {
+      const name = model.joinName.trim();
+      if (!name) return withToast(model, "Type your name first");
+      const url = wsUrl(model, codeOf(model.route), { role: "player", name, avatar: model.joinAvatar });
+      return { model: connect(model, url), commands: [KeepAwake()] };
+    },
+    OpenedSocket: () =>
+      model.conn._tag === "Connecting"
+        ? { model: modifyFields(model, { conn: () => Conn.Open({ url: model.conn._tag === "Connecting" ? model.conn.url : "" }), retry: () => 0 }) }
+        : { model },
+    ReleasedSocket: () => ({ model }),
+    FailedOpenSocket: () => lostSocket(model),
+    ClosedSocket: ({ code, reason }) =>
+      code >= 4000 && code < 4100 ? fatal(model, code, reason) : lostSocket(model),
+    ReceivedServerMsg: ({ msg, at }) => onServerMsg(model, msg, at),
+    ElapsedRetry: () =>
+      model.conn._tag === "Waiting" ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }) }) } : { model },
+    BecameVisible: () => {
+      const commands = model.route._tag === "Landing" ? [] : [KeepAwake()];
+      return model.conn._tag === "Waiting"
+        ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }), retry: () => 0 }), commands }
+        : { model, commands };
+    },
+    DuePing: () => ({ model, commands: [SendJson({ json: '{"t":"ping"}' })] }),
+    Ticked: ({ at }) => {
+      const now = at + model.offset;
+      const g = model.server?.game;
+      const secs = g?.deadline ? Math.ceil(Math.max(0, g.deadline - now) / 1000) : -1;
+      const commands =
+        model.route._tag === "Host" && g?.phase === "turn" && secs !== model.lastSec && secs > 0 && secs <= 5
+          ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
+          : [];
+      return { model: modifyFields(model, { now: () => now, lastSec: () => secs }), commands };
+    },
+    ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
+    ClickedGameAct: ({ act }) => ({
+      model: act.a === "submit" ? modifyFields(model, { slipInput: () => "" }) : model,
+      commands: [send(act), Buzz({ pattern: [20] })],
+    }),
+    ClickedConfirm: ({ key, act }) =>
+      model.armed === key
+        ? { model: modifyFields(model, { armed: () => null }), commands: [send(act)] }
+        : { model: modifyFields(model, { armed: () => key }), commands: [Disarm({ key })] },
+    ElapsedConfirm: ({ key }) => ({ model: modifyFields(model, { armed: (a) => (a === key ? null : a) }) }),
+    PickedGame: ({ id }) => ({ model: modifyFields(model, { pickedGame: () => id, opts: () => ({}) }) }),
+    SetOpt: ({ key, value }) => ({ model: modifyFields(model, { opts: (o) => ({ ...o, [key]: value }) }) }),
+    OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
+    ClosedPlayerMenu: () => ({ model: modifyFields(model, { menuPid: () => null }) }),
+    ClickedStart: () => {
+      const s = model.server;
+      if (!s) return { model };
+      const g = s.room.games.find((x) => x.id === model.pickedGame) ?? s.room.games[0];
+      const opts = model.route._tag === "Host" ? { ...g.defaultOpts, ...model.opts } : g.defaultOpts;
+      return { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts }))] };
+    },
+    ChangedSlip: ({ value }) => ({ model: modifyFields(model, { slipInput: () => value.slice(0, 40) }) }),
+    SubmittedSlip: () => {
+      const text = model.slipInput.trim();
+      if (!text) return { model };
+      return { model: modifyFields(model, { slipInput: () => "" }), commands: [send(gameAct({ a: "submit", text }))] };
+    },
+    ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
+    FailedSend: () => withToast(model, "Reconnecting…"),
+    Completed: () => ({ model }),
+    HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
+  });
+
+// ---------- SUBSCRIPTIONS ----------
+
+const socketEvents = (pipe: Pipe) =>
+  Stream.callback<Message>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() =>
+        pipe.attach((e) =>
+          Queue.offerUnsafe(
+            queue,
+            e.kind === "msg" ? Message.ReceivedServerMsg({ msg: e.msg, at: e.at }) : Message.ClosedSocket({ code: e.code, reason: e.reason }),
+          ),
+        ),
+      ),
+      () => Effect.sync(() => pipe.detach()),
+    ).pipe(Effect.flatMap(() => Effect.never)),
+  );
+
+export const subscriptions = Subscription.make<Model, Message, SocketService>()((entry) => ({
+  socket: entry(
+    { open: Schema.Boolean },
+    {
+      modelToDependencies: (m) => ({ open: m.conn._tag === "Open" }),
+      dependenciesToStream: ({ open }) =>
+        open
+          ? Stream.unwrap(Socket.get.pipe(Effect.map(socketEvents), Effect.catchTag("ResourceNotAvailable", () => Effect.succeed(Stream.empty))))
+          : Stream.empty,
+    },
+  ),
+  ping: entry(
+    { open: Schema.Boolean },
+    {
+      modelToDependencies: (m) => ({ open: m.conn._tag === "Open" }),
+      dependenciesToStream: ({ open }) =>
+        open ? Stream.tick(Duration.seconds(20)).pipe(Stream.drop(1), Stream.map(() => Message.DuePing())) : Stream.empty,
+    },
+  ),
+  clock: entry(
+    { ticking: Schema.Boolean },
+    {
+      modelToDependencies: (m) => ({ ticking: m.server?.game?.deadline != null }),
+      dependenciesToStream: ({ ticking }) =>
+        ticking ? Stream.tick(Duration.millis(200)).pipe(Stream.map(() => Message.Ticked({ at: Date.now() }))) : Stream.empty,
+    },
+  ),
+  wake: entry(
+    { on: Schema.Boolean },
+    {
+      modelToDependencies: () => ({ on: true }),
+      dependenciesToStream: () =>
+        Stream.merge(
+          Stream.fromEventListener(document, "visibilitychange").pipe(Stream.filter(() => document.visibilityState === "visible")),
+          Stream.fromEventListener(window, "online"),
+        ).pipe(Stream.map(() => Message.BecameVisible())),
+    },
+  ),
+}));
