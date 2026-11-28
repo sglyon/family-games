@@ -63,7 +63,15 @@ const qnum = (h: H, g: TriviaView): Html =>
 
 // ---------- TV ----------
 
-const tvCard = (h: H, g: TriviaView, room: P.RoomView, c: TriviaView["slot"] extends infer S ? (S extends { cards: ReadonlyArray<infer C> } ? C : never) : never, now: number, single: boolean): Html => {
+type Card = NonNullable<TriviaView["slot"]>["cards"][number];
+
+/** Seconds left for one level, as a small badge on its card's tab. */
+const secsBadge = (h: H, g: TriviaView, now: number, tier: Tier): Html => {
+  const secs = Math.ceil(Math.max(0, g.deadlines[tier] - now) / 1000);
+  return h.span([h.Class(`secs ${secs <= 5 ? "low" : ""}`), h.AriaLabel(`${secs} seconds left`)], [String(secs)]);
+};
+
+const tvCard = (h: H, g: TriviaView, room: P.RoomView, c: Card, now: number, single: boolean): Html => {
   const lv = c.tiers.length === 1 ? levelOf(g, c.tiers[0]) : null;
   const revealed = c.correct !== null;
   const pickers = (i: number) =>
@@ -76,8 +84,8 @@ const tvCard = (h: H, g: TriviaView, room: P.RoomView, c: TriviaView["slot"] ext
     [h.Class(`panel qcard ${single ? "single" : ""} ${revealed ? "revealed" : ""} in`), h.Key(`${g.idx}-${c.tiers.join("")}`)],
     [
       lv
-        ? h.div([h.Class(`qtab lv-${lv.id}`)], [h.span([], [lv.emoji]), lv.name, g.phase === "question" ? clock(h, g, now, lv.id, "mini") : null])
-        : h.div([h.Class("qtab lv-all")], [h.span([], ["👪"]), "Everyone", g.phase === "question" ? clock(h, g, now, "all", "mini") : null]),
+        ? h.div([h.Class(`qtab lv-${lv.id}`)], [h.span([], [lv.emoji]), lv.name, g.phase === "question" && !single ? secsBadge(h, g, now, lv.id) : null])
+        : h.div([h.Class("qtab lv-all")], [h.span([], ["👪"]), "Everyone"]),
       h.div([h.Class("qbody")], [h.span([h.Class("qpic")], [c.pic]), h.p([h.Class("qtext")], [c.text])]),
       h.ol(
         [h.Class("qchoices")],
@@ -294,7 +302,7 @@ const draftForm = (m: Model, h: H, s: P.State): Html[] => {
   ];
 };
 
-const answerPad = (h: H, g: TriviaView, card: NonNullable<TriviaView["slot"]>["cards"][number], kid: boolean): Html =>
+const answerPad = (h: H, g: TriviaView, card: Card, kid: boolean): Html =>
   h.div(
     [h.Class(`pad ${kid ? "kid" : ""} ${card.choices.some((c) => c.text.length > 18) ? "long" : ""}`)],
     card.choices.map((c, i) => {
@@ -374,7 +382,7 @@ export const phoneTrivia = (m: Model, h: H, s: P.State, me: P.PlayerView, g: Tri
               o.correct ? null : h.p([], ["It was ", h.b([], [`${right.pic ?? ""} ${right.text}`])]),
             ],
           ),
-          mine ? h.p([h.Class("count-note")], [`You're ${ordinal(mine.place)} with ${mine.score.toLocaleString()}`]) : null,
+          mine && mine.score > 0 ? h.p([h.Class("count-note")], [`You're ${ordinal(mine.place)} with ${mine.score.toLocaleString()}`]) : null,
         ],
         [],
       ];

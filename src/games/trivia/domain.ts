@@ -28,7 +28,7 @@ export interface Level { id: Tier; name: string; emoji: string; ages: string; ti
 export const LEVELS: Record<Tier, Level> = {
   little: { id: "little", name: "Little ones", emoji: "🧸", ages: "5 to 8", timeMult: 1.5 },
   middle: { id: "middle", name: "Big kids", emoji: "🚲", ages: "9 to 13", timeMult: 1.25 },
-  grown: { id: "grown", name: "Grown-ups", emoji: "🎓", ages: "14 and up", timeMult: 1 },
+  grown: { id: "grown", name: "Grown-ups", emoji: "🎓", ages: "14+", timeMult: 1 },
 };
 export const isTier = (x: unknown): x is Tier => typeof x === "string" && (TIER_IDS as readonly string[]).includes(x);
 
