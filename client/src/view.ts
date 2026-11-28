@@ -3,7 +3,8 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html";
 import qrcode from "qrcode-generator";
 import { AVATARS } from "../../src/deck";
 import type * as P from "../../src/protocol";
-import { G, Message, R, confirm, gameAct, roomAct, type Model } from "./main";
+import { G, Message, R, confirm, gameAct, nameGameOf, roomAct, triviaOf, type Model } from "./main";
+import { phoneTrivia, triviaHelper, tvTrivia } from "./trivia";
 import { btn, hat, icon, pie, pile, rule, tag, teamOf } from "./ui";
 
 type H = HtmlBuilder<Message>;
@@ -119,7 +120,10 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const [main, controls, hint] = inGame ? tvGame(m, h, s, g) : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
+  const tg = triviaOf(g), ng = nameGameOf(g);
+  const [main, controls, hint] = !inGame
+    ? [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."]
+    : tg ? tvTrivia(m, h, s, tg) : tvGame(m, h, s, ng!);
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -210,8 +214,13 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
             [h.Class("game-pick")],
             [
               h.div(
-                [h.Class("panel game-card")],
-                [hat(h, null, "72px", "gi"), h.div([], [h.b([], [game.title]), h.small([], [game.blurb])])],
+                [h.Class("game-cards"), h.Role("radiogroup"), h.AriaLabel("Pick a game")],
+                r.games.map((x) =>
+                  h.button(
+                    [h.Type("button"), h.Class(`panel game-card ${x.id === game.id ? "on" : ""}`), h.Role("radio"), h.AriaChecked(x.id === game.id), h.OnClick(Message.PickedGame({ id: x.id }))],
+                    [x.id === "namegame" ? hat(h, null, "72px", "gi") : h.span([h.Class("game-emoji")], [x.emoji]), h.div([], [h.b([], [x.title]), h.small([], [x.blurb])])],
+                  ),
+                ),
               ),
               game.id === "namegame"
                 ? h.div(
@@ -223,14 +232,26 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
                       seg(h, "Picture cards only", [false, true], o.pictureOnly, opt("pictureOnly"), yesNo),
                     ],
                   )
-                : null,
+                : game.id === "trivia"
+                  ? h.div(
+                      [h.Class("panel opts")],
+                      [
+                        seg(h, "Questions", [5, 10, 15, 20], o.questions, opt("questions")),
+                        seg(h, "Seconds", [15, 20, 30], o.seconds, opt("seconds")),
+                        seg(h, "Team scores", [false, true], o.teams, opt("teams"), yesNo),
+                      ],
+                    )
+                  : null,
             ],
           ),
           h.div(
             [h.Class("lobby-go")],
             [
               h.span([], []),
-              btn(h, "go xl", Message.ClickedStart(), r.players.length < 2 ? "Need 2 players" : `Start ${game.title}`, "play", r.players.length < 2),
+              (() => {
+                const need = r.games.length && game.id === "trivia" ? 1 : 2;
+                return btn(h, "go xl", Message.ClickedStart(), r.players.length < need ? `Need ${plural(need, "player")}` : `Start ${game.title}`, "play", r.players.length < need);
+              })(),
             ],
           ),
         ],
@@ -426,7 +447,8 @@ const tvGame = (m: Model, h: H, s: P.State, g: P.NameGameView): [Html, Html[], s
 const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const t = teamOf(s.room, me.team);
   const g = s.game;
-  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : phoneGame(m, h, s, me, g);
+  const tg = triviaOf(g), ng = nameGameOf(g);
+  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : tg ? phoneTrivia(m, h, s, me, tg) : phoneGame(m, h, s, me, ng!);
   return h.div(
     [h.Class("phone-ground"), h.Style({ "--team": t.color })],
     [
@@ -450,9 +472,11 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
   [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap")],
 ];
 
-const helperBox = (m: Model, h: H, s: P.State, g: P.NameGameView | null): Html => {
+const helperBox = (m: Model, h: H, s: P.State, game: P.State["game"]): Html => {
   const b: Html[] = [];
-  if (!g) b.push(btn(h, "go sm", Message.ClickedStart(), "Start the game", "play", s.room.players.length < 2));
+  const g = nameGameOf(game), tg = triviaOf(game);
+  if (tg) b.push(...triviaHelper(m, h, tg));
+  else if (!g) b.push(btn(h, "go sm", Message.ClickedStart(), "Start the game", "play", s.room.players.length < 2));
   else
     switch (g.phase) {
       case "submit": b.push(btn(h, "plain sm", G({ a: "fillRandom" }), "Fill rest", "dice"), btn(h, "go sm", G({ a: "beginPlay" }), "Start playing", "play")); break;

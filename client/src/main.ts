@@ -26,6 +26,15 @@ export const Conn = defineTaggedUnion({
 });
 export type Conn = typeof Conn.Type;
 
+export const TriviaDraft = Schema.Struct({
+  open: Schema.Boolean,
+  kind: Schema.Literals(["who", "quiz"]),
+  text: Schema.String,
+  answer: Schema.String,
+  wrong: Schema.Array(Schema.String),
+});
+const emptyDraft = (open = false): typeof TriviaDraft.Type => ({ open, kind: "who", text: "", answer: "", wrong: ["", "", ""] });
+
 export const Model = Schema.Struct({
   route: Route,
   wsBase: Schema.String,
@@ -48,6 +57,8 @@ export const Model = Schema.Struct({
   opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
+  triviaDraft: TriviaDraft, // a family question being written on this phone
+  triviaLevelOpen: Schema.Boolean,
 });
 export type Model = typeof Model.Type;
 
@@ -83,7 +94,7 @@ export const Message = defineMessageUnion({
   DuePing: {},
   Ticked: { at: Schema.Number },
   ClickedRoomAct: { act: P.RoomAct },
-  ClickedGameAct: { act: P.NameGameAct },
+  ClickedGameAct: { act: P.GameAct },
   ClickedConfirm: { key: Schema.String, act: P.ClientMsg },
   ElapsedConfirm: { key: Schema.String },
   PickedGame: { id: Schema.String },
@@ -97,6 +108,12 @@ export const Message = defineMessageUnion({
   FailedSend: {},
   Completed: {},
   HidToast: { id: Schema.Number },
+  OpenedTriviaDraft: {},
+  ClosedTriviaDraft: {},
+  ChangedTriviaDraft: { field: Schema.String, value: Schema.String },
+  SubmittedTriviaDraft: {},
+  ToggledTriviaLevel: {},
+  ClickedSpeak: { text: Schema.String },
 });
 export type Message = typeof Message.Type;
 
@@ -107,7 +124,16 @@ export const R = (x: DistOmit<P.RoomAct, "t" | "scope">) =>
 export const G = (x: DistOmit<P.NameGameAct, "t" | "scope">) =>
   Message.ClickedGameAct({ act: { t: "act", scope: "game", ...x } as P.NameGameAct });
 export const confirm = (key: string, act: P.ClientMsg) => Message.ClickedConfirm({ key, act });
-export const gameAct = (x: DistOmit<P.NameGameAct, "t" | "scope">) => ({ t: "act", scope: "game", ...x }) as P.NameGameAct;
+export const gameAct = (x: DistOmit<P.GameAct, "t" | "scope">) => ({ t: "act", scope: "game", ...x }) as P.GameAct;
+/** The running game's view, narrowed to one game. */
+export const nameGameOf = (g: P.GameView | null | undefined): P.NameGameView | null => (g && !("kind" in g) ? g : null);
+export const triviaOf = (g: P.GameView | null | undefined): P.TriviaView | null => (g && "kind" in g && g.kind === "trivia" ? g : null);
+/** When the running game's clock next runs out, for the ticking subscription and countdown beeps. */
+const deadlineOf = (g: P.GameView | null | undefined): number | null => {
+  const t = triviaOf(g);
+  if (t) return t.phase === "question" ? Math.max(...Object.values(t.deadlines)) : null;
+  return nameGameOf(g)?.deadline ?? null;
+};
 export const roomAct = (x: DistOmit<P.RoomAct, "t" | "scope">) => ({ t: "act", scope: "room", ...x }) as P.RoomAct;
 
 // ---------- SOCKET RESOURCE ----------
@@ -246,6 +272,21 @@ const Buzz = Command.define("Buzz", {
   messages: [Message.Completed],
   execute: ({ pattern }) => Effect.sync(() => (buzz([...pattern]), Message.Completed())),
 });
+const Speak = Command.define("Speak", {
+  args: { text: Schema.String },
+  messages: [Message.Completed],
+  execute: ({ text }) =>
+    Effect.sync(() => {
+      try {
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 0.9;
+        synth.speak(u);
+      } catch { /* no speech on this device */ }
+      return Message.Completed();
+    }),
+});
 let wakeLock: { release(): Promise<void> } | null = null;
 const KeepAwake = Command.define("KeepAwake", {
   messages: [Message.Completed],
@@ -285,7 +326,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, slipInput: "",
-    pickedGame: "namegame", opts: {}, menuPid: null, armed: null,
+    pickedGame: "namegame", opts: {}, menuPid: null, armed: null, triviaDraft: emptyDraft(), triviaLevelOpen: false,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -324,8 +365,27 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
 };
 
 /** Sounds and buzzes for what changed between two server states. */
+const triviaCues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
+  const g = triviaOf(next.game), pg = triviaOf(prev?.game);
+  if (!g || !pg) return [];
+  const onTv = m.route._tag === "Host";
+  const out: Array<NonNullable<Ret["commands"]>[number]> = [];
+  if (onTv && g.phase === "question" && g.answered.length > pg.answered.length) out.push(Beep({ freq: 988, dur: 0.12, wave: "triangle", vol: 0.25 }));
+  if (g.phase === "question" && (pg.phase !== "question" || pg.idx !== g.idx)) {
+    if (onTv) out.push(Beep({ freq: 660, dur: 0.1, wave: "square", vol: 0.18 }), Beep({ freq: 880, dur: 0.16, wave: "square", vol: 0.18 }));
+    out.push(Buzz({ pattern: [60] }));
+  }
+  if (g.phase === "reveal" && pg.phase === "question") {
+    const o = next.me ? g.outcomes[next.me.id] : undefined;
+    if (onTv) out.push(Beep({ freq: 523, dur: 0.12, wave: "sine", vol: 0.25 }), Beep({ freq: 784, dur: 0.22, wave: "sine", vol: 0.25 }));
+    if (o) out.push(Buzz({ pattern: o.correct ? [40, 60, 40] : [300] }));
+  }
+  return out;
+};
+
 const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
-  const g = next.game, pg = prev?.game;
+  if (triviaOf(next.game)) return triviaCues(m, prev, next);
+  const g = nameGameOf(next.game), pg = nameGameOf(prev?.game);
   if (!g || !pg) return [];
   const onTv = m.route._tag === "Host";
   const out: Array<NonNullable<Ret["commands"]>[number]> = [];
@@ -406,17 +466,17 @@ export const update = (model: Model, message: Message): Ret =>
     DuePing: () => ({ model, commands: [SendJson({ json: '{"t":"ping"}' })] }),
     Ticked: ({ at }) => {
       const now = at + model.offset;
-      const g = model.server?.game;
-      const secs = g?.deadline ? Math.ceil(Math.max(0, g.deadline - now) / 1000) : -1;
+      const deadline = deadlineOf(model.server?.game);
+      const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
       const commands =
-        model.route._tag === "Host" && g?.phase === "turn" && secs !== model.lastSec && secs > 0 && secs <= 5
+        model.route._tag === "Host" && deadline !== null && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
       return { model: modifyFields(model, { now: () => now, lastSec: () => secs }), commands };
     },
     ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
     ClickedGameAct: ({ act }) => ({
-      model: act.a === "submit" ? modifyFields(model, { slipInput: () => "" }) : model,
+      model: act.a === "submit" ? modifyFields(model, { slipInput: () => "" }) : act.a === "pickLevel" ? modifyFields(model, { triviaLevelOpen: () => false }) : model,
       commands: [send(act), Buzz({ pattern: [20] })],
     }),
     ClickedConfirm: ({ key, act }) =>
@@ -445,6 +505,27 @@ export const update = (model: Model, message: Message): Ret =>
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
+    OpenedTriviaDraft: () => ({ model: modifyFields(model, { triviaDraft: () => emptyDraft(true), triviaLevelOpen: () => false }) }),
+    ClosedTriviaDraft: () => ({ model: modifyFields(model, { triviaDraft: () => emptyDraft() }) }),
+    ChangedTriviaDraft: ({ field, value }) =>
+      ({
+        model: modifyFields(model, {
+          triviaDraft: (d) => {
+            if (field === "kind") return { ...d, kind: value === "quiz" ? "quiz" : "who", answer: "" };
+            if (field === "text") return { ...d, text: value.slice(0, 120) };
+            if (field === "answer") return { ...d, answer: value.slice(0, 40) };
+            const i = Number(field.replace("wrong", ""));
+            return Number.isInteger(i) && i >= 0 && i < d.wrong.length ? { ...d, wrong: d.wrong.map((w, k) => (k === i ? value.slice(0, 40) : w)) } : d;
+          },
+        }),
+      }),
+    SubmittedTriviaDraft: () => {
+      const d = model.triviaDraft;
+      const act = gameAct({ a: "addQuestion", kind: d.kind, text: d.text, answer: d.answer, wrong: d.kind === "quiz" ? d.wrong.filter((w) => w.trim()) : [] });
+      return { model: modifyFields(model, { triviaDraft: () => emptyDraft() }), commands: [send(act)] };
+    },
+    ToggledTriviaLevel: () => ({ model: modifyFields(model, { triviaLevelOpen: (o) => !o }) }),
+    ClickedSpeak: ({ text }) => ({ model, commands: [Speak({ text })] }),
   });
 
 // ---------- SUBSCRIPTIONS ----------
@@ -486,7 +567,7 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
   clock: entry(
     { ticking: Schema.Boolean },
     {
-      modelToDependencies: (m) => ({ ticking: m.server?.game?.deadline != null }),
+      modelToDependencies: (m) => ({ ticking: deadlineOf(m.server?.game) != null }),
       dependenciesToStream: ({ ticking }) =>
         ticking ? Stream.tick(Duration.millis(200)).pipe(Stream.map(() => Message.Ticked({ at: Date.now() }))) : Stream.empty,
     },

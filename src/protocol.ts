@@ -2,6 +2,7 @@
 // Both sides import this file: the server decodes every incoming action with it, the
 // client decodes every server message with it and keeps the decoded state in its Model.
 import { Schema } from "effect";
+import { TriviaAct, TriviaView } from "./games/trivia/schema";
 
 // ---------- server -> client ----------
 
@@ -83,8 +84,7 @@ export const State = Schema.Struct({
   me: Schema.NullOr(PlayerView),
   controller: Schema.Boolean,
   room: RoomView,
-  // shortcut: one game today; becomes a union keyed on room.gameId when Charades lands.
-  game: Schema.NullOr(NameGameView),
+  game: Schema.NullOr(Schema.Union([NameGameView, TriviaView])),
 });
 export type State = typeof State.Type;
 export const ErrorMsg = Schema.Struct({ t: Schema.Literal("error"), msg: Schema.String });
@@ -129,7 +129,12 @@ export const NameGameAct = Schema.Union([
 ]);
 export type NameGameAct = typeof NameGameAct.Type;
 
-export const ClientMsg = Schema.Union([RoomAct, NameGameAct]);
+export { TriviaAct, TriviaView };
+export const GameAct = Schema.Union([NameGameAct, TriviaAct]);
+export type GameAct = typeof GameAct.Type;
+export type GameView = NonNullable<State["game"]>;
+
+export const ClientMsg = Schema.Union([RoomAct, NameGameAct, TriviaAct]);
 export type ClientMsg = typeof ClientMsg.Type;
 
 /** Server-side trust boundary: anything that doesn't decode is dropped. */
