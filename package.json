@@ -4,12 +4,14 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
     "dev": "wrangler dev",
     "build": "node build.mjs",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p . && tsc -p client",
-    "sim": "node test/sim.mjs"
+    "sim": "node test/sim.mjs",
+    "e2e:thinkingcap": "node test/e2e-thinkingcap.mjs",
+    "e2e:moonlight": "node test/e2e-moonlight.mjs"
   },
   "keywords": [],
   "author": "",

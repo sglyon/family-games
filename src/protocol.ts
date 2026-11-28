@@ -3,6 +3,8 @@
 // client decodes every server message with it and keeps the decoded state in its Model.
 import { Schema } from "effect";
 import { DoodleAct, DoodleView } from "./games/doodle/protocol";
+import { MoonlightAct, MoonlightView } from "./games/moonlight/protocol";
+import { ThinkingCapAct, ThinkingCapView } from "./games/thinkingcap/protocol";
 
 // ---------- server -> client ----------
 
@@ -51,6 +53,7 @@ export const NameGamePhase = Schema.Literals(["submit", "ready", "turn", "turnEn
 export type NameGamePhase = typeof NameGamePhase.Type;
 
 export const NameGameView = Schema.Struct({
+  kind: Schema.Literal("namegame"),
   phase: NameGamePhase,
   opts: Schema.Struct({ namesPerPlayer: Schema.Number, turnSeconds: Schema.Number, skips: Schema.Boolean, pictureOnly: Schema.Boolean }),
   round: Schema.Number,
@@ -76,6 +79,11 @@ export const NameGameView = Schema.Struct({
 });
 export type NameGameView = typeof NameGameView.Type;
 
+/** One view per game, told apart by `kind`. */
+export const GameView = Schema.Union([NameGameView, ThinkingCapView, MoonlightView, DoodleView]);
+export type GameView = typeof GameView.Type;
+export type { DoodleView, MoonlightView, ThinkingCapView };
+
 export const Welcome = Schema.Struct({ t: Schema.Literal("welcome"), pid: Schema.String, token: Schema.String });
 export const State = Schema.Struct({
   t: Schema.Literal("state"),
@@ -84,7 +92,7 @@ export const State = Schema.Struct({
   me: Schema.NullOr(PlayerView),
   controller: Schema.Boolean,
   room: RoomView,
-  game: Schema.NullOr(Schema.Union([NameGameView, DoodleView])),
+  game: Schema.NullOr(GameView),
 });
 export type State = typeof State.Type;
 export const ErrorMsg = Schema.Struct({ t: Schema.Literal("error"), msg: Schema.String });
@@ -129,9 +137,14 @@ export const NameGameAct = Schema.Union([
 ]);
 export type NameGameAct = typeof NameGameAct.Type;
 
-export const ClientMsg = Schema.Union([RoomAct, DoodleAct, NameGameAct]);
+/** Every game's actions. The room hands them to the running game, which decodes its own. */
+// DoodleAct carries a `game` tag, so it goes first: untagged acts fall through to the others.
+export const GameAct = Schema.Union([DoodleAct, NameGameAct, ThinkingCapAct, MoonlightAct]);
+export type GameAct = typeof GameAct.Type;
+export type { DoodleAct, MoonlightAct, ThinkingCapAct };
+
+export const ClientMsg = Schema.Union([RoomAct, GameAct]);
 export type ClientMsg = typeof ClientMsg.Type;
-export type GameAct = Extract<ClientMsg, { scope: "game" }>;
 
 /** Server-side trust boundary: anything that doesn't decode is dropped. */
 export const decodeClientMsg = Schema.decodeUnknownOption(Schema.fromJsonString(ClientMsg));

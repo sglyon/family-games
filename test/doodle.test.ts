@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option, Schema } from "effect";
-import { DoodleRelay, viewOf } from "../../src/games/doodle/module";
-import { DoodleAct, DoodleView, type Sketch } from "../../src/games/doodle/protocol";
-import * as Relay from "../../src/games/doodle/relay";
-import type { Actor, RoomCtx, RoomState } from "../../src/types";
+import { DoodleRelay, viewOf } from "../src/games/doodle/module";
+import { DoodleAct, DoodleView, type Sketch } from "../src/games/doodle/protocol";
+import * as Relay from "../src/games/doodle/relay";
+import type { Actor, RoomCtx, RoomState } from "../src/types";
 
 const pids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
 const opts = (o: Partial<ReturnType<typeof Relay.parseOpts>> = {}) => ({ ...Relay.parseOpts({}), ...o });

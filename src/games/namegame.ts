@@ -1,5 +1,5 @@
 import { PICTURE_CARDS } from "../deck";
-import type { NameGameView } from "../protocol";
+import type { NameGameAct, NameGameView } from "../protocol";
 import { ActionError, type Actor, type GameModule, type RoomCtx, type Viewer } from "../types";
 
 // The Name Game: everyone drops names into the hat. Two (or more) teams take turns.
@@ -146,7 +146,8 @@ export const NameGame: GameModule<NameGameState> = {
     return s.phase === "turn" ? s.deadline : null;
   },
 
-  action(ctx, s, actor, msg) {
+  action(ctx, s, actor, act) {
+    const msg = act as NameGameAct;
     const ctl = ctx.isController(actor);
     const pid = actor.kind === "player" ? actor.pid : null;
     const isGiver = pid !== null && pid === s.giver;
@@ -308,6 +309,7 @@ export const NameGame: GameModule<NameGameState> = {
     const showCard = s.phase === "turn" && s.current && isGiver;
     const turnEndReveal = s.phase === "turnEnd" || s.phase === "roundEnd" || s.phase === "gameOver";
     return {
+      kind: "namegame",
       phase: s.phase,
       opts: s.opts,
       round: s.round,

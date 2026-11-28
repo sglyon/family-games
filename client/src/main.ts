@@ -6,9 +6,12 @@ import { defineMessageUnion } from "foldkit/message";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import * as P from "../../src/protocol";
+import { narration } from "./games/moonlight";
+import { beep, buzz, speak } from "./sound";
+import * as Cap from "./games/thinkingcap/update";
 import * as Pad from "./games/doodle/pad";
 import * as Doodle from "./games/doodle/state";
-import { beep, buzz } from "./sound";
+import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 
 // ---------- MODEL ----------
 
@@ -50,6 +53,7 @@ export const Model = Schema.Struct({
   opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
+  motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
   doodle: Doodle.Model, // Doodle Relay's phone-side state (pad, guess, starter)
 });
 export type Model = typeof Model.Type;
@@ -62,6 +66,7 @@ export const Flags = Schema.Struct({
   hostToken: Schema.NullOr(Schema.String),
   playerToken: Schema.NullOr(Schema.String),
   avatar: Schema.String,
+  motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]),
 });
 export type Flags = typeof Flags.Type;
 
@@ -86,7 +91,10 @@ export const Message = defineMessageUnion({
   DuePing: {},
   Ticked: { at: Schema.Number },
   ClickedRoomAct: { act: P.RoomAct },
-  ClickedGameAct: { act: P.NameGameAct },
+  ClickedGameAct: { act: P.GameAct },
+  Tilted: { dir: Schema.Literals(["down", "up"]) },
+  AnsweredMotion: { motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]) },
+  GotDoodleMessage: { message: Doodle.Message },
   ClickedConfirm: { key: Schema.String, act: P.ClientMsg },
   ElapsedConfirm: { key: Schema.String },
   PickedGame: { id: Schema.String },
@@ -100,7 +108,6 @@ export const Message = defineMessageUnion({
   FailedSend: {},
   Completed: {},
   HidToast: { id: Schema.Number },
-  GotDoodleMessage: { message: Doodle.Message },
 });
 export type Message = typeof Message.Type;
 
@@ -108,10 +115,10 @@ export type Message = typeof Message.Type;
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export const R = (x: DistOmit<P.RoomAct, "t" | "scope">) =>
   Message.ClickedRoomAct({ act: { t: "act", scope: "room", ...x } as P.RoomAct });
-export const G = (x: DistOmit<P.NameGameAct, "t" | "scope">) =>
-  Message.ClickedGameAct({ act: { t: "act", scope: "game", ...x } as P.NameGameAct });
+export const G = (x: DistOmit<P.GameAct, "t" | "scope">) =>
+  Message.ClickedGameAct({ act: { t: "act", scope: "game", ...x } as P.GameAct });
 export const confirm = (key: string, act: P.ClientMsg) => Message.ClickedConfirm({ key, act });
-export const gameAct = (x: DistOmit<P.NameGameAct, "t" | "scope">) => ({ t: "act", scope: "game", ...x }) as P.NameGameAct;
+export const gameAct = (x: DistOmit<P.GameAct, "t" | "scope">) => ({ t: "act", scope: "game", ...x }) as P.GameAct;
 export const roomAct = (x: DistOmit<P.RoomAct, "t" | "scope">) => ({ t: "act", scope: "room", ...x }) as P.RoomAct;
 
 // ---------- SOCKET RESOURCE ----------
@@ -191,7 +198,7 @@ const SendJson = Command.define("SendJson", {
       Effect.catchTag("ResourceNotAvailable", () => Effect.succeed(Message.FailedSend())),
     ),
 });
-const send = (m: P.ClientMsg) => SendJson({ json: JSON.stringify(m) });
+export const send = (m: P.ClientMsg) => SendJson({ json: JSON.stringify(m) });
 
 const storage = {
   set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -240,15 +247,20 @@ const Disarm = Command.define("Disarm", {
   messages: [Message.ElapsedConfirm],
   execute: ({ key }) => After("confirm")(2500, Message.ElapsedConfirm({ key })),
 });
-const Beep = Command.define("Beep", {
+export const Beep = Command.define("Beep", {
   args: { freq: Schema.Number, dur: Schema.Number, wave: Schema.String, vol: Schema.Number },
   messages: [Message.Completed],
   execute: ({ freq, dur, wave, vol }) => Effect.sync(() => (beep(freq, dur, wave as OscillatorType, vol), Message.Completed())),
 });
-const Buzz = Command.define("Buzz", {
+export const Buzz = Command.define("Buzz", {
   args: { pattern: Schema.Array(Schema.Number) },
   messages: [Message.Completed],
   execute: ({ pattern }) => Effect.sync(() => (buzz([...pattern]), Message.Completed())),
+});
+const Speak = Command.define("Speak", {
+  args: { text: Schema.String },
+  messages: [Message.Completed],
+  execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
 });
 let wakeLock: { release(): Promise<void> } | null = null;
 const KeepAwake = Command.define("KeepAwake", {
@@ -278,7 +290,7 @@ const parseRoute = (path: string): Route => {
 const wsUrl = (m: Pick<Model, "wsBase">, code: string, q: Record<string, string>) =>
   `${m.wsBase}/ws/${code}?${new URLSearchParams(q)}`;
 
-type Ret = Update.Return<Model, Message, SocketService>;
+export type Ret = Update.Return<Model, Message, SocketService>;
 
 const connect = (m: Model, url: string): Model =>
   modifyFields(m, { conn: () => Conn.Connecting({ url }), connectUrl: () => url, retry: () => 0 });
@@ -289,7 +301,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, slipInput: "",
-    pickedGame: "namegame", opts: {}, menuPid: null, armed: null, doodle: Doodle.init,
+    pickedGame: "namegame", opts: {}, menuPid: null, armed: null, motion: f.motion, doodle: Doodle.init,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -304,27 +316,6 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
 };
 
 // ---------- UPDATE ----------
-
-type GameView = NonNullable<P.State["game"]>;
-export const nameGameOf = (g: P.State["game"]): P.NameGameView | null => (g && !("kind" in g) ? g : null);
-export const doodleOf = (g: P.State["game"]): Extract<GameView, { kind: "doodle" }> | null => (g && "kind" in g && g.kind === "doodle" ? g : null);
-const deadlineOf = (g: P.State["game"]): number | null => (g && "deadline" in g ? (g.deadline ?? null) : null);
-
-const foldDoodle = Update.foldChild({
-  update: Doodle.update,
-  read: (m: Model) => Option.some(m.doodle),
-  write: (m: Model, doodle: Doodle.Model) => modifyFields(m, { doodle: () => doodle }),
-  toParentMessage: (message: Doodle.Message) => Message.GotDoodleMessage({ message }),
-  foldOutMessage: (out: Doodle.OutMessage) => (m: Model) =>
-    Doodle.OutMessage.match<Ret>(out, { Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }) }),
-});
-
-/** A phone whose step clock ran out hands in what it has (the server waits a short grace). */
-const doodleDeadline = (m: Model): Ret => {
-  const g = doodleOf(m.server?.game ?? null);
-  if (m.route._tag !== "Player" || !g || g.phase !== "play" || !g.task || g.deadline === null || m.now < g.deadline) return { model: m };
-  return foldDoodle(m, Doodle.Message.ReachedDeadline({ book: g.task.book, page: g.task.page, kind: g.task.kind }));
-};
 
 const withToast = (m: Model, text: string, extra: Ret["commands"] = []): Ret => {
   const id = m.toastId + 1;
@@ -348,10 +339,50 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
   return { model: modifyFields(m, { conn: () => Conn.Fatal({ msg: text }) }), commands };
 };
 
+const deadlineOf = (g: P.State["game"]): number | null => (g && "deadline" in g ? (g.deadline ?? null) : null);
+
+const foldDoodle = Update.foldChild({
+  update: Doodle.update,
+  read: (m: Model) => Option.some(m.doodle),
+  write: (m: Model, doodle: Doodle.Model) => modifyFields(m, { doodle: () => doodle }),
+  toParentMessage: (message: Doodle.Message) => Message.GotDoodleMessage({ message }),
+  foldOutMessage: (out: Doodle.OutMessage) => (m: Model) =>
+    Doodle.OutMessage.match<Ret>(out, { Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }) }),
+});
+
+/** A phone whose step clock ran out hands in what it has (the server waits a short grace). */
+const doodleDeadline = (m: Model): Ret => {
+  const g = m.server?.game;
+  if (m.route._tag !== "Player" || g?.kind !== "doodle" || g.phase !== "play" || !g.task || g.deadline === null || m.now < g.deadline) return { model: m };
+  return foldDoodle(m, Doodle.Message.ReachedDeadline({ book: g.task.book, page: g.task.page, kind: g.task.kind }));
+};
+
+type DoodleView = Extract<NonNullable<P.State["game"]>, { kind: "doodle" }>;
+const doodleCues = (onTv: boolean, pg: DoodleView, g: DoodleView): Ret["commands"] => {
+  const newStep = g.phase === "play" && (pg.phase !== "play" || pg.step !== g.step);
+  if (!onTv) return newStep && g.task ? [Buzz({ pattern: [80, 60, 80] })] : [];
+  if (newStep) return [Beep({ freq: 660, dur: 0.12, wave: "triangle", vol: 0.2 })];
+  if (g.phase === "reveal" && pg.phase === "reveal" && (g.book.shown !== pg.book.shown || g.bookIndex !== pg.bookIndex))
+    return [Beep({ freq: 520, dur: 0.08, wave: "sine", vol: 0.2 }), Beep({ freq: 780, dur: 0.12, wave: "sine", vol: 0.2 })];
+  return [];
+};
+
 /** Sounds and buzzes for what changed between two server states. */
 const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
-  const g = nameGameOf(next.game), pg = nameGameOf(prev?.game ?? null);
+  const g = next.game, pg = prev?.game;
+  if (g?.kind === "moonlight") {
+    const onTv = m.route._tag === "Host";
+    const before = pg?.kind === "moonlight" ? pg : null;
+    const out: Array<NonNullable<Ret["commands"]>[number]> = [];
+    const line = onTv ? narration(next.room, before, g) : null;
+    if (line) out.push(Speak({ text: line }));
+    if (!onTv && before && before.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push(Buzz({ pattern: [120, 80, 120] }));
+    return out;
+  }
   if (!g || !pg) return [];
+  if (g.kind === "thinkingcap") return pg.kind === "thinkingcap" ? Cap.cues(m.route._tag === "Host", next.me?.id ?? null, pg, g) : [];
+  if (g.kind === "doodle") return pg.kind === "doodle" ? doodleCues(m.route._tag === "Host", pg, g) : [];
+  if (g.kind !== "namegame" || pg.kind !== "namegame") return [];
   const onTv = m.route._tag === "Host";
   const out: Array<NonNullable<Ret["commands"]>[number]> = [];
   if (onTv && g.phase === "turn" && g.turnGotCount > pg.turnGotCount)
@@ -434,14 +465,15 @@ export const update = (model: Model, message: Message): Ret =>
       const g = model.server?.game ?? null;
       const deadline = deadlineOf(g);
       const secs = deadline ? Math.ceil(Math.max(0, deadline - now) / 1000) : -1;
-      const ticking = nameGameOf(g)?.phase === "turn" || doodleOf(g)?.phase === "play";
       const commands =
-        model.route._tag === "Host" && ticking && secs !== model.lastSec && secs > 0 && secs <= 5
+        model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "play") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
       const next = doodleDeadline(modifyFields(model, { now: () => now, lastSec: () => secs }));
       return { model: next.model, commands: [...commands, ...(next.commands ?? [])] };
     },
+    Tilted: ({ dir }) => Cap.onTilt(model, dir),
+    AnsweredMotion: ({ motion }) => ({ model: modifyFields(model, { motion: () => motion }) }),
     ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
     ClickedGameAct: ({ act }) => ({
       model: act.a === "submit" ? modifyFields(model, { slipInput: () => "" }) : model,
@@ -518,6 +550,20 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
       modelToDependencies: (m) => ({ ticking: deadlineOf(m.server?.game ?? null) != null }),
       dependenciesToStream: ({ ticking }) =>
         ticking ? Stream.tick(Duration.millis(200)).pipe(Stream.map(() => Message.Ticked({ at: Date.now() }))) : Stream.empty,
+    },
+  ),
+  tilt: entry(
+    { on: Schema.Boolean },
+    {
+      modelToDependencies: (m) => ({ on: Cap.wantsTilt(m) }),
+      dependenciesToStream: ({ on }) => (on ? tilts().pipe(Stream.map((dir) => Message.Tilted({ dir }))) : Stream.empty),
+    },
+  ),
+  motionAnswers: entry(
+    { on: Schema.Boolean },
+    {
+      modelToDependencies: (m) => ({ on: m.motion === "ask" }),
+      dependenciesToStream: ({ on }) => (on ? motionAnswers().pipe(Stream.map((motion) => Message.AnsweredMotion({ motion }))) : Stream.empty),
     },
   ),
   // A finger that slides off the drawing pad and lets go still ends the stroke.

@@ -7,7 +7,9 @@ Live: https://family-games.sglyon.workers.dev
 ## Games
 
 - **The Name Game** (playable): everyone puts names in a hat, two or more teams take turns. Round 1 explain it, round 2 one word, round 3 act it out, same hat every round. Leftover time carries into the next round. Options: names per player, turn length, skips, and "picture cards only" (no typing; the hat is filled with emoji picture cards).
-- Coming: Charades, Guess Who I Am (phone-on-forehead), Who Said It?, Moonlight Village (hidden roles).
+- **Thinking Cap** (playable): the guesser holds their phone on their forehead, screen out. Their team gives clues. Tip the phone down for "got it", up to pass (device orientation; on iPhone the Start button asks for motion access). Teammates can also tap Got it / Pass / Oops on their own phones, which doubles as the fallback when tilt isn't available. The TV never shows the card, since the guesser can see the TV. Options: seconds per turn, turns per team, and a picture deck (mix, animals, food, pretend people, stuff, act it out, outside).
+- **Moonlight Village** (playable, 4 to 30+ players): a hidden-role game with no grown-up narrator needed. Each phone gets a secret card: Fox, Owl, Guard Dog or Villager. At night every phone picks someone (foxes pick who to catch, the owl peeks at one card, the dog guards a house, villagers mark a hunch, so nobody can tell roles by who's tapping). In the morning the TV tells what happened and reads it aloud; in the day everyone talks, then votes on their phones. The village wins when every fox is out; the foxes win when they match everyone else. Options: number of foxes (auto is about one in four), owl, dog, talk time, show cards when someone is out, narrator voice.
+- Coming: Who Said It?
 
 ## How it works
 
@@ -17,6 +19,7 @@ Live: https://family-games.sglyon.workers.dev
 - **Rejoin**: each phone gets a token in `localStorage`; reopening the page (or waking the phone) reconnects as the same player. The TV keeps a host token the same way, so a refresh restores everything.
 - **Helper (⭐)**: the first player (or anyone the host picks) can run the game from their phone, so the TV can be a pure display.
 - Each game is a module implementing `GameModule` (`src/types.ts`): `start`, `action`, `tick`, `nextAlarm`, `view` (per-viewer, so secrets like the current card only go to the right phone). Add a game in `src/games/` and register it in `src/games/index.ts`.
+- Moonlight Village (`src/games/moonlight/`) is split the DDD way: `village.ts` is the aggregate (side-effect-free commands returning the next Village, randomness from Effect's `Random` so tests can seed it), `rules.ts` holds the pure policies (deal, tally, win), `projection.ts` is the per-viewer read model and the only place secrets are filtered, and `index.ts` is the thin application layer that checks who may ask and adapts to `GameModule`. `test/moonlight/` plays 60 seeded random games of 4 to 30 players and checks at every step that no screen sees a card it shouldn't.
 - Client is an Effect + Foldkit program (`client/src/`) rendering both the host screen and the phone views from server state. The socket protocol is one set of Effect Schemas (`src/protocol.ts`) shared by the room DO (which decodes every incoming action with it) and the client. esbuild bundles the client to `build/app.js`; wrangler runs that build before `dev` and `deploy`.
 
 ## Develop
@@ -26,6 +29,8 @@ npm install
 npm run dev            # wrangler dev on :8787
 npm run sim            # full 3-round Name Game against the dev server (6 simulated phones)
 npm run typecheck      # server and client
+npm test               # unit tests (vitest + @effect/vitest)
+npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
 npm run deploy         # wrangler deploy
 ```
 
