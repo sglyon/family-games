@@ -5,12 +5,14 @@ import { Moonlight } from "./moonlight";
 import { FamilyGame } from "./familygame";
 import { NameGame } from "./namegame";
 import { ThinkingCap } from "./thinkingcap";
+import { Trivia } from "./trivia";
 
 /** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
   [NameGame.id]: NameGame,
   [Charades.id]: Charades,
   [ThinkingCap.id]: ThinkingCap,
+  [Trivia.id]: Trivia,
   [Moonlight.id]: Moonlight,
   [FamilyGame.id]: FamilyGame,
   [DoodleRelay.id]: DoodleRelay,

@@ -4,6 +4,7 @@ import { DoodleUi } from "./doodle/view";
 import * as Family from "./familygame";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
 import { NameGameUi } from "./namegame";
+import { TriviaUi } from "./trivia/view";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -58,6 +59,7 @@ export const GAME_UIS: GameUis = {
   thinkingcap: ThinkingCapUi,
   moonlight: MoonlightUi,
   familygame: FamilyGameUi,
+  trivia: TriviaUi,
   doodle: DoodleUi,
 };
 

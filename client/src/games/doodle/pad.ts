@@ -109,17 +109,17 @@ const COLOR_NAMES = ["Brown", "Red", "Orange", "Yellow", "Green", "Teal", "Blue"
 
 export const view = Submodel.defineView<Model, Message>((m, h): Html =>
   h.div(
-    [h.Class("pad")],
+    [h.Class("doodle-pad")],
     [
       h.div(
-        [h.Class("pad-sheet")],
+        [h.Class("doodle-pad-sheet")],
         [
           Canvas.view(
             {
               width: SKETCH_SIZE,
               height: SKETCH_SIZE,
               shapes: shapesOf(m),
-              className: "pad-canvas",
+              className: "doodle-pad-canvas",
               onPointerDown: ({ x, y }) => Message.PressedPen({ x, y }),
               onPointerMove: ({ x, y }) => Message.MovedPen({ x, y }),
               onPointerUp: () => Message.LiftedPen(),
@@ -129,7 +129,7 @@ export const view = Submodel.defineView<Model, Message>((m, h): Html =>
         ],
       ),
       h.div(
-        [h.Class("pad-tools")],
+        [h.Class("doodle-pad-tools")],
         [
           h.div(
             [h.Class("swatches"), h.Role("radiogroup"), h.AriaLabel("Pen color")],
@@ -141,7 +141,7 @@ export const view = Submodel.defineView<Model, Message>((m, h): Html =>
             ),
           ),
           h.div(
-            [h.Class("pad-row")],
+            [h.Class("doodle-pad-row")],
             [
               h.div(
                 [h.Class("widths"), h.Role("radiogroup"), h.AriaLabel("Pen size")],
