@@ -415,6 +415,6 @@ export const triviaOptions = (h: H, o: P.Opts, opt: (key: string) => (v: P.Opts[
     [
       seg(h, "Questions", [5, 10, 15, 20], o.questions, opt("questions")),
       seg(h, "Seconds", [15, 20, 30], o.seconds, opt("seconds")),
-      seg(h, "Team scores", [false, true], o.teams, opt("teams"), (v) => (v ? "Yes" : "No")),
+      seg(h, "Teams", [false, true], o.teams, opt("teams"), (v) => (v ? "Yes" : "No")),
     ],
   );
