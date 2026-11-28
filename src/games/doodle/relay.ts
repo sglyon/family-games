@@ -10,11 +10,11 @@
 //
 // The RelayState is the aggregate root, persisted by the room as plain JSON. Every rule
 // lives in the command functions below; the GameModule adapter (./module.ts) only routes.
-import { ActionError } from "../../types";
+import { int, oneOf, options, Refusal, shuffleInPlace as shuffle } from "../../kit";
 import { MAX_SKETCH_CHARS, type DoodleOpts, type Pace, type Reaction, type Reactions, type Sketch, type Words } from "./protocol";
 import { deckFor } from "./starters";
 
-export class Refusal extends ActionError {}
+export { Refusal };
 
 /** Reaction counts on a page (mutable inside the aggregate). */
 export type Tally = { -readonly [K in keyof Reactions]: number };
@@ -58,23 +58,15 @@ export const PACES: Record<Pace, { sketch: number; guess: number } | null> = {
 const noReactions = (): Tally => ({ laugh: 0, love: 0, wow: 0 });
 const total = (r: Reactions) => r.laugh + r.love + r.wow;
 
-function shuffle<T>(a: T[], rnd = Math.random): T[] {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 // ---------- pure rules (side-effect free) ----------
 
-export const parseOpts = (raw: Record<string, unknown>): DoodleOpts => {
-  const pace = (["quick", "normal", "relaxed", "off"] as const).find((p) => p === raw.pace) ?? "normal";
-  const n = Math.round(Number(raw.crewSize));
-  const crewSize = Number.isFinite(n) ? Math.min(10, Math.max(3, n)) : 6;
-  const starters = raw.starters === "silly" ? "silly" : "simple";
-  return { pace, crewSize, starters };
-};
+export const Options = options({
+  pace: oneOf(["quick", "normal", "relaxed", "off"], "normal"),
+  crewSize: int(3, 10, 6),
+  starters: oneOf(["simple", "silly"], "simple"),
+});
+
+export const parseOpts = (raw: Record<string, unknown>): DoodleOpts => Options.parse(raw);
 
 /** Split players into the fewest crews of at most `target`, sizes as even as possible. */
 export const formCrews = (pids: ReadonlyArray<string>, target: number): string[][] => {

@@ -1,32 +1,10 @@
 // Buzzer Trivia as a room game: adapts the room to the Quiz aggregate (commands in, views out).
 import { Schema } from "effect";
-import { ActionError, type Actor, type GameModule, type RoomCtx, type Viewer } from "../../types";
+import { askerOf, rid, rosterOf, Scores, viewerPid } from "../../kit";
+import type { GameModule, RoomCtx, Viewer } from "../../types";
 import { CATEGORIES } from "./bank";
 import * as Q from "./domain";
 import { TriviaAct, type TriviaView } from "./schema";
-
-const rosterOf = (ctx: RoomCtx): Q.Roster => ({
-  ids: () => ctx.state.order.filter((id) => ctx.state.players[id]),
-  connected: (pid) => ctx.connected(pid),
-  name: (pid) => ctx.state.players[pid]?.name ?? "?",
-  avatar: (pid) => ctx.state.players[pid]?.avatar ?? "❔",
-});
-
-const rid = () => crypto.randomUUID().slice(0, 8);
-
-/** Run a domain command, turning its refusals into the room's user-facing errors. */
-const run = (f: () => void) => {
-  try {
-    f();
-  } catch (e) {
-    if (e instanceof Q.QuizRefusal) throw new ActionError(e.message);
-    throw e;
-  }
-};
-
-const controllerOnly = (ctx: RoomCtx, actor: Actor) => {
-  if (!ctx.isController(actor)) throw new ActionError("Only the host or helper can do that");
-};
 
 export const Trivia: GameModule<Q.Quiz, TriviaAct> = {
   id: "trivia",
@@ -35,7 +13,7 @@ export const Trivia: GameModule<Q.Quiz, TriviaAct> = {
   blurb: "Everyone races to buzz in. Each player gets questions at their own level.",
   minPlayers: 2,
   decodeAct: Schema.decodeUnknownOption(TriviaAct),
-  defaultOpts: { questions: 10, seconds: 20, teams: false },
+  defaultOpts: Q.Options.defaults,
 
   start(_ctx, raw) {
     return Q.newQuiz(Q.parseOpts(raw));
@@ -52,38 +30,32 @@ export const Trivia: GameModule<Q.Quiz, TriviaAct> = {
   action(ctx, s, actor, raw) {
     const msg = raw;
     const roster = rosterOf(ctx);
-    const pid = actor.kind === "player" ? actor.pid : null;
-    const needPlayer = () => {
-      if (!pid) throw new ActionError("Do that on your phone");
-      return pid;
-    };
-    run(() => {
-      switch (msg.a) {
-        case "pickLevel":
-          return Q.pickLevel(s, needPlayer(), msg.tier);
-        case "addQuestion":
-          return Q.addQuestion(s, roster, needPlayer(), { kind: msg.kind, text: msg.text, answer: msg.answer, wrong: msg.wrong }, rid());
-        case "removeQuestion":
-          return Q.removeQuestion(s, pid ?? "", msg.id, ctx.isController(actor));
-        case "beginQuiz":
-          controllerOnly(ctx, actor);
-          return Q.begin(s, roster, ctx.now, Math.random);
-        case "lockIn":
-          return Q.lockIn(s, roster, needPlayer(), msg.choice, ctx.now);
-        case "closeQuestion":
-          controllerOnly(ctx, actor);
-          return Q.close(s, roster);
-        case "nextQuestion":
-          controllerOnly(ctx, actor);
-          return Q.advance(s, roster, ctx.now);
-        case "quizAgain":
-          controllerOnly(ctx, actor);
-          return Q.playAgain(s, roster, ctx.now, Math.random);
-        case "quizSetup":
-          controllerOnly(ctx, actor);
-          return Q.backToSetup(s);
-      }
-    });
+    const who = askerOf(ctx, actor);
+    switch (msg.a) {
+      case "pickLevel":
+        return Q.pickLevel(s, who.player(), msg.tier);
+      case "addQuestion":
+        return Q.addQuestion(s, roster, who.player(), { kind: msg.kind, text: msg.text, answer: msg.answer, wrong: msg.wrong }, rid());
+      case "removeQuestion":
+        return Q.removeQuestion(s, who.pid ?? "", msg.id, who.controller);
+      case "beginQuiz":
+        who.controllerOnly();
+        return Q.begin(s, roster, ctx.now, Math.random);
+      case "lockIn":
+        return Q.lockIn(s, roster, who.player(), msg.choice, ctx.now);
+      case "closeQuestion":
+        who.controllerOnly();
+        return Q.close(s, roster);
+      case "nextQuestion":
+        who.controllerOnly();
+        return Q.advance(s, roster, ctx.now);
+      case "quizAgain":
+        who.controllerOnly();
+        return Q.playAgain(s, roster, ctx.now, Math.random);
+      case "quizSetup":
+        who.controllerOnly();
+        return Q.backToSetup(s);
+    }
   },
 
   onLeave(ctx, s, pid) {
@@ -100,7 +72,7 @@ export const Trivia: GameModule<Q.Quiz, TriviaAct> = {
 export const project = (ctx: RoomCtx, s: Q.Quiz, viewer: Viewer): TriviaView => {
   const roster = rosterOf(ctx);
   const ids = roster.ids();
-  const pid = viewer.kind === "player" ? viewer.pid : null;
+  const pid = viewerPid(viewer);
   const myLevel = pid ? (s.levels[pid] ?? null) : null;
   const revealed = s.phase === "reveal" || s.phase === "final";
   const slot = s.phase === "setup" ? null : Q.currentSlot(s);
@@ -123,9 +95,7 @@ export const project = (ctx: RoomCtx, s: Q.Quiz, viewer: Viewer): TriviaView => 
 
   const customBy: Record<string, number> = {};
   for (const c of s.custom) customBy[c.author] = (customBy[c.author] ?? 0) + 1;
-  const teamTotals = Array.from({ length: ctx.state.teamCount }, (_, t) =>
-    ids.filter((id) => ctx.state.players[id]?.team === t).reduce((a, id) => a + (s.scores[id] ?? 0), 0),
-  );
+  const teamTotals = Scores.teamTotals(s.scores, ids, roster.teamOf, ctx.state.teamCount);
   const cat = slot?.kind === "bank" ? CATEGORIES.find((c) => c.id === slot.cat) ?? null : null;
 
   return {

@@ -2,7 +2,7 @@
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../../src/protocol";
 import { G, Message, confirm, gameAct, roomAct, type Model } from "../../main";
-import { btn, icon, pie, teamOf } from "../../ui";
+import { btn, icon, pie, playerOf, teamOf } from "../../ui";
 import { confetti, plural, say, seg, stage } from "../../ui";
 import { ASK_MOTION_ATTR } from "./tilt";
 
@@ -21,7 +21,7 @@ const countdown = (g: Cap, now: number): number | null =>
   g.phase === "turn" && g.startsAt !== null && now < g.startsAt ? Math.ceil((g.startsAt - now) / 1000) : null;
 
 const guesserTag = (h: H, room: P.RoomView, g: Cap, cls = ""): Html => {
-  const p = room.players.find((x) => x.id === g.guesser);
+  const p = playerOf(room, g.guesser);
   const t = teamOf(room, g.teamTurn);
   return h.div(
     [h.Class(`giver-tag ${cls}`), h.Style({ "--team": t.color })],
@@ -75,7 +75,7 @@ const turnsLabel = (g: Cap) => {
 
 export const tvCap = (m: Model, h: H, s: P.State, g: Cap): [Html, Html[], string] => {
   const r = s.room;
-  const guesser = r.players.find((x) => x.id === g.guesser);
+  const guesser = playerOf(r, g.guesser);
   switch (g.phase) {
     case "ready":
       return [
@@ -186,7 +186,7 @@ const forehead = (m: Model, h: H, g: Cap): Html => {
 
 export const phoneCap = (m: Model, h: H, s: P.State, me: P.PlayerView, g: Cap): [Html[], Html[]] => {
   const r = s.room;
-  const guesser = r.players.find((x) => x.id === g.guesser);
+  const guesser = playerOf(r, g.guesser);
   const turnTeam = teamOf(r, g.teamTurn);
   const myTeam = me.team === g.teamTurn;
   const teamPill = h.span([h.Class("pill"), h.Style({ "--team": turnTeam.color })], [h.span([], [turnTeam.emoji]), turnTeam.name]);

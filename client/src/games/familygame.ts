@@ -4,7 +4,7 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../src/protocol";
 import type { FamilyGameAct, FamilyGameView } from "../../../src/games/familygame/schema";
 import { Message, confirm, roomAct } from "../main";
-import { btn, icon } from "../ui";
+import { avatarOf, btn, icon, nameOf, playerOf, plural } from "../ui";
 
 type H = HtmlBuilder<Message>;
 type G = FamilyGameView;
@@ -16,10 +16,7 @@ export const F = (x: DistOmit<FamilyGameAct, "t" | "scope">) => Message.ClickedG
 // Families get the board's colors in turn, so the TV can tell them apart from the couch.
 const FAMILY_COLORS = ["#e2572b", "#2f8f83", "#f29a24", "#a14a8c", "#7a9a2a", "#3d6fb6", "#c8372d", "#f6c63c", "#6b4a33", "#1f6b61"];
 
-const playerOf = (room: P.RoomView, pid: string | null) => room.players.find((p) => p.id === pid);
-const nameOf = (room: P.RoomView, pid: string | null) => playerOf(room, pid)?.name ?? "Someone";
-const avOf = (room: P.RoomView, pid: string | null) => playerOf(room, pid)?.avatar ?? "❔";
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const avOf = avatarOf;
 
 /** A stable color per family, keyed on the head's join order. */
 const familyColor = (room: P.RoomView, head: string) => {

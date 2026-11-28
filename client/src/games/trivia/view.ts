@@ -5,7 +5,7 @@ import type * as P from "../../../../src/protocol";
 import type { TriviaAct, TriviaView } from "../../../../src/games/trivia/schema";
 import { Message, confirm, roomAct, type Model } from "../../main";
 import type { Cue, GameUi } from "../types";
-import { btn, icon, seg, teamOf, yesNo } from "../../ui";
+import { btn, icon, ordinal, playerOf, seg, teamOf, yesNo } from "../../ui";
 
 type H = HtmlBuilder<Message>;
 type Tier = TriviaView["levels"][number]["id"];
@@ -15,7 +15,6 @@ const actOf = (x: DistOmit<TriviaAct, "t" | "scope">) => ({ t: "act", scope: "ga
 export const T = (x: DistOmit<TriviaAct, "t" | "scope">) => Message.ClickedGameAct({ act: actOf(x) });
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 
 // Answer pips: color plus shape, so a pre-reader can say "the orange circle".
 const PIPS = [
@@ -43,14 +42,14 @@ const clock = (h: H, g: TriviaView, now: number, tier: Tier | "all", cls = ""): 
 };
 
 const av = (h: H, room: P.RoomView, pid: string, cls = ""): Html => {
-  const p = room.players.find((x) => x.id === pid);
+  const p = playerOf(room, pid);
   return h.span([h.Class(`tav ${cls}`), h.Style({ "--team": teamOf(room, p?.team ?? null).color }), h.Title(p?.name ?? "")], [p?.avatar ?? "❔"]);
 };
 
 const catChip = (h: H, g: TriviaView, room: P.RoomView): Html => {
   const s = g.slot;
   if (!s) return null;
-  const author = s.author ? room.players.find((p) => p.id === s.author) : null;
+  const author = s.author ? playerOf(room, s.author) : null;
   return h.div(
     [h.Class(`cat-chip ${s.kind}`)],
     s.kind === "family"
@@ -122,7 +121,7 @@ const track = (h: H, g: TriviaView, room: P.RoomView, limit: number): Html => {
   return h.div(
     [h.Class("panel ladder")],
     top.map((s) => {
-      const p = room.players.find((x) => x.id === s.pid);
+      const p = playerOf(room, s.pid);
       const o = g.outcomes[s.pid];
       return h.div(
         [h.Key(s.pid), h.Class("rung"), h.Style({ "--team": teamOf(room, p?.team ?? null).color, "--w": (s.score / max).toFixed(3) })],
@@ -153,7 +152,7 @@ const podium = (h: H, g: TriviaView, room: P.RoomView): Html => {
   return h.div(
     [h.Class("podium")],
     order.map((s) => {
-      const p = room.players.find((x) => x.id === s.pid);
+      const p = playerOf(room, s.pid);
       return h.div(
         [h.Class(`step place-${s.place}`), h.Style({ "--team": teamOf(room, p?.team ?? null).color })],
         [

@@ -46,7 +46,6 @@ export interface RoomCtx {
   connected(pid: string): boolean;
 }
 
-export class ActionError extends Error {}
 
 export interface GameModule<S = any, A extends { a: string } = any> {
   id: string;
@@ -58,7 +57,7 @@ export interface GameModule<S = any, A extends { a: string } = any> {
   /** Decodes this game's actions (scope "game") off the wire. Only the running game's decoder is used. */
   decodeAct(u: unknown): Option.Option<A>;
   start(ctx: RoomCtx, opts: Opts): S;
-  /** Mutates state. Throw ActionError for a user-facing refusal. */
+  /** Mutates state. Throw a Refusal (kit `refuse`) for a user-facing "no". */
   action(ctx: RoomCtx, s: S, actor: Actor, msg: A): void;
   /** Called on every action and alarm before anything else, to apply expired timers. */
   tick(ctx: RoomCtx, s: S): void;

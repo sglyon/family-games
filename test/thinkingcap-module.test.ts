@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { ThinkingCap } from "../src/games/thinkingcap";
 import { decodeClientMsg } from "../src/protocol";
 import { Option } from "effect";
-import { ActionError, type Player, type RoomCtx, type RoomState } from "../src/types";
+import { type Player, type RoomCtx, type RoomState } from "../src/types";
+import { Refusal } from "../src/kit";
 
 const player = (id: string, team: number): Player => ({ id, token: id, name: id, avatar: "🦊", team, joinedAt: 0 });
 
@@ -41,7 +42,7 @@ describe("Thinking Cap in the room", () => {
 
   it("turns domain refusals into messages for the player", () => {
     const s = ThinkingCap.start(ctxAt(0), ThinkingCap.defaultOpts);
-    expect(() => ThinkingCap.action(ctxAt(0), s, { kind: "host" }, wire("nextTurn"))).toThrow(ActionError);
+    expect(() => ThinkingCap.action(ctxAt(0), s, { kind: "host" }, wire("nextTurn"))).toThrow(Refusal);
   });
 
   it("refuses another game's actions", () => {

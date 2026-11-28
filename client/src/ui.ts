@@ -146,7 +146,7 @@ export const teamPill = (h: H, room: P.RoomView, team: number): Html => {
 
 /** The player whose turn it is, in their team color. */
 export const giverTag = (h: H, room: P.RoomView, g: Scored, cls = ""): Html => {
-  const p = room.players.find((x) => x.id === g.giver);
+  const p = playerOf(room, g.giver);
   const t = teamOf(room, g.teamTurn);
   return h.div(
     [h.Class(`giver-tag ${cls}`), h.Style({ "--team": t.color })],
@@ -258,3 +258,32 @@ export const turnCues = (pg: { phase: string; turnGotCount: number; giver: strin
 
 export const btn = (h: H, cls: string, msg: Message, label: string, ic?: IconName, disabled = false): Html =>
   h.button([h.Class(`btn ${cls}`), h.Type("button"), h.OnClick(msg), h.Disabled(disabled)], [ic ? icon(h, ic) : null, label]);
+
+// ---------- players and standings (shared by every game's views) ----------
+
+export const playerOf = (room: P.RoomView, id: string | null | undefined): P.PlayerView | undefined =>
+  id == null ? undefined : room.players.find((p) => p.id === id);
+export const nameOf = (room: P.RoomView, id: string | null | undefined, fallback = "Someone"): string => playerOf(room, id)?.name ?? fallback;
+export const avatarOf = (room: P.RoomView, id: string | null | undefined, fallback = "❔"): string => playerOf(room, id)?.avatar ?? fallback;
+
+/** "Mia", "Mia and Leo", "Mia, Leo and Ava". */
+export const andList = (names: ReadonlyArray<string>): string =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+export const ordinal = (n: number): string =>
+  `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+
+/** Who has handed in: one avatar per seated player, ticked when done, dimmed when the phone sleeps. */
+export const whosIn = (h: H, room: P.RoomView, seated: ReadonlyArray<string>, done: ReadonlyArray<string>, color = "var(--amber)"): Html =>
+  h.div(
+    [h.Class("progress")],
+    seated.map((id) => {
+      const p = playerOf(room, id);
+      const ok = done.includes(id);
+      return h.div(
+        [h.Class(`p ${p?.connected ? "" : "asleep"}`), h.Style({ "--team": color })],
+        [h.span([h.Class("av")], [p?.avatar ?? "?", ok ? h.span([h.Class("done")], [icon(h, "check")]) : null]), p?.name ?? "?"],
+      );
+    }),
+  );

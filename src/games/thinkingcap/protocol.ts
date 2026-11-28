@@ -1,5 +1,6 @@
 // Thinking Cap's slice of the socket protocol: what each screen sees, and what phones send.
 import { Schema } from "effect";
+import { gameAct } from "../../kit/protocol";
 
 export const CardView = Schema.Struct({ id: Schema.String, emoji: Schema.String, word: Schema.String });
 export type CardView = typeof CardView.Type;
@@ -36,8 +37,7 @@ export const ThinkingCapView = Schema.Struct({
 });
 export type ThinkingCapView = typeof ThinkingCapView.Type;
 
-const act = <A extends string, F extends Schema.Struct.Fields = {}>(a: A, fields?: F) =>
-  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
+const act = gameAct;
 
 export const ThinkingCapAct = Schema.Union([
   act("startTurn"),

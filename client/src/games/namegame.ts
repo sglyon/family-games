@@ -2,14 +2,14 @@
 import type { Html } from "foldkit/html";
 import type * as P from "../../../src/protocol";
 import { G, Message, confirm, gameAct, roomAct, type Model } from "../main";
-import { btn, confetti, giverTag, hat, icon, phoneOver, pie, plural, rule, say, seg, slips, stage, teamOf, teamPill, winnerCard, yesNo, turnCues } from "../ui";
+import { btn, confetti, giverTag, hat, icon, phoneOver, pie, playerOf, plural, rule, say, seg, slips, stage, teamOf, teamPill, winnerCard, yesNo, turnCues } from "../ui";
 import type { GameUi, H } from "./types";
 
 type V = P.NameGameView;
 
 const tv = (m: Model, h: H, s: P.State, g: V): [Html, Html[], string] => {
   const r = s.room;
-  const giver = r.players.find((x) => x.id === g.giver);
+  const giver = playerOf(r, g.giver);
   const leftover = g.turnMs < g.opts.turnSeconds * 1000;
   switch (g.phase) {
     case "submit": {
@@ -106,7 +106,7 @@ const tv = (m: Model, h: H, s: P.State, g: V): [Html, Html[], string] => {
 
 const phone = (m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html[], Html[]] => {
   const r = s.room;
-  const giver = r.players.find((x) => x.id === g.giver);
+  const giver = playerOf(r, g.giver);
   const turnTeam = teamOf(r, g.teamTurn);
   const guessing = me.team === g.teamTurn;
   const pill = teamPill(h, r, g.teamTurn);

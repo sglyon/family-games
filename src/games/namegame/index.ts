@@ -1,8 +1,8 @@
-import { PICTURE_CARDS } from "../deck";
 import { Schema } from "effect";
-import { NameGameAct, type NameGameView } from "../protocol";
-import { ActionError, type GameModule, type RoomCtx } from "../types";
-import { clampInt, nextTeam, pickGiver, randomTeam, rid, shownDeadline, shuffle, togglePause } from "./turns";
+import { PICTURE_CARDS } from "../../deck";
+import { askerOf, bool, Clock, int, normalize, options, refuse, rid, rosterOf, shuffleInPlace, TeamTurns, viewerPid } from "../../kit";
+import type { GameModule, RoomCtx } from "../../types";
+import { NameGameAct, type NameGameView } from "./protocol";
 
 // The Name Game: everyone drops names into the hat. Two (or more) teams take turns.
 // Round 1: explain it. Round 2: one word only. Round 3: act it out. Same hat every round.
@@ -11,19 +11,21 @@ interface Card { id: string; text: string; emoji?: string; by: string | null }
 
 type Phase = "submit" | "ready" | "turn" | "turnEnd" | "roundEnd" | "gameOver";
 
-export interface NameGameState {
+export const Options = options({
+  namesPerPlayer: int(1, 6, 3),
+  turnSeconds: int(10, 180, 60),
+  skips: bool(true),
+  pictureOnly: bool(false),
+});
+
+export interface NameGameState extends TeamTurns.TeamTurn, Clock.Timer {
   phase: Phase;
-  opts: { namesPerPlayer: number; turnSeconds: number; skips: boolean; pictureOnly: boolean };
+  opts: ReturnType<typeof Options.parse>;
   cards: Record<string, Card>;
   round: number; // 0..2
   pool: string[]; // card ids still in the hat this round
   scores: number[][]; // [round][team]
-  teamTurn: number; // team whose turn is next / now
-  rotation: Record<number, number>; // per-team giver pointer
-  giver: string | null;
   current: string | null;
-  deadline: number | null;
-  pausedLeft: number | null;
   turnMs: number; // length of the current/next turn (may be carried-over time)
   turnGot: string[];
   turnSkips: number;
@@ -39,20 +41,15 @@ export const ROUNDS = [
 
 const MIN_CARRY_MS = 5000;
 
-function norm(t: string) {
-  return t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-}
-
 function draw(s: NameGameState) {
   s.current = s.pool.length ? s.pool.shift()! : null;
 }
 
 function endTurn(s: NameGameState, now: number, why: "time" | "hatEmpty" | "host") {
-  const left = s.deadline ? Math.max(0, s.deadline - now) : 0;
-  if (s.current) { s.pool.push(s.current); shuffle(s.pool); }
+  const left = Clock.remaining(s, now) ?? 0;
+  if (s.current) { s.pool.push(s.current); shuffleInPlace(s.pool); }
   s.current = null;
-  s.deadline = null;
-  s.pausedLeft = null;
+  Object.assign(s, Clock.stopped);
   s.lastEnd = why;
   if (why === "hatEmpty") {
     s.turnMs = left; // leftover time carries into the next round for the same giver
@@ -64,7 +61,13 @@ function endTurn(s: NameGameState, now: number, why: "time" | "hatEmpty" | "host
 
 function startRound(s: NameGameState, round: number) {
   s.round = round;
-  s.pool = shuffle(Object.keys(s.cards));
+  s.pool = shuffleInPlace(Object.keys(s.cards));
+}
+
+/** Next team, next giver, full-length turn. */
+function handOver(ctx: RoomCtx, s: NameGameState) {
+  Object.assign(s, TeamTurns.passToNextTeam(rosterOf(ctx), s));
+  s.turnMs = s.opts.turnSeconds * 1000;
 }
 
 export const NameGame: GameModule<NameGameState, NameGameAct> = {
@@ -74,24 +77,19 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
   blurb: "Fill the hat with names. Explain, then one word, then act!",
   minPlayers: 2,
   decodeAct: Schema.decodeUnknownOption(NameGameAct),
-  defaultOpts: { namesPerPlayer: 3, turnSeconds: 60, skips: true, pictureOnly: false },
+  defaultOpts: Options.defaults,
 
   start(ctx, raw) {
-    const opts = {
-      namesPerPlayer: clampInt(raw.namesPerPlayer, 1, 6, 3),
-      turnSeconds: clampInt(raw.turnSeconds, 10, 180, 60),
-      skips: raw.skips !== false,
-      pictureOnly: raw.pictureOnly === true,
-    };
+    const opts = Options.parse(raw);
     const s: NameGameState = {
       phase: "submit", opts, cards: {}, round: 0, pool: [],
       scores: ROUNDS.map(() => Array(ctx.state.teamCount).fill(0)),
-      teamTurn: 0, rotation: {}, giver: null, current: null, deadline: null, pausedLeft: null,
+      ...TeamTurns.noTurnYet, ...Clock.stopped, current: null,
       turnMs: opts.turnSeconds * 1000, turnGot: [], turnSkips: 0, lastEnd: null, seq: 0,
     };
     if (opts.pictureOnly) {
       const n = Math.max(8, Object.keys(ctx.state.players).length * opts.namesPerPlayer);
-      for (const pc of shuffle([...PICTURE_CARDS]).slice(0, n)) {
+      for (const pc of shuffleInPlace([...PICTURE_CARDS]).slice(0, n)) {
         const id = rid();
         s.cards[id] = { id, text: pc.word, emoji: pc.emoji, by: null };
       }
@@ -101,51 +99,52 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
   },
 
   tick(ctx, s) {
-    if (s.phase === "turn" && s.deadline && ctx.now >= s.deadline) endTurn(s, ctx.now, "time");
+    if (s.phase === "turn" && Clock.expired(s, ctx.now)) endTurn(s, ctx.now, "time");
   },
 
   nextAlarm(s) {
-    return s.phase === "turn" ? s.deadline : null;
+    return s.phase === "turn" ? Clock.alarmAt(s) : null;
   },
 
   action(ctx, s, actor, msg) {
-    const ctl = ctx.isController(actor);
-    const pid = actor.kind === "player" ? actor.pid : null;
-    const isGiver = pid !== null && pid === s.giver;
+    const who = askerOf(ctx, actor);
+    const ctl = who.controller;
+    const pid = who.pid;
+    const isGiver = who.is(s.giver);
     switch (msg.a) {
       case "submit": {
-        if (s.phase !== "submit" && s.phase !== "ready") throw new ActionError("Too late to add names");
-        if (!pid) throw new ActionError("Only players add names");
+        if (s.phase !== "submit" && s.phase !== "ready") refuse("Too late to add names");
+        if (!pid) return refuse("Only players add names");
         const mine = Object.values(s.cards).filter((c) => c.by === pid);
-        if (mine.length >= s.opts.namesPerPlayer) throw new ActionError("You're all done!");
+        if (mine.length >= s.opts.namesPerPlayer) refuse("You're all done!");
         let text = (msg.text ?? "").trim().slice(0, 40);
         let emoji: string | undefined;
         if (msg.random) {
-          const used = new Set(Object.values(s.cards).map((c) => norm(c.text)));
-          const choices = PICTURE_CARDS.filter((p) => !used.has(norm(p.word)));
-          if (!choices.length) throw new ActionError("Out of picture cards");
+          const used = new Set(Object.values(s.cards).map((c) => normalize(c.text)));
+          const choices = PICTURE_CARDS.filter((p) => !used.has(normalize(p.word)));
+          if (!choices.length) refuse("Out of picture cards");
           const pc = choices[Math.floor(Math.random() * choices.length)];
           text = pc.word; emoji = pc.emoji;
         }
-        if (!norm(text)) throw new ActionError("Type a name first");
-        if (Object.values(s.cards).some((c) => norm(c.text) === norm(text)))
-          throw new ActionError("Someone already put that in the hat!");
+        if (!normalize(text)) refuse("Type a name first");
+        if (Object.values(s.cards).some((c) => normalize(c.text) === normalize(text)))
+          refuse("Someone already put that in the hat!");
         const id = rid();
         s.cards[id] = { id, text, emoji, by: pid };
-        if (s.phase === "ready") s.pool.push(id), shuffle(s.pool);
+        if (s.phase === "ready") s.pool.push(id), shuffleInPlace(s.pool);
         return;
       }
       case "unsubmit": {
-        if (s.phase !== "submit") throw new ActionError("Too late");
+        if (s.phase !== "submit") refuse("Too late");
         const c = s.cards[msg.id];
         if (c && c.by === pid) delete s.cards[msg.id];
         return;
       }
       case "fillRandom": {
         // controller tops up everyone who hasn't finished with picture cards
-        if (!ctl || s.phase !== "submit") throw new ActionError("Not allowed");
-        const used = new Set(Object.values(s.cards).map((c) => norm(c.text)));
-        const pool = shuffle(PICTURE_CARDS.filter((p) => !used.has(norm(p.word))));
+        if (!ctl || s.phase !== "submit") refuse("Not allowed");
+        const used = new Set(Object.values(s.cards).map((c) => normalize(c.text)));
+        const pool = shuffleInPlace(PICTURE_CARDS.filter((p) => !used.has(normalize(p.word))));
         for (const p of Object.values(ctx.state.players)) {
           let have = Object.values(s.cards).filter((c) => c.by === p.id).length;
           while (have < s.opts.namesPerPlayer && pool.length) {
@@ -157,23 +156,23 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
         return;
       }
       case "beginPlay": {
-        if (!ctl || s.phase !== "submit") throw new ActionError("Not allowed");
-        if (Object.keys(s.cards).length < 2) throw new ActionError("Put at least 2 names in the hat");
+        if (!ctl || s.phase !== "submit") refuse("Not allowed");
+        if (Object.keys(s.cards).length < 2) refuse("Put at least 2 names in the hat");
         beginPlay(ctx, s);
         return;
       }
       case "startTurn": {
-        if (s.phase !== "ready") throw new ActionError("Not ready");
-        if (!isGiver && !ctl) throw new ActionError("It's not your turn");
+        if (s.phase !== "ready") refuse("Not ready");
+        if (!isGiver && !ctl) refuse("It's not your turn");
         s.phase = "turn";
-        s.deadline = ctx.now + s.turnMs;
+        Object.assign(s, Clock.running(ctx.now, s.turnMs));
         s.turnGot = []; s.turnSkips = 0;
         draw(s);
         return;
       }
       case "got": {
-        if (s.phase !== "turn" || !isGiver) throw new ActionError("Not now");
-        if (s.pausedLeft !== null) throw new ActionError("Paused");
+        if (s.phase !== "turn" || !isGiver) refuse("Not now");
+        if (Clock.isPaused(s)) refuse("Paused");
         if (!s.current || msg.card !== s.current) return; // stale double-tap
         s.turnGot.push(s.current);
         s.scores[s.round][s.teamTurn] = (s.scores[s.round][s.teamTurn] ?? 0) + 1;
@@ -183,8 +182,8 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
         return;
       }
       case "skip": {
-        if (s.phase !== "turn" || !isGiver) throw new ActionError("Not now");
-        if (!s.opts.skips) throw new ActionError("No skipping this game");
+        if (s.phase !== "turn" || !isGiver) refuse("Not now");
+        if (!s.opts.skips) refuse("No skipping this game");
         if (!s.current || msg.card !== s.current || s.pool.length === 0) return;
         s.pool.push(s.current);
         s.turnSkips++;
@@ -192,7 +191,7 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
         return;
       }
       case "undo": {
-        if (s.phase !== "turn" || !isGiver) throw new ActionError("Not now");
+        if (s.phase !== "turn" || !isGiver) refuse("Not now");
         const last = s.turnGot.pop();
         if (!last) return;
         s.scores[s.round][s.teamTurn]--;
@@ -201,46 +200,40 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
         return;
       }
       case "pause": {
-        if (!ctl || s.phase !== "turn") throw new ActionError("Not allowed");
-        togglePause(s, ctx.now);
+        if (!ctl || s.phase !== "turn") refuse("Not allowed");
+        Object.assign(s, Clock.togglePause(s, ctx.now));
         return;
       }
       case "endTurn": {
-        if (!ctl || s.phase !== "turn") throw new ActionError("Not allowed");
+        if (!ctl || s.phase !== "turn") refuse("Not allowed");
         endTurn(s, ctx.now, "host");
         return;
       }
       case "nextTurn": {
-        if (s.phase !== "turnEnd") throw new ActionError("Not now");
-        if (!ctl && !isGiver) throw new ActionError("Not allowed");
-        nextTeam(ctx, s);
-        pickGiver(ctx, s, true);
-        s.turnMs = s.opts.turnSeconds * 1000;
+        if (s.phase !== "turnEnd") refuse("Not now");
+        if (!ctl && !isGiver) refuse("Not allowed");
+        handOver(ctx, s);
         s.phase = "ready";
         return;
       }
       case "skipGiver": {
-        if (!ctl || s.phase !== "ready") throw new ActionError("Not allowed");
-        pickGiver(ctx, s, true);
+        if (!ctl || s.phase !== "ready") refuse("Not allowed");
+        Object.assign(s, TeamTurns.pickGiver(rosterOf(ctx), s, true));
         return;
       }
       case "nextRound": {
-        if (!ctl || s.phase !== "roundEnd") throw new ActionError("Not allowed");
+        if (!ctl || s.phase !== "roundEnd") refuse("Not allowed");
         startRound(s, s.round + 1);
-        if (s.turnMs < MIN_CARRY_MS) {
-          // not enough leftover time: next team goes with a full turn
-          nextTeam(ctx, s); pickGiver(ctx, s, true);
-          s.turnMs = s.opts.turnSeconds * 1000;
-        }
+        // not enough leftover time: next team goes with a full turn
+        if (s.turnMs < MIN_CARRY_MS) handOver(ctx, s);
         s.phase = "ready";
         return;
       }
       case "playAgain": {
-        if (!ctl || s.phase !== "gameOver") throw new ActionError("Not allowed");
+        if (!ctl || s.phase !== "gameOver") refuse("Not allowed");
         s.scores = ROUNDS.map(() => Array(ctx.state.teamCount).fill(0));
         startRound(s, 0);
-        nextTeam(ctx, s); pickGiver(ctx, s, true);
-        s.turnMs = s.opts.turnSeconds * 1000;
+        handOver(ctx, s);
         s.phase = "ready";
         return;
       }
@@ -249,11 +242,11 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
 
   onLeave(ctx, s, pid) {
     for (const c of Object.values(s.cards)) if (c.by === pid && s.phase === "submit") delete s.cards[c.id];
-    if (s.giver === pid && s.phase === "ready") pickGiver(ctx, s, false);
+    if (s.giver === pid && s.phase === "ready") Object.assign(s, TeamTurns.pickGiver(rosterOf(ctx), s, false));
   },
 
   view(ctx, s, viewer): NameGameView {
-    const pid = viewer.kind === "player" ? viewer.pid : null;
+    const pid = viewerPid(viewer);
     const isGiver = pid !== null && pid === s.giver;
     const ctl = ctx.isController(viewer);
     const totals = ctx.state.teamCount
@@ -275,7 +268,7 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
       giver: s.giver,
       isGiver,
       controller: ctl,
-      deadline: shownDeadline(s),
+      deadline: s.deadline,
       pausedLeft: s.pausedLeft,
       turnMs: s.turnMs,
       hatCount: s.pool.length + (s.current ? 1 : 0),
@@ -293,9 +286,9 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
 };
 
 function beginPlay(ctx: RoomCtx, s: NameGameState) {
+  const roster = rosterOf(ctx);
   startRound(s, 0);
-  s.teamTurn = randomTeam(ctx);
-  pickGiver(ctx, s, false);
+  Object.assign(s, TeamTurns.pickGiver(roster, { ...s, teamTurn: TeamTurns.randomTeam(roster) }, false));
   s.turnMs = s.opts.turnSeconds * 1000;
   s.phase = "ready";
 }

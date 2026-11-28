@@ -1,13 +1,10 @@
 // Doodle Relay as a room GameModule: routes decoded actions to the domain commands and
 // projects the aggregate into each viewer's DoodleView (secrets stay on the right phone).
 import { Schema } from "effect";
+import { askerOf, CONTROLLER_ONLY, rosterOf, viewerPid } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
 import { DoodleAct, type BookView, type DoodleView, type PageView } from "./protocol";
 import * as Relay from "./relay";
-
-const needController = (ok: boolean) => {
-  if (!ok) throw new Relay.Refusal("Only the host or helper can do that");
-};
 
 const pageView = (p: Relay.Page): PageView =>
   p.kind === "sketch"
@@ -20,11 +17,11 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   emoji: "✏️",
   blurb: "Draw it, guess it, pass it on. Then watch how it ends up.",
   minPlayers: 3,
-  defaultOpts: { pace: "normal", crewSize: 6, starters: "simple" },
+  defaultOpts: Relay.Options.defaults,
   decodeAct: Schema.decodeUnknownOption(DoodleAct),
 
   start(ctx, raw) {
-    return Relay.newRelay(ctx.state.order.filter((id) => ctx.state.players[id]), Relay.parseOpts(raw));
+    return Relay.newRelay(rosterOf(ctx).ids(), Relay.parseOpts(raw));
   },
 
   tick(ctx, s) {
@@ -34,8 +31,8 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   nextAlarm: Relay.nextAlarm,
 
   action(ctx, s, actor, msg) {
-    const ctl = ctx.isController(actor);
-    const pid = actor.kind === "player" ? actor.pid : null;
+    const who = askerOf(ctx, actor);
+    const pid = who.pid;
     switch (msg.a) {
       case "pickStarter":
         if (pid) Relay.pickChoice(s, pid, msg.index, ctx);
@@ -44,7 +41,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
         if (pid) Relay.pickStarter(s, pid, { text: msg.text }, ctx);
         return;
       case "pickForEveryone":
-        needController(ctl);
+        who.controllerOnly();
         Relay.pickForEveryone(s, ctx);
         return;
       case "submitSketch":
@@ -54,23 +51,24 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
         if (pid) Relay.submitGuess(s, pid, msg.book, msg.page, msg.words, ctx);
         return;
       case "hurry":
-        needController(ctl);
+        who.controllerOnly();
         Relay.hurry(s, ctx);
         return;
       case "react":
         if (pid) Relay.react(s, pid, msg.reaction);
         return;
       case "nextPage":
-        needController(ctl);
+        who.controllerOnly();
         Relay.nextPage(s);
         return;
       case "skipBook":
-        needController(ctl);
+        who.controllerOnly();
         Relay.skipBook(s);
         return;
       case "playAgain": {
-        needController(ctl && s.phase === "over");
-        const next = Relay.newRelay(ctx.state.order.filter((id) => ctx.state.players[id]), s.opts);
+        who.controllerOnly();
+        if (s.phase !== "over") throw new Relay.Refusal(CONTROLLER_ONLY);
+        const next = Relay.newRelay(rosterOf(ctx).ids(), s.opts);
         Object.assign(s, next);
         return;
       }
@@ -91,7 +89,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
 };
 
 export function viewOf(ctx: RoomCtx, s: Relay.RelayState, viewer: Viewer): DoodleView {
-  const pid = viewer.kind === "player" ? viewer.pid : null;
+  const pid = viewerPid(viewer);
   const playing = pid !== null && Relay.isPlaying(s, pid);
   const common = {
     kind: "doodle" as const,

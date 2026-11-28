@@ -12,12 +12,10 @@
 //
 // The game state is one aggregate (OddOneOutGame); every command below is a method on that root,
 // checks its own preconditions, and throws Refusal for a user-facing "no".
-import { ActionError } from "../../types";
+import { Ballots, Refusal, shuffle, type Rng } from "../../kit";
 import { WORD_PAIRS, type Word, type WordPair } from "./words";
 
-export class Refusal extends ActionError {}
-
-export type Rng = () => number; // uniform [0, 1)
+export { Refusal, shuffle, type Rng };
 export type Present = (pid: string) => boolean; // is this player's phone awake right now
 
 export type Mode = "blank" | "close";
@@ -61,15 +59,6 @@ const CHOICES = 6;
 
 // ---------- small pure helpers ----------
 
-export function shuffle<T>(xs: readonly T[], rng: Rng): T[] {
-  const a = [...xs];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 /** How many odd ones a table of n gets: 1 up to 8 players, 2 up to 16, then 3. Never more than a third. */
 export function oddCountFor(n: number, asked: number): number {
   const auto = n <= 8 ? 1 : n <= 16 ? 2 : 3;
@@ -100,19 +89,10 @@ export function cardFor(g: OddOneOutGame, pid: string): Card | null {
   return g.rules.mode === "close" ? { kind: "word", word: pair.close } : { kind: "odd", category: pair.category };
 }
 
-export function tally(votes: Record<string, string>): Record<string, number> {
-  const t: Record<string, number> = {};
-  for (const s of Object.values(votes)) t[s] = (t[s] ?? 0) + 1;
-  return t;
-}
+export const tally = (votes: Record<string, string>): Record<string, number> => Ballots.tallyRecord(Object.values(votes));
 
 /** Top `k` vote-getters; a tie at the cut-off catches everyone tied. Nobody with zero votes is caught. */
-export function whoIsCaught(votes: Record<string, string>, k: number): string[] {
-  const counts = Object.entries(tally(votes)).sort((a, b) => b[1] - a[1]);
-  if (!counts.length) return [];
-  const cut = counts[Math.min(k, counts.length) - 1][1];
-  return counts.filter(([, n]) => n >= cut && n > 0).map(([p]) => p);
-}
+export const whoIsCaught = (votes: Record<string, string>, k: number): string[] => Ballots.topK(Ballots.tally(Object.values(votes)), k);
 
 function guessChoices(pairIdx: number, mode: Mode, rng: Rng): Word[] {
   const pair = WORD_PAIRS[pairIdx];
@@ -162,7 +142,7 @@ export function markSeen(g: OddOneOutGame, pid: string, now: number, present: Pr
   if (g.phase !== "reveal") return;
   if (!isSeated(g, pid)) throw new Refusal("You're in next round");
   if (!g.r.seen.includes(pid)) g.r.seen.push(pid);
-  if (g.r.seated.every((p) => g.r.seen.includes(p) || !present(p))) beginClues(g, now, present);
+  if (Ballots.allIn(g.r.seated, (p) => g.r.seen.includes(p), present)) beginClues(g, now, present);
 }
 
 export function beginClues(g: OddOneOutGame, now: number, present: Present): void {
@@ -204,7 +184,7 @@ export function castVote(g: OddOneOutGame, voter: string, suspect: string, prese
   if (!isSeated(g, suspect)) throw new Refusal("They're not playing this round");
   if (voter === suspect) throw new Refusal("You can't vote for yourself!");
   g.r.votes[voter] = suspect;
-  if (g.r.seated.every((p) => g.r.votes[p] || !present(p))) countVotes(g, rng);
+  if (Ballots.allIn(g.r.seated, (p) => !!g.r.votes[p], present)) countVotes(g, rng);
 }
 
 export function countVotes(g: OddOneOutGame, rng: Rng): void {
@@ -222,7 +202,7 @@ export function guessWord(g: OddOneOutGame, pid: string, choice: number): void {
   if (pid in g.r.guesses) throw new Refusal("You already guessed");
   if (!Number.isInteger(choice) || choice < 0 || choice >= g.r.choices.length) throw new Refusal("Pick one of the pictures");
   g.r.guesses[pid] = choice;
-  if (caughtOdd(g).every((p) => p in g.r.guesses)) settle(g);
+  if (Ballots.allIn(caughtOdd(g), Ballots.inBox(g.r.guesses))) settle(g);
 }
 
 /** Helper ends the guessing early: anyone who didn't pick just doesn't steal. */
@@ -294,10 +274,10 @@ export function removePlayer(g: OddOneOutGame, pid: string, now: number, present
     settle(g);
     return;
   }
-  if (g.phase === "reveal" && r.seated.every((p) => r.seen.includes(p) || !present(p))) beginClues(g, now, present);
+  if (g.phase === "reveal" && Ballots.allIn(r.seated, (p) => r.seen.includes(p), present)) beginClues(g, now, present);
   else if (g.phase === "clues") {
     if (wasSpeaking) r.deadline = now + g.rules.clueSeconds * 1000;
     skipAsleep(g, now, present);
-  } else if (g.phase === "vote" && r.seated.every((p) => r.votes[p] || !present(p))) countVotes(g, rng);
-  else if (g.phase === "guess" && caughtOdd(g).every((p) => p in r.guesses)) settle(g);
+  } else if (g.phase === "vote" && Ballots.allIn(r.seated, (p) => !!r.votes[p], present)) countVotes(g, rng);
+  else if (g.phase === "guess" && Ballots.allIn(caughtOdd(g), Ballots.inBox(r.guesses))) settle(g);
 }

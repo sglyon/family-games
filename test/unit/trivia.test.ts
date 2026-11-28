@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BANK, CATEGORIES } from "../../src/games/trivia/bank";
 import * as Q from "../../src/games/trivia/domain";
+import { Refusal, type Rng } from "../../src/kit";
 
-const seeded = (seed = 1): Q.Rng => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const seeded = (seed = 1): Rng => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 const roster = (ids: string[], asleep: string[] = []): Q.Roster => ({
   ids: () => ids,
@@ -97,7 +98,7 @@ describe("a quiz", () => {
     const r = roster(["kid", "mom"]);
     const q = setup({ kid: "little", mom: "grown" });
     Q.begin(q, r, 0, seeded());
-    expect(() => Q.lockIn(q, r, "mom", 0, 20000 + Q.GRACE_MS + 1)).toThrow(Q.QuizRefusal);
+    expect(() => Q.lockIn(q, r, "mom", 0, 20000 + Q.GRACE_MS + 1)).toThrow(Refusal);
     Q.lockIn(q, r, "kid", 0, 20000 + Q.GRACE_MS + 1); // the kid's window is still open
     expect(q.answers.kid).toBeDefined();
   });
@@ -166,7 +167,7 @@ describe("a quiz", () => {
     expect(slot.q.choices.map((c) => c.text)).toContain("DAD");
     expect(slot.q.choices[slot.q.correct].text).toBe("DAD");
     expect(Q.canAnswer(q, "mom")).toBe(false);
-    expect(() => Q.lockIn(q, r, "mom", 0, 10)).toThrow(Q.QuizRefusal);
+    expect(() => Q.lockIn(q, r, "mom", 0, 10)).toThrow(Refusal);
     for (const p of ["kid", "dad", "gran"]) Q.lockIn(q, r, p, slot.q.correct, 10);
     expect(q.phase).toBe("reveal");
     expect(q.outcomes.mom).toBeUndefined();
@@ -176,8 +177,8 @@ describe("a quiz", () => {
     const r = roster(["a", "b", "c"]);
     const q = setup({});
     for (let i = 0; i < Q.MAX_CUSTOM_EACH; i++) Q.addQuestion(q, r, "a", { kind: "quiz", text: `Q${i}?`, answer: "y", wrong: ["n"] }, `id${i}`);
-    expect(() => Q.addQuestion(q, r, "a", { kind: "quiz", text: "more?", answer: "y", wrong: ["n"] }, "x")).toThrow(Q.QuizRefusal);
-    expect(() => Q.removeQuestion(q, "b", "id0", false)).toThrow(Q.QuizRefusal);
+    expect(() => Q.addQuestion(q, r, "a", { kind: "quiz", text: "more?", answer: "y", wrong: ["n"] }, "x")).toThrow(Refusal);
+    expect(() => Q.removeQuestion(q, "b", "id0", false)).toThrow(Refusal);
     Q.removeQuestion(q, "a", "id0", false);
     expect(q.custom).toHaveLength(Q.MAX_CUSTOM_EACH - 1);
   });
@@ -187,7 +188,7 @@ describe("a quiz", () => {
     const q = setup({ a: "grown", b: "grown" });
     Q.begin(q, r, 0, seeded());
     Q.lockIn(q, r, "a", 0, 10);
-    expect(() => Q.pickLevel(q, "a", "little")).toThrow(Q.QuizRefusal);
+    expect(() => Q.pickLevel(q, "a", "little")).toThrow(Refusal);
   });
 
   it("ranks ties together", () => {

@@ -1,6 +1,7 @@
 // Doodle Relay's slice of the socket protocol: the per-viewer view the room sends,
 // and the actions a phone or the host may send. Shared by the room DO and the client.
 import { Schema } from "effect";
+import { gameAct } from "../../kit/protocol";
 
 // ---------- value objects ----------
 
@@ -124,8 +125,7 @@ export type DoodleView = typeof DoodleView.Type;
 
 // ---------- actions ----------
 
-const act = <A extends string, F extends Schema.Struct.Fields = {}>(a: A, fields?: F) =>
-  Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal("game"), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
+const act = gameAct;
 
 export const DoodleAct = Schema.Union([
   act("pickStarter", { index: Schema.Number }),

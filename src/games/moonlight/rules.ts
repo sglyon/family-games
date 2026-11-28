@@ -1,6 +1,7 @@
 // Moonlight Village: the rules that don't depend on time or who is asking.
 // Side-effect-free policies over plain values, so they can be tested on their own.
 import { Effect, Random } from "effect";
+import { Ballots } from "../../kit";
 
 /** The secret card each villager is dealt. */
 export type Role = "fox" | "owl" | "dog" | "villager";
@@ -52,12 +53,9 @@ export interface Tally {
 
 /** Count a set of ballots. Only a single, clear leader is chosen; ties and "skip" pick nobody. */
 export const tally = (ballots: Readonly<Record<string, Ballot>>): Tally => {
-  const m = new Map<Ballot, number>();
-  for (const b of Object.values(ballots)) m.set(b, (m.get(b) ?? 0) + 1);
-  const counts = [...m.entries()].map(([target, votes]) => ({ target, votes })).sort((a, b) => b.votes - a.votes);
-  const top = counts[0];
-  const tie = counts.length > 1 && counts[1].votes === top.votes;
-  return { counts, chosen: !top || tie || top.target === "skip" ? null : top.target };
+  const counts = Ballots.tally(Object.values(ballots));
+  const chosen = Ballots.clearLeader(counts);
+  return { counts, chosen: chosen === "skip" ? null : chosen };
 };
 
 /** The foxes' choice at night: the most-picked target, ties broken at random. */

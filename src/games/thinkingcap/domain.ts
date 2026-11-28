@@ -9,7 +9,8 @@
 // error the player sees. Nothing here knows about sockets, storage, or the room's
 // mutable state: the room is reached only through the Roster port below.
 import { Data, Result } from "effect";
-import { deckById, type Card, type DeckId } from "./deck";
+import { Clock, int, Scores, oneOf, options, shuffle, TeamTurns, type Roster as RoomRoster, type Rng } from "../../kit";
+import { DECK_IDS, deckById, type Card, type DeckId } from "./deck";
 
 export const COUNTDOWN_MS = 3000; // "put it on your forehead" before the clock starts
 export const MAX_TEAMS = 4;
@@ -30,7 +31,7 @@ export interface ThinkingCap {
   readonly scores: ReadonlyArray<number>; // per team
   readonly turnsTaken: ReadonlyArray<number>; // per team
   readonly teamTurn: number;
-  readonly rotation: ReadonlyArray<number>; // per team: index of the current guesser among its members
+  readonly rotation: Readonly<Record<number, number>>; // per team: index of the current guesser among its members
   readonly guesser: string | null;
   readonly card: Card | null;
   readonly startsAt: number | null; // end of the countdown
@@ -42,17 +43,10 @@ export interface ThinkingCap {
 
 // ---------- ports ----------
 
-/** What the game needs to know about the people in the room. */
-export interface Roster {
-  /** Teams that have at least one player, in board order. */
-  readonly activeTeams: () => ReadonlyArray<number>;
-  /** Player ids on a team, in join order. */
-  readonly members: (team: number) => ReadonlyArray<string>;
-  readonly teamOf: (pid: string) => number | null;
-  readonly isConnected: (pid: string) => boolean;
-}
+/** What the game needs to know about the people in the room (the kit's Roster port). */
+export type Roster = Pick<RoomRoster, "activeTeams" | "members" | "teamOf" | "connected">;
 
-export interface Env { readonly now: number; readonly roster: Roster; readonly random: () => number }
+export interface Env { readonly now: number; readonly roster: Roster; readonly random: Rng }
 
 /** Who is asking: a player (or the TV, pid null), and whether they run the game. */
 export interface Actor { readonly pid: string | null; readonly controller: boolean }
@@ -69,10 +63,10 @@ export type Command =
   | { readonly _tag: "SkipGuesser" }
   | { readonly _tag: "PlayAgain" };
 
-export class Rejected extends Data.TaggedError("Rejected")<{ readonly reason: string }> {}
+export class Rejected extends Data.TaggedError("Rejected")<{ readonly message: string }> {}
 
 type Decision = Result.Result<ThinkingCap, Rejected>;
-const reject = (reason: string): Decision => Result.fail(new Rejected({ reason }));
+const reject = (message: string): Decision => Result.fail(new Rejected({ message }));
 const accept = (g: ThinkingCap, patch: Partial<ThinkingCap>): Decision => Result.succeed(evolve(g, patch));
 const unchanged = (g: ThinkingCap): Decision => Result.succeed(g);
 
@@ -80,43 +74,18 @@ const evolve = (g: ThinkingCap, patch: Partial<ThinkingCap>): ThinkingCap => ({ 
 
 // ---------- options ----------
 
-export const clampOptions = (raw: Record<string, unknown>, isDeck: (x: unknown) => x is DeckId): Options => {
-  const int = (v: unknown, lo: number, hi: number, d: number) => {
-    const n = Math.round(Number(v));
-    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
-  };
-  return {
-    turnSeconds: int(raw.turnSeconds, 15, 180, 60),
-    turnsPerTeam: int(raw.turnsPerTeam, 1, 10, 3),
-    deck: isDeck(raw.deck) ? raw.deck : "mix",
-  };
-};
+const spec = options({ turnSeconds: int(15, 180, 60), turnsPerTeam: int(1, 10, 3), deck: oneOf(DECK_IDS, "mix") });
+export const defaultOptions = spec.defaults;
+export const clampOptions = (raw: Record<string, unknown>): Options => spec.parse(raw);
 
 // ---------- pure helpers ----------
-
-const shuffled = <T>(xs: ReadonlyArray<T>, random: () => number): T[] => {
-  const a = [...xs];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
 
 const setAt = <T>(xs: ReadonlyArray<T>, i: number, v: T): T[] => xs.map((x, k) => (k === i ? v : x));
 
 /** Choose who guesses for the team whose turn it is, preferring a phone that is awake. */
 const withGuesser = (g: ThinkingCap, env: Env, advance: boolean, exclude?: string): Pick<ThinkingCap, "teamTurn" | "rotation" | "guesser"> => {
-  const teams = env.roster.activeTeams();
-  if (teams.length === 0) return { teamTurn: g.teamTurn, rotation: g.rotation, guesser: null };
-  const team = teams.includes(g.teamTurn) ? g.teamTurn : teams[0];
-  const members = env.roster.members(team).filter((p) => p !== exclude);
-  if (members.length === 0) return { teamTurn: team, rotation: g.rotation, guesser: null };
-  const start = (g.rotation[team] ?? 0) + (advance ? 1 : 0);
-  const pick = (k: number) => (start + k) % members.length;
-  let idx = pick(0);
-  for (let k = 0; k < members.length; k++) if (env.roster.isConnected(members[pick(k)])) { idx = pick(k); break; }
-  return { teamTurn: team, rotation: setAt(g.rotation, team, idx), guesser: members[idx] };
+  const t = TeamTurns.pickGiver(env.roster, { teamTurn: g.teamTurn, rotation: g.rotation, giver: g.guesser }, advance, exclude);
+  return { teamTurn: t.teamTurn, rotation: t.rotation, guesser: t.giver };
 };
 
 /** Draw the top card, reshuffling the whole deck (minus cards on the table) when the pile runs out. */
@@ -124,7 +93,7 @@ const draw = (g: ThinkingCap, env: Env, onTable: ReadonlyArray<Card>): Pick<Thin
   let pile = g.pile;
   if (pile.length === 0) {
     const used = new Set(onTable.map((c) => c.id));
-    pile = shuffled(deckById(g.opts.deck).cards.filter((c) => !used.has(c.id)), env.random);
+    pile = shuffle(deckById(g.opts.deck).cards.filter((c) => !used.has(c.id)), env.random);
   }
   return { card: pile[0] ?? null, pile: pile.slice(1) };
 };
@@ -156,8 +125,8 @@ export const start = (opts: Options, env: Env): ThinkingCap => {
   const zero = Array.from({ length: MAX_TEAMS }, () => 0);
   const blank: ThinkingCap = {
     version: 0, phase: "ready", opts,
-    pile: shuffled(deckById(opts.deck).cards, env.random),
-    scores: zero, turnsTaken: zero, rotation: zero,
+    pile: shuffle(deckById(opts.deck).cards, env.random),
+    scores: zero, turnsTaken: zero, rotation: {},
     teamTurn: teams[Math.floor(env.random() * teams.length)] ?? 0,
     guesser: null, card: null, startsAt: null, deadline: null, pausedLeft: null, marks: [], lastEnd: null,
   };
@@ -168,10 +137,10 @@ export const start = (opts: Options, env: Env): ThinkingCap => {
 
 /** Apply an expired timer. Called before every command and on every alarm. */
 export const tick = (g: ThinkingCap, now: number): ThinkingCap =>
-  g.phase === "turn" && g.pausedLeft === null && g.deadline !== null && now >= g.deadline ? evolve(g, finishTurn(g, "time")) : g;
+  g.phase === "turn" && Clock.expired(g, now) ? evolve(g, finishTurn(g, "time")) : g;
 
 /** When the room must wake the game up next. */
-export const nextAlarm = (g: ThinkingCap): number | null => (g.phase === "turn" && g.pausedLeft === null ? g.deadline : null);
+export const nextAlarm = (g: ThinkingCap): number | null => (g.phase === "turn" ? Clock.alarmAt(g) : null);
 
 // ---------- command handling ----------
 
@@ -214,12 +183,12 @@ export const decide = (g: ThinkingCap, cmd: Command, actor: Actor, env: Env): De
     }
     case "Pause": {
       if (!actor.controller || g.phase !== "turn") return reject("Not allowed");
-      if (g.pausedLeft === null) {
+      if (!Clock.isPaused(g)) {
         if (g.deadline === null) return unchanged(g);
         if (g.startsAt !== null && now < g.startsAt) return reject("Wait for the countdown");
-        return accept(g, { pausedLeft: Math.max(0, g.deadline - now), deadline: null });
+        return accept(g, Clock.pause(g, now));
       }
-      return accept(g, { pausedLeft: null, deadline: now + g.pausedLeft });
+      return accept(g, Clock.resume(g, now));
     }
     case "EndTurn": {
       if (!actor.controller || g.phase !== "turn") return reject("Not allowed");
@@ -262,7 +231,4 @@ export const playerLeft = (g: ThinkingCap, pid: string, env: Env): ThinkingCap =
 
 // ---------- queries ----------
 
-export const winners = (g: ThinkingCap, teams: ReadonlyArray<number>): number[] => {
-  const max = Math.max(0, ...teams.map((t) => g.scores[t] ?? 0));
-  return teams.filter((t) => (g.scores[t] ?? 0) === max);
-};
+export const winners = (g: ThinkingCap, teams: ReadonlyArray<number>): number[] => Scores.leaders(teams, (t) => g.scores[t] ?? 0);

@@ -9,6 +9,7 @@
 // Who may *ask* for a command (the host screen, the helper phone) is not a game rule;
 // the room adapter in ./index.ts checks that before calling in.
 import { Effect, Schema } from "effect";
+import { Ballots } from "../../kit";
 import { type Ballot, type DealOptions, type Role, type Side, deal, foxChoice, tally, winner } from "./rules";
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken>()("RuleBroken", { message: Schema.String }) {}
@@ -97,7 +98,7 @@ export const nightTargets = (v: Village, pid: string): string[] => {
 /** Who `pid` may vote for today. */
 export const voteTargets = (v: Village, pid: string): string[] => stillIn(v).filter((id) => id !== pid);
 
-const everyoneIn = (v: Village, done: Readonly<Record<string, unknown>>) => stillIn(v).every((id) => id in done);
+const everyoneIn = (v: Village, done: Readonly<Record<string, unknown>>) => Ballots.allIn(stillIn(v), Ballots.inBox(done));
 
 const result = (v: Village): Side | null => winner(stillIn(v).map((id) => v.seats[id].role));
 

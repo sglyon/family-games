@@ -1,8 +1,8 @@
 import { Schema } from "effect";
-import { CharadesAct, CharadesOpts, type CharadesView } from "../protocol";
-import { ActionError, type GameModule, type RoomCtx } from "../types";
-import { CHARADES_CARDS, deckFor } from "./charades-deck";
-import { clampInt, nextTeam, pickGiver, randomTeam, shownDeadline, shuffle, togglePause, type TeamTurns, type Timed } from "./turns";
+import { askerOf, bool, Clock, int, oneOf, options, refuse, rosterOf, Scores, shuffleInPlace, TeamTurns, viewerPid } from "../../kit";
+import type { GameModule, RoomCtx } from "../../types";
+import { CHARADES_CARDS, deckFor } from "./deck";
+import { CharadesAct, type CharadesOpts, type CharadesView } from "./protocol";
 
 // Charades: teams take turns. The actor sees a picture card on their phone and acts it out,
 // no talking; their team shouts guesses. Got it / skip as many cards as fit in the timer.
@@ -10,7 +10,7 @@ import { clampInt, nextTeam, pickGiver, randomTeam, shownDeadline, shuffle, togg
 
 type Phase = CharadesView["phase"];
 
-export interface CharadesState extends TeamTurns, Timed {
+export interface CharadesState extends TeamTurns.TeamTurn, Clock.Timer {
   phase: Phase;
   opts: CharadesOpts;
   deck: number[]; // card indices still to draw, front first
@@ -27,15 +27,15 @@ export interface CharadesState extends TeamTurns, Timed {
   seq: number; // bumps on every draw so a repeated card gets a fresh id
 }
 
-const isDeck = Schema.is(CharadesOpts.fields.deck);
-
-export const parseOpts = (raw: Record<string, unknown>): CharadesOpts => ({
-  turnSeconds: clampInt(raw.turnSeconds, 10, 180, 60),
-  rounds: clampInt(raw.rounds, 1, 10, 3),
-  skips: raw.skips !== false,
-  deck: isDeck(raw.deck) ? raw.deck : "easy",
-  showCategory: raw.showCategory !== false,
+export const Options = options({
+  turnSeconds: int(10, 180, 60),
+  rounds: int(1, 10, 3),
+  skips: bool(true),
+  deck: oneOf(["easy", "mix", "hard"], "easy"),
+  showCategory: bool(true),
 });
+
+export const parseOpts = (raw: Record<string, unknown>): CharadesOpts => Options.parse(raw);
 
 const cardId = (s: CharadesState) => `c${s.current}-${s.seq}`;
 
@@ -44,7 +44,7 @@ function draw(s: CharadesState) {
     // Ran dry: reshuffle everything not guessed yet, or the whole deck if all were guessed.
     const all = deckFor(s.opts.deck);
     const fresh = all.filter((i) => !s.used.includes(i) && !s.turnGot.includes(i));
-    s.deck = shuffle(fresh.length ? fresh : all.filter((i) => !s.turnGot.includes(i)));
+    s.deck = shuffleInPlace(fresh.length ? fresh : all.filter((i) => !s.turnGot.includes(i)));
     if (!fresh.length) s.used = [];
   }
   s.current = s.deck.shift() ?? null;
@@ -54,8 +54,7 @@ function draw(s: CharadesState) {
 function endTurn(s: CharadesState, why: "time" | "host") {
   if (s.current !== null) s.deck.splice(Math.min(3, s.deck.length), 0, s.current); // comes back soon, not next
   s.current = null;
-  s.deadline = null;
-  s.pausedLeft = null;
+  Object.assign(s, Clock.stopped);
   s.lastEnd = why;
   s.phase = "turnEnd";
 }
@@ -63,14 +62,14 @@ function endTurn(s: CharadesState, why: "time" | "host") {
 const isLastTurn = (s: CharadesState) => s.round >= s.opts.rounds - 1 && s.turnInRound >= s.teamsInRound - 1;
 
 function freshGame(ctx: RoomCtx, s: CharadesState) {
-  s.deck = shuffle(deckFor(s.opts.deck));
+  const roster = rosterOf(ctx);
+  s.deck = shuffleInPlace(deckFor(s.opts.deck));
   s.used = [];
   s.round = 0;
   s.turnInRound = 0;
-  s.teamsInRound = Math.max(1, ctx.activeTeams().length);
+  s.teamsInRound = Math.max(1, roster.activeTeams().length);
   s.scores = Array(ctx.state.teamCount).fill(0);
-  s.teamTurn = randomTeam(ctx);
-  pickGiver(ctx, s, s.giver !== null);
+  Object.assign(s, TeamTurns.pickGiver(roster, { ...s, teamTurn: TeamTurns.randomTeam(roster) }, s.giver !== null));
   s.turnMs = s.opts.turnSeconds * 1000;
   s.turnGot = [];
   s.turnPassed = [];
@@ -87,12 +86,12 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
   blurb: "Act out the card on your phone. No talking!",
   minPlayers: 2,
   decodeAct: Schema.decodeUnknownOption(CharadesAct),
-  defaultOpts: { turnSeconds: 60, rounds: 3, skips: true, deck: "easy", showCategory: true },
+  defaultOpts: Options.defaults,
 
   start(ctx, raw) {
     const s: CharadesState = {
-      phase: "ready", opts: parseOpts(raw), deck: [], used: [], round: 0, turnInRound: 0, teamsInRound: 1,
-      scores: [], teamTurn: 0, rotation: {}, giver: null, current: null, deadline: null, pausedLeft: null,
+      phase: "ready", opts: Options.parse(raw), deck: [], used: [], round: 0, turnInRound: 0, teamsInRound: 1,
+      scores: [], ...TeamTurns.noTurnYet, ...Clock.stopped, current: null,
       turnMs: 0, turnGot: [], turnPassed: [], lastEnd: null, seq: 0,
     };
     freshGame(ctx, s);
@@ -100,31 +99,31 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
   },
 
   tick(ctx, s) {
-    if (s.phase === "turn" && s.deadline && ctx.now >= s.deadline) endTurn(s, "time");
+    if (s.phase === "turn" && Clock.expired(s, ctx.now)) endTurn(s, "time");
   },
 
   nextAlarm(s) {
-    return s.phase === "turn" ? s.deadline : null;
+    return s.phase === "turn" ? Clock.alarmAt(s) : null;
   },
 
   action(ctx, s, actor, msg) {
-    const ctl = ctx.isController(actor);
-    const pid = actor.kind === "player" ? actor.pid : null;
-    const isGiver = pid !== null && pid === s.giver;
+    const who = askerOf(ctx, actor);
+    const ctl = who.controller;
+    const isGiver = who.is(s.giver);
     switch (msg.a) {
       case "startTurn": {
-        if (s.phase !== "ready") throw new ActionError("Not ready");
-        if (!isGiver && !ctl) throw new ActionError("It's not your turn");
+        if (s.phase !== "ready") refuse("Not ready");
+        if (!isGiver && !ctl) refuse("It's not your turn");
         s.phase = "turn";
-        s.deadline = ctx.now + s.turnMs;
+        Object.assign(s, Clock.running(ctx.now, s.turnMs));
         s.turnGot = [];
         s.turnPassed = [];
         draw(s);
         return;
       }
       case "got": {
-        if (s.phase !== "turn" || !isGiver) throw new ActionError("Not now");
-        if (s.pausedLeft !== null) throw new ActionError("Paused");
+        if (s.phase !== "turn" || !isGiver) refuse("Not now");
+        if (Clock.isPaused(s)) refuse("Paused");
         if (s.current === null || msg.card !== cardId(s)) return; // stale double-tap
         s.turnGot.push(s.current);
         s.used.push(s.current);
@@ -133,8 +132,8 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
         return;
       }
       case "skip": {
-        if (s.phase !== "turn" || !isGiver) throw new ActionError("Not now");
-        if (!s.opts.skips) throw new ActionError("No skipping this game");
+        if (s.phase !== "turn" || !isGiver) refuse("Not now");
+        if (!s.opts.skips) refuse("No skipping this game");
         if (s.current === null || msg.card !== cardId(s)) return;
         s.turnPassed.push(s.current);
         s.deck.push(s.current); // to the bottom of the deck
@@ -142,7 +141,7 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
         return;
       }
       case "undo": {
-        if (s.phase !== "turn" || !isGiver) throw new ActionError("Not now");
+        if (s.phase !== "turn" || !isGiver) refuse("Not now");
         const last = s.turnGot.pop();
         if (last === undefined) return;
         s.used = s.used.filter((i) => i !== last);
@@ -153,38 +152,38 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
         return;
       }
       case "pause": {
-        if (!ctl || s.phase !== "turn") throw new ActionError("Not allowed");
-        togglePause(s, ctx.now);
+        if (!ctl || s.phase !== "turn") refuse("Not allowed");
+        Object.assign(s, Clock.togglePause(s, ctx.now));
         return;
       }
       case "endTurn": {
-        if (!ctl || s.phase !== "turn") throw new ActionError("Not allowed");
+        if (!ctl || s.phase !== "turn") refuse("Not allowed");
         endTurn(s, "host");
         return;
       }
       case "nextTurn": {
-        if (s.phase !== "turnEnd") throw new ActionError("Not now");
-        if (!ctl && !isGiver) throw new ActionError("Not allowed");
+        if (s.phase !== "turnEnd") refuse("Not now");
+        if (!ctl && !isGiver) refuse("Not allowed");
         if (isLastTurn(s)) { s.phase = "gameOver"; return; }
+        const roster = rosterOf(ctx);
         s.turnInRound++;
         if (s.turnInRound >= s.teamsInRound) {
           s.round++;
           s.turnInRound = 0;
-          s.teamsInRound = Math.max(1, ctx.activeTeams().length);
+          s.teamsInRound = Math.max(1, roster.activeTeams().length);
         }
-        nextTeam(ctx, s);
-        pickGiver(ctx, s, true);
+        Object.assign(s, TeamTurns.passToNextTeam(roster, s));
         s.turnMs = s.opts.turnSeconds * 1000;
         s.phase = "ready";
         return;
       }
       case "skipGiver": {
-        if (!ctl || s.phase !== "ready") throw new ActionError("Not allowed");
-        pickGiver(ctx, s, true);
+        if (!ctl || s.phase !== "ready") refuse("Not allowed");
+        Object.assign(s, TeamTurns.pickGiver(rosterOf(ctx), s, true));
         return;
       }
       case "playAgain": {
-        if (!ctl || s.phase !== "gameOver") throw new ActionError("Not allowed");
+        if (!ctl || s.phase !== "gameOver") refuse("Not allowed");
         freshGame(ctx, s);
         return;
       }
@@ -197,11 +196,11 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
   },
 
   onLeave(ctx, s, pid) {
-    if (s.giver === pid && s.phase === "ready") pickGiver(ctx, s, false);
+    if (s.giver === pid && s.phase === "ready") Object.assign(s, TeamTurns.pickGiver(rosterOf(ctx), s, false));
   },
 
   view(ctx, s, viewer): CharadesView {
-    const pid = viewer.kind === "player" ? viewer.pid : null;
+    const pid = viewerPid(viewer);
     const isGiver = pid !== null && pid === s.giver;
     const over = s.phase !== "turn";
     const card = s.current !== null ? CHARADES_CARDS[s.current] : null;
@@ -213,12 +212,12 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
       turnInRound: s.turnInRound,
       teamsInRound: s.teamsInRound,
       isLastTurn: isLastTurn(s),
-      totals: Array.from({ length: ctx.state.teamCount }, (_, t) => s.scores[t] ?? 0),
+      totals: Scores.perTeam(s.scores, ctx.state.teamCount),
       teamTurn: s.teamTurn,
       giver: s.giver,
       isGiver,
       controller: ctx.isController(viewer),
-      deadline: shownDeadline(s),
+      deadline: s.deadline,
       pausedLeft: s.pausedLeft,
       turnMs: s.turnMs,
       card: s.phase === "turn" && isGiver && card ? { id: cardId(s), text: card.word, emoji: card.emoji, cat: card.cat } : null,

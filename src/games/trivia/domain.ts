@@ -13,12 +13,9 @@
 // - Lock in: a player's one and only answer for the open slot. Its time is the server's
 //   clock when the answer arrived, never the phone's.
 // - Window: how long a level has to answer. Little ones get longer to read (or listen).
+import { bool, int, options, refuse, Scores, shuffleInPlace, type Roster as RoomRoster, type Rng } from "../../kit";
 import { BANK, CATEGORIES, type BankQuestion } from "./bank";
 
-export class QuizRefusal extends Error {}
-const refuse = (msg: string): never => {
-  throw new QuizRefusal(msg);
-};
 
 // ---------- value objects ----------
 
@@ -67,14 +64,7 @@ export interface Quiz {
 }
 
 /** What the quiz needs to know about the people in the room (a port the room implements). */
-export interface Roster {
-  ids(): string[];
-  connected(pid: string): boolean;
-  name(pid: string): string;
-  avatar(pid: string): string;
-}
-
-export type Rng = () => number;
+export type Roster = Pick<RoomRoster, "ids" | "connected" | "name" | "avatar">;
 
 // ---------- policies ----------
 
@@ -93,13 +83,7 @@ export const scoreFor = (correct: boolean, at: number, windowMs: number): number
   return BASE_POINTS + Math.round((SPEED_POINTS * left) / 10) * 10;
 };
 
-const shuffle = <T>(a: T[], rng: Rng): T[] => {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
+const shuffle = shuffleInPlace;
 
 const splitPic = (raw: string): Choice => {
   const sp = raw.indexOf(" ");
@@ -121,16 +105,8 @@ const fromBank = (b: BankQuestion, rng: Rng) => dealQuestion(b.text, b.pic, b.ch
 
 // ---------- factory ----------
 
-const clampInt = (v: unknown, lo: number, hi: number, d: number) => {
-  const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
-};
-
-export const parseOpts = (raw: Record<string, unknown>): QuizOpts => ({
-  questions: clampInt(raw.questions, 3, 24, 10),
-  seconds: clampInt(raw.seconds, 10, 60, 20),
-  teams: raw.teams === true,
-});
+export const Options = options({ questions: int(3, 24, 10), seconds: int(10, 60, 20), teams: bool(false) });
+export const parseOpts = (raw: Record<string, unknown>): QuizOpts => Options.parse(raw);
 
 export const newQuiz = (opts: QuizOpts): Quiz => ({
   phase: "setup",
@@ -358,7 +334,4 @@ export const playerLeft = (q: Quiz, roster: Roster, pid: string): void => {
 };
 
 /** Standings, best first; ties share a place. */
-export const standings = (q: Quiz, ids: string[]): Array<{ pid: string; score: number; place: number }> => {
-  const rows = ids.map((pid) => ({ pid, score: q.scores[pid] ?? 0 })).sort((a, b) => b.score - a.score);
-  return rows.map((r, i) => ({ ...r, place: rows.findIndex((x) => x.score === r.score) + 1 }));
-};
+export const standings = (q: Quiz, ids: ReadonlyArray<string>): Scores.Standing[] => Scores.standings(q.scores, ids);
