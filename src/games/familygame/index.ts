@@ -50,6 +50,7 @@ export const FamilyGame: GameModule<D.RoundState> = {
   emoji: "🗣️",
   blurb: "Everyone answers in secret. Guess who said what to win them over to your family.",
   minPlayers: 3,
+  decodeAct: Schema.decodeUnknownOption(FamilyGameAct),
   defaultOpts: { readAloud: true, pictures: true },
 
   start(ctx, raw) {

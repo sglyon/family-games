@@ -3,7 +3,7 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../../src/protocol";
 import { G, Message, confirm, gameAct, roomAct, type Model } from "../../main";
 import { btn, icon, pie, teamOf } from "../../ui";
-import { confetti, plural, say, seg, stage } from "../../view";
+import { confetti, plural, say, seg, stage } from "../../ui";
 import { ASK_MOTION_ATTR } from "./tilt";
 
 type H = HtmlBuilder<Message>;
@@ -143,15 +143,12 @@ export const tvCap = (m: Model, h: H, s: P.State, g: Cap): [Html, Html[], string
   }
 };
 
-export const tvCapOptions = (h: H, o: P.Opts, opt: (key: string) => (v: P.Opts[string]) => Message): Html =>
-  h.div(
-    [h.Class("panel opts")],
+export const tvCapOptions = (h: H, o: P.Opts, opt: (key: string) => (v: P.Opts[string]) => Message): Html[] =>
     [
       seg(h, "Seconds", [30, 45, 60, 90], o.turnSeconds, opt("turnSeconds")),
       seg(h, "Turns each team", [1, 2, 3, 5], o.turnsPerTeam, opt("turnsPerTeam")),
       seg(h, "Cards", ["mix", "animals", "food", "pretend", "stuff", "moves", "outside"], o.deck, opt("deck"), (v) => DECK_LABEL[String(v)] ?? String(v)),
-    ],
-  );
+    ];
 
 const DECK_LABEL: Record<string, string> = {
   mix: "🎲 Mix", animals: "🐘 Animals", food: "🍕 Food", pretend: "🧙 Pretend", stuff: "🎈 Stuff", moves: "💃 Moves", outside: "🌈 Outside",

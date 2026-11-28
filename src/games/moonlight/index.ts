@@ -1,10 +1,10 @@
 // Moonlight Village as a room game: the application layer between the room Durable Object
 // and the Village aggregate. It checks who is allowed to ask (helper/host vs. any player),
 // runs the aggregate's commands, and turns rule refusals into messages for the phone.
-import { Cause, Effect, Exit, Option } from "effect";
+import { Cause, Effect, Exit, Option, Schema } from "effect";
 import { ActionError, type Actor, type GameModule, type RoomCtx } from "../../types";
 import { project } from "./projection";
-import type { MoonlightAct } from "./protocol";
+import { MoonlightAct } from "./protocol";
 import * as V from "./village";
 
 /** What the room stores. The Village is replaced, never mutated, on each change. */
@@ -45,6 +45,7 @@ export const Moonlight: GameModule<MoonlightState> = {
   emoji: "🦊",
   blurb: "Sneaky foxes hide in the village. Find them before they catch everyone!",
   minPlayers: 4,
+  decodeAct: Schema.decodeUnknownOption(MoonlightAct),
   defaultOpts: { foxes: 0, owl: true, dog: true, reveal: true, nightSeconds: 40, daySeconds: 180, voteSeconds: 45, narrator: true },
 
   start(ctx, raw) {

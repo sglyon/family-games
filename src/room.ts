@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { AVATARS } from "./deck";
 import { GAMES } from "./games";
 import { Option } from "effect";
-import { decodeClientMsg, type GameView, type RoomAct, type State } from "./protocol";
+import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } from "./protocol";
 import { ActionError, TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
@@ -103,17 +103,20 @@ export class Room extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Attachment;
     const actor: Actor = att.role === "host" ? { kind: "host" } : { kind: "player", pid: att.pid! };
     if (actor.kind === "player" && !s.players[actor.pid]) { ws.close(4003, "removed"); return; }
-    const decoded = decodeClientMsg(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
-    if (Option.isNone(decoded)) return; // malformed or unknown action: drop it
-    const msg = decoded.value;
+    const json = decodeEnvelope(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    if (Option.isNone(json) || !isEnvelope(json.value)) return; // not an action: drop it
+    const g = this.game();
     try {
-      const g = this.game();
       if (g) g.tick(this.roomCtx(), s.game);
-      if (msg.scope === "game") {
+      if (json.value.scope === "game") {
         if (!g) throw new ActionError("No game running");
-        g.action(this.roomCtx(), s.game, actor, msg);
+        const act = g.decodeAct(json.value);
+        if (Option.isNone(act)) return; // not one of this game's actions: drop it
+        g.action(this.roomCtx(), s.game, actor, act.value);
       } else {
-        this.roomAction(actor, msg);
+        const act = decodeRoomAct(json.value);
+        if (Option.isNone(act)) return;
+        this.roomAction(actor, act.value);
       }
     } catch (e) {
       if (e instanceof ActionError) ws.send(JSON.stringify({ t: "error", msg: e.message }));
@@ -302,7 +305,7 @@ export class Room extends DurableObject<Env> {
       hostConnected: conn.has("@host"),
       vip: s.vip,
       gameId: s.gameId,
-      games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, defaultOpts: s.lastGameOpts[x.id] ?? x.defaultOpts })),
+      games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, minPlayers: x.minPlayers, defaultOpts: s.lastGameOpts[x.id] ?? x.defaultOpts })),
       avatars: AVATARS,
     };
     const now = Date.now();
@@ -312,7 +315,7 @@ export class Room extends DurableObject<Env> {
       const viewer: Actor = a.role === "host" ? { kind: "host" } : { kind: "player", pid: a.pid! };
       if (viewer.kind === "player" && !s.players[viewer.pid]) continue;
       const me = viewer.kind === "player" ? room.players.find((p) => p.id === viewer.pid) : null;
-      const game = g ? (g.view(ctx, s.game, viewer) as GameView) : null;
+      const game = g ? g.view(ctx, s.game, viewer) : null;
       const out: State = { t: "state", now, role: a.role, me: me ?? null, controller: this.isController(viewer), room, game };
       try {
         ws.send(JSON.stringify(out));
