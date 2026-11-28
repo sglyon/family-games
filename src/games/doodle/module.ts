@@ -32,7 +32,8 @@ export const DoodleRelay: GameModule<Relay.RelayState> = {
   nextAlarm: Relay.nextAlarm,
 
   action(ctx, s, actor, raw) {
-    const msg = raw as unknown as DoodleAct;
+    if (!("game" in raw) || raw.game !== "doodle") return;
+    const msg: DoodleAct = raw;
     const ctl = ctx.isController(actor);
     const pid = actor.kind === "player" ? actor.pid : null;
     switch (msg.a) {
@@ -123,6 +124,7 @@ export function viewOf(ctx: RoomCtx, s: Relay.RelayState, viewer: Viewer): Doodl
         steps: Relay.stepsOf(s),
         stepKind: Relay.kindOf(s.step),
         deadline: s.deadline,
+        stepMs: s.deadline === null ? null : Math.max(Relay.stepMs(s) ?? 0, Relay.HURRY_MS),
         task: !t
           ? null
           : t.kind === "sketch"

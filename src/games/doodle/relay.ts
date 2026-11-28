@@ -48,7 +48,7 @@ export const HURRY_MS = 20_000;
 export const MAX_REACTIONS = 5; // per player per page
 export const MAX_WORDS = 40;
 
-const PACES: Record<Pace, { sketch: number; guess: number } | null> = {
+export const PACES: Record<Pace, { sketch: number; guess: number } | null> = {
   quick: { sketch: 60, guess: 25 },
   normal: { sketch: 90, guess: 40 },
   relaxed: { sketch: 150, guess: 60 },
@@ -260,6 +260,11 @@ export function tick(s: RelayState, c: Clock) {
   for (const crew of s.crews) for (const pid of crew) fillFor(s, pid);
   settle(s, c);
 }
+
+export const stepMs = (s: RelayState): number | null => {
+  const pace = PACES[s.opts.pace];
+  return pace ? pace[kindOf(s.step)] * 1000 : null;
+};
 
 export const nextAlarm = (s: RelayState) => (s.phase === "play" && s.deadline !== null ? s.deadline + GRACE_MS : null);
 

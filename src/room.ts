@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { AVATARS } from "./deck";
 import { GAMES } from "./games";
 import { Option } from "effect";
-import { decodeClientMsg, type NameGameView, type RoomAct, type State } from "./protocol";
+import { decodeClientMsg, type RoomAct, type State } from "./protocol";
 import { ActionError, TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
@@ -312,7 +312,7 @@ export class Room extends DurableObject<Env> {
       const viewer: Actor = a.role === "host" ? { kind: "host" } : { kind: "player", pid: a.pid! };
       if (viewer.kind === "player" && !s.players[viewer.pid]) continue;
       const me = viewer.kind === "player" ? room.players.find((p) => p.id === viewer.pid) : null;
-      const game = g ? (g.view(ctx, s.game, viewer) as NameGameView) : null;
+      const game = g ? (g.view(ctx, s.game, viewer) as State["game"]) : null;
       const out: State = { t: "state", now, role: a.role, me: me ?? null, controller: this.isController(viewer), room, game };
       try {
         ws.send(JSON.stringify(out));

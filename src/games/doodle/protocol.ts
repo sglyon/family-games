@@ -83,6 +83,7 @@ export const DoodlePlay = Schema.Struct({
   steps: Schema.Number,
   stepKind: Schema.Literals(["sketch", "guess"]),
   deadline: Schema.NullOr(Schema.Number),
+  stepMs: Schema.NullOr(Schema.Number), // full length of this step, for the spinner
   task: Schema.NullOr(Task), // null once handed in, or when sitting out
 });
 
