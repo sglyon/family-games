@@ -4,6 +4,7 @@ import qrcode from "qrcode-generator";
 import { AVATARS } from "../../src/deck";
 import type * as P from "../../src/protocol";
 import { G, Message, R, confirm, gameAct, roomAct, type Model } from "./main";
+import * as Family from "./games/familygame";
 import { btn, hat, icon, pie, pile, rule, tag, teamOf } from "./ui";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./games/thinkingcap/view";
 import { phoneTrivia, triviaHelper, triviaOptions, tvTrivia } from "./games/trivia/view";
@@ -122,7 +123,9 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const [main, controls, hint] = inGame ? (g.kind === "thinkingcap" ? tvCap(m, h, s, g) : g.kind === "moonlight" ? tvMoonlight(m.now, h, s, g) : g.kind === "trivia" ? tvTrivia(m, h, s, g) : tvGame(m, h, s, g)) : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
+  const [main, controls, hint] = inGame
+    ? g.kind === "thinkingcap" ? tvCap(m, h, s, g) : g.kind === "moonlight" ? tvMoonlight(m.now, h, s, g) : g.kind === "familygame" ? Family.tv(h, s, g, m.now, m.armed) : g.kind === "trivia" ? tvTrivia(m, h, s, g) : tvGame(m, h, s, g)
+    : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -252,16 +255,21 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
                   ? tvCapOptions(h, o, opt)
                   : game.id === "moonlight"
                     ? h.div([h.Class("panel opts")], moonOptions(h, o, (label, values, current, key, fmt) => seg(h, label, values, current, opt(key), fmt)))
-                  : game.id === "trivia"
-                    ? triviaOptions(h, o, opt)
-                    : null,
+                    : game.id === "familygame"
+                      ? h.div(
+                          [h.Class("panel opts")],
+                          [seg(h, "Read answers aloud", [true, false], o.readAloud, opt("readAloud"), yesNo), seg(h, "Picture answers", [true, false], o.pictures, opt("pictures"), yesNo)],
+                        )
+                      : game.id === "trivia"
+                        ? triviaOptions(h, o, opt)
+                        : null,
             ],
           ),
           h.div(
             [h.Class("lobby-go")],
             [
               h.span([], []),
-              btn(h, "go xl", Message.ClickedStart(), r.players.length < 2 ? "Need 2 players" : `Start ${game.title}`, "play", r.players.length < 2),
+              btn(h, "go xl", Message.ClickedStart(), r.players.length < minPlayers(game.id) ? `Need ${minPlayers(game.id)} players` : `Start ${game.title}`, "play", r.players.length < minPlayers(game.id)),
             ],
           ),
         ],
@@ -269,6 +277,8 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
     ],
   );
 };
+
+const minPlayers = (id: string) => (id === "familygame" ? 3 : 2);
 
 const menuView = (m: Model, h: H, s: P.State): Html => {
   const p = s.room.players.find((x) => x.id === m.menuPid);
@@ -457,14 +467,25 @@ const tvGame = (m: Model, h: H, s: P.State, g: P.NameGameView): [Html, Html[], s
 const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const t = teamOf(s.room, me.team);
   const g = s.game;
-  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : g.kind === "thinkingcap" ? phoneCap(m, h, s, me, g) : g.kind === "moonlight" ? phoneMoonlight(m.now, h, s, g) : g.kind === "trivia" ? phoneTrivia(m, h, s, me, g) : phoneGame(m, h, s, me, g);
+  const [main, foot] =
+    !s.room.gameId || !g
+      ? phoneLobby(m, h, s, me)
+      : g.kind === "thinkingcap"
+        ? phoneCap(m, h, s, me, g)
+        : g.kind === "moonlight"
+          ? phoneMoonlight(m.now, h, s, g)
+          : g.kind === "familygame"
+            ? Family.phone(h, s, me, g, m.slipInput, (value) => Message.ChangedSlip({ value }), Message.SubmittedSlip())
+            : g.kind === "trivia"
+              ? phoneTrivia(m, h, s, me, g)
+              : phoneGame(m, h, s, me, g);
   return h.div(
     [h.Class("phone-ground"), h.Style({ "--team": t.color })],
     [
       h.div(
         [h.Class("phone")],
         [
-          h.div([h.Class("phone-top")], [tag(h, me, s.room), h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name])]),
+          h.div([h.Class("phone-top")], [tag(h, me, s.room), g?.kind === "familygame" ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name])]),
           h.div([h.Class("phone-main")], main),
           h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" ? helperBox(m, h, s, g) : null]),
         ],
@@ -485,6 +506,7 @@ const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
   const b: Html[] = [];
   if (g?.kind === "thinkingcap") b.push(...helperCap(m, h, g));
   else if (g?.kind === "moonlight") b.push(...helperMoonlight(h, g, m.armed));
+  else if (g?.kind === "familygame") b.push(...Family.helper(h, g, m.armed));
   else if (g?.kind === "trivia") b.push(...triviaHelper(m, h, g));
   else if (!g) b.push(btn(h, "go sm", Message.ClickedStart(), "Start the game", "play", s.room.players.length < 2));
   else

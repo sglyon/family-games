@@ -5,6 +5,7 @@ import { Schema } from "effect";
 import { MoonlightAct, MoonlightView } from "./games/moonlight/protocol";
 import { ThinkingCapAct, ThinkingCapView } from "./games/thinkingcap/protocol";
 import { TriviaAct, TriviaView } from "./games/trivia/schema";
+import { FamilyGameAct, FamilyGameView } from "./games/familygame/schema";
 
 // ---------- server -> client ----------
 
@@ -80,9 +81,9 @@ export const NameGameView = Schema.Struct({
 export type NameGameView = typeof NameGameView.Type;
 
 /** One view per game, told apart by `kind`. */
-export const GameView = Schema.Union([NameGameView, ThinkingCapView, MoonlightView, TriviaView]);
+export const GameView = Schema.Union([NameGameView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView]);
 export type GameView = typeof GameView.Type;
-export type { MoonlightView, ThinkingCapView, TriviaView };
+export type { MoonlightView, ThinkingCapView, FamilyGameView, TriviaView };
 
 export const Welcome = Schema.Struct({ t: Schema.Literal("welcome"), pid: Schema.String, token: Schema.String });
 export const State = Schema.Struct({
@@ -138,9 +139,9 @@ export const NameGameAct = Schema.Union([
 export type NameGameAct = typeof NameGameAct.Type;
 
 /** Every game's actions. The room hands them to the running game, which decodes its own. */
-export const GameAct = Schema.Union([NameGameAct, ThinkingCapAct, MoonlightAct, TriviaAct]);
+export const GameAct = Schema.Union([NameGameAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct]);
 export type GameAct = typeof GameAct.Type;
-export type { MoonlightAct, ThinkingCapAct, TriviaAct };
+export type { MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct };
 
 export const ClientMsg = Schema.Union([RoomAct, GameAct]);
 export type ClientMsg = typeof ClientMsg.Type;
