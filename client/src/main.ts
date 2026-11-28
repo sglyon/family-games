@@ -7,9 +7,11 @@ import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import * as P from "../../src/protocol";
 import { narration } from "./games/moonlight";
+import * as Family from "./games/familygame";
 import { beep, buzz, speak } from "./sound";
 import * as Cap from "./games/thinkingcap/update";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
+import { speakScript } from "./speech";
 
 // ---------- MODEL ----------
 
@@ -248,6 +250,11 @@ export const Beep = Command.define("Beep", {
   messages: [Message.Completed],
   execute: ({ freq, dur, wave, vol }) => Effect.sync(() => (beep(freq, dur, wave as OscillatorType, vol), Message.Completed())),
 });
+const SpeakScript = Command.define("SpeakScript", {
+  args: { lines: Schema.Array(Schema.Struct({ text: Schema.String, at: Schema.Number })), offset: Schema.Number },
+  messages: [Message.Completed],
+  execute: ({ lines, offset }) => speakScript(lines, offset).pipe(Effect.as(Message.Completed())),
+});
 export const Buzz = Command.define("Buzz", {
   args: { pattern: Schema.Array(Schema.Number) },
   messages: [Message.Completed],
@@ -336,7 +343,7 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
 };
 
 /** Sounds and buzzes for what changed between two server states. */
-const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] => {
+const cues = (m: Model, prev: P.State | null, next: P.State, offset: number): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
   if (g?.kind === "moonlight") {
     const onTv = m.route._tag === "Host";
@@ -347,10 +354,14 @@ const cues = (m: Model, prev: P.State | null, next: P.State): Ret["commands"] =>
     if (!onTv && before && before.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push(Buzz({ pattern: [120, 80, 120] }));
     return out;
   }
-  if (!g || !pg) return [];
-  if (g.kind === "thinkingcap") return pg.kind === "thinkingcap" ? Cap.cues(m.route._tag === "Host", next.me?.id ?? null, pg, g) : [];
-  if (pg.kind !== "namegame") return [];
   const onTv = m.route._tag === "Host";
+  if (g?.kind === "familygame")
+    return Family.cues(onTv, pg?.kind === "familygame" ? pg : null, g, next).map((c) =>
+      c.kind === "beep" ? Beep(c) : c.kind === "buzz" ? Buzz({ pattern: c.pattern }) : SpeakScript({ lines: c.lines, offset }),
+    );
+  if (!g || !pg) return [];
+  if (g.kind === "thinkingcap") return pg.kind === "thinkingcap" ? Cap.cues(onTv, next.me?.id ?? null, pg, g) : [];
+  if (g.kind !== "namegame" || pg.kind !== "namegame") return [];
   const out: Array<NonNullable<Ret["commands"]>[number]> = [];
   if (onTv && g.phase === "turn" && g.turnGotCount > pg.turnGotCount)
     out.push(Beep({ freq: 880, dur: 0.1, wave: "sine", vol: 0.25 }), Beep({ freq: 1320, dur: 0.15, wave: "sine", vol: 0.25 }));
@@ -380,7 +391,7 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
       });
-      return { model, commands: cues(m, m.server, msg) };
+      return { model, commands: cues(m, m.server, msg, msg.now - at) };
     }
     case "error":
       return withToast(m, msg.msg, [Buzz({ pattern: [80] })]);
@@ -464,7 +475,8 @@ export const update = (model: Model, message: Message): Ret =>
     SubmittedSlip: () => {
       const text = model.slipInput.trim();
       if (!text) return { model };
-      return { model: modifyFields(model, { slipInput: () => "" }), commands: [send(gameAct({ a: "submit", text }))] };
+      const act: P.GameAct = model.server?.game?.kind === "familygame" ? { t: "act", scope: "game", a: "answer", text } : gameAct({ a: "submit", text });
+      return { model: modifyFields(model, { slipInput: () => "" }), commands: [send(act)] };
     },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     FailedSend: () => withToast(model, "Reconnecting…"),

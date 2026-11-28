@@ -9,7 +9,7 @@ Live: https://family-games.sglyon.workers.dev
 - **The Name Game** (playable): everyone puts names in a hat, two or more teams take turns. Round 1 explain it, round 2 one word, round 3 act it out, same hat every round. Leftover time carries into the next round. Options: names per player, turn length, skips, and "picture cards only" (no typing; the hat is filled with emoji picture cards).
 - **Thinking Cap** (playable): the guesser holds their phone on their forehead, screen out. Their team gives clues. Tip the phone down for "got it", up to pass (device orientation; on iPhone the Start button asks for motion access). Teammates can also tap Got it / Pass / Oops on their own phones, which doubles as the fallback when tilt isn't available. The TV never shows the card, since the guesser can see the TV. Options: seconds per turn, turns per team, and a picture deck (mix, animals, food, pretend people, stuff, act it out, outside).
 - **Moonlight Village** (playable, 4 to 30+ players): a hidden-role game with no grown-up narrator needed. Each phone gets a secret card: Fox, Owl, Guard Dog or Villager. At night every phone picks someone (foxes pick who to catch, the owl peeks at one card, the dog guards a house, villagers mark a hunch, so nobody can tell roles by who's tapping). In the morning the TV tells what happened and reads it aloud; in the day everyone talks, then votes on their phones. The village wins when every fox is out; the foxes win when they match everyone else. Options: number of foxes (auto is about one in four), owl, dog, talk time, show cards when someone is out, narrator voice.
-- Coming: Who Said It?
+- **Who Said It?** (playable, 3+ players): everyone answers a question in secret (type it, or tap a picture). The TV deals the answers out and reads them aloud. On your turn, pick an answer and ask someone "did you say this?" Right, and they (and their whole family) join your family and you go again; wrong, and it's their turn. Last family standing wins the round. Options: read aloud, picture answers.
 
 ## How it works
 
@@ -28,6 +28,8 @@ Live: https://family-games.sglyon.workers.dev
 npm install
 npm run dev            # wrangler dev on :8787
 npm run sim            # full 3-round Name Game against the dev server (6 simulated phones)
+npm run sim:familygame # a full round of Who Said It? against the dev server
+npm test               # domain unit tests (vitest + @effect/vitest)
 npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)

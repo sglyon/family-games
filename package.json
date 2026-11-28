@@ -11,7 +11,8 @@
     "typecheck": "tsc -p . && tsc -p client",
     "sim": "node test/sim.mjs",
     "e2e:thinkingcap": "node test/e2e-thinkingcap.mjs",
-    "e2e:moonlight": "node test/e2e-moonlight.mjs"
+    "e2e:moonlight": "node test/e2e-moonlight.mjs",
+    "sim:familygame": "node test/sim-familygame.mjs"
   },
   "keywords": [],
   "author": "",
