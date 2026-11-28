@@ -3,12 +3,13 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html";
 import qrcode from "qrcode-generator";
 import { AVATARS } from "../../src/deck";
 import type * as P from "../../src/protocol";
-import { G, Message, R, confirm, gameAct, nameGameOf, roomAct, triviaOf, type Model } from "./main";
-import { phoneTrivia, triviaHelper, tvTrivia } from "./trivia";
+import { G, Message, R, confirm, gameAct, roomAct, type Model } from "./main";
 import { btn, hat, icon, pie, pile, rule, tag, teamOf } from "./ui";
+import { helperCap, phoneCap, tvCap, tvCapOptions } from "./games/thinkingcap/view";
+import { phoneTrivia, triviaHelper, triviaOptions, tvTrivia } from "./games/trivia/view";
 
 type H = HtmlBuilder<Message>;
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export const view = (m: Model, h: H): Document => {
   const body = (() => {
@@ -120,10 +121,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const tg = triviaOf(g), ng = nameGameOf(g);
-  const [main, controls, hint] = !inGame
-    ? [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."]
-    : tg ? tvTrivia(m, h, s, tg) : tvGame(m, h, s, ng!);
+  const [main, controls, hint] = inGame ? (g.kind === "thinkingcap" ? tvCap(m, h, s, g) : g.kind === "trivia" ? tvTrivia(m, h, s, g) : tvGame(m, h, s, g)) : [tvLobby(m, h, s), [] as Html[], "Tap a player to move them, make them the helper, or remove them."];
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -154,7 +152,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   );
 };
 
-const seg = (h: H, label: string, values: ReadonlyArray<P.Opts[string]>, current: unknown, toMsg: (v: P.Opts[string]) => Message, fmt = (v: P.Opts[string]) => String(v)): Html =>
+export const seg = (h: H, label: string, values: ReadonlyArray<P.Opts[string]>, current: unknown, toMsg: (v: P.Opts[string]) => Message, fmt = (v: P.Opts[string]) => String(v)): Html =>
   h.span(
     [h.Class("optlabel")],
     [
@@ -218,10 +216,11 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
                 r.games.map((x) =>
                   h.button(
                     [h.Type("button"), h.Class(`panel game-card ${x.id === game.id ? "on" : ""}`), h.Role("radio"), h.AriaChecked(x.id === game.id), h.OnClick(Message.PickedGame({ id: x.id }))],
-                    [x.id === "namegame" ? hat(h, null, "72px", "gi") : h.span([h.Class("game-emoji")], [x.emoji]), h.div([], [h.b([], [x.title]), h.small([], [x.blurb])])],
+                    [h.span([h.Class("gem")], [x.emoji]), h.b([], [x.title])],
                   ),
                 ),
               ),
+              h.p([h.Class("game-blurb")], [game.blurb]),
               game.id === "namegame"
                 ? h.div(
                     [h.Class("panel opts")],
@@ -232,26 +231,18 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
                       seg(h, "Picture cards only", [false, true], o.pictureOnly, opt("pictureOnly"), yesNo),
                     ],
                   )
-                : game.id === "trivia"
-                  ? h.div(
-                      [h.Class("panel opts")],
-                      [
-                        seg(h, "Questions", [5, 10, 15, 20], o.questions, opt("questions")),
-                        seg(h, "Seconds", [15, 20, 30], o.seconds, opt("seconds")),
-                        seg(h, "Team scores", [false, true], o.teams, opt("teams"), yesNo),
-                      ],
-                    )
-                  : null,
+                : game.id === "thinkingcap"
+                  ? tvCapOptions(h, o, opt)
+                  : game.id === "trivia"
+                    ? triviaOptions(h, o, opt)
+                    : null,
             ],
           ),
           h.div(
             [h.Class("lobby-go")],
             [
               h.span([], []),
-              (() => {
-                const need = r.games.length && game.id === "trivia" ? 1 : 2;
-                return btn(h, "go xl", Message.ClickedStart(), r.players.length < need ? `Need ${plural(need, "player")}` : `Start ${game.title}`, "play", r.players.length < need);
-              })(),
+              btn(h, "go xl", Message.ClickedStart(), r.players.length < 2 ? "Need 2 players" : `Start ${game.title}`, "play", r.players.length < 2),
             ],
           ),
         ],
@@ -300,7 +291,7 @@ const giverTag = (h: H, room: P.RoomView, g: P.NameGameView, cls = ""): Html => 
   );
 };
 
-const stage = (h: H, room: P.RoomView, g: P.NameGameView, center: Html[], highlight: boolean): Html => {
+export const stage = (h: H, room: P.RoomView, g: { readonly totals: ReadonlyArray<number>; readonly teamTurn: number }, center: Html[], highlight: boolean): Html => {
   const ids = room.teams.map((_, i) => i).filter((i) => i < g.totals.length);
   const len = Math.max(20, Math.ceil((Math.max(...g.totals) + 1) / 20) * 20); // full rows of 20
   return h.div(
@@ -320,7 +311,7 @@ const slips = (h: H, got: P.NameGameView["turnGot"]): Html =>
       )
     : null;
 
-const confetti = (h: H, room: P.RoomView): Html =>
+export const confetti = (h: H, room: P.RoomView): Html =>
   h.div(
     [h.Class("confetti"), h.AriaHidden(true)],
     Array.from({ length: 36 }, (_, k) =>
@@ -447,8 +438,7 @@ const tvGame = (m: Model, h: H, s: P.State, g: P.NameGameView): [Html, Html[], s
 const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const t = teamOf(s.room, me.team);
   const g = s.game;
-  const tg = triviaOf(g), ng = nameGameOf(g);
-  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : tg ? phoneTrivia(m, h, s, me, tg) : phoneGame(m, h, s, me, ng!);
+  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : g.kind === "thinkingcap" ? phoneCap(m, h, s, me, g) : g.kind === "trivia" ? phoneTrivia(m, h, s, me, g) : phoneGame(m, h, s, me, g);
   return h.div(
     [h.Class("phone-ground"), h.Style({ "--team": t.color })],
     [
@@ -464,7 +454,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   );
 };
 
-const say = (h: H, big: string, small?: string, size: "h1" | "h2" = "h2"): Html =>
+export const say = (h: H, big: string, small?: string, size: "h1" | "h2" = "h2"): Html =>
   h.div([h.Class("say")], [h[size]([], [big]), small ? h.p([], [small]) : null]);
 
 const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html[]] => [
@@ -472,10 +462,10 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
   [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap")],
 ];
 
-const helperBox = (m: Model, h: H, s: P.State, game: P.State["game"]): Html => {
+const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
   const b: Html[] = [];
-  const g = nameGameOf(game), tg = triviaOf(game);
-  if (tg) b.push(...triviaHelper(m, h, tg));
+  if (g?.kind === "thinkingcap") b.push(...helperCap(m, h, g));
+  else if (g?.kind === "trivia") b.push(...triviaHelper(m, h, g));
   else if (!g) b.push(btn(h, "go sm", Message.ClickedStart(), "Start the game", "play", s.room.players.length < 2));
   else
     switch (g.phase) {

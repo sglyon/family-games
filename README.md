@@ -7,7 +7,9 @@ Live: https://family-games.sglyon.workers.dev
 ## Games
 
 - **The Name Game** (playable): everyone puts names in a hat, two or more teams take turns. Round 1 explain it, round 2 one word, round 3 act it out, same hat every round. Leftover time carries into the next round. Options: names per player, turn length, skips, and "picture cards only" (no typing; the hat is filled with emoji picture cards).
-- Coming: Charades, Guess Who I Am (phone-on-forehead), Who Said It?, Moonlight Village (hidden roles).
+- **Thinking Cap** (playable): the guesser holds their phone on their forehead, screen out. Their team gives clues. Tip the phone down for "got it", up to pass (device orientation; on iPhone the Start button asks for motion access). Teammates can also tap Got it / Pass / Oops on their own phones, which doubles as the fallback when tilt isn't available. The TV never shows the card, since the guesser can see the TV. Options: seconds per turn, turns per team, and a picture deck (mix, animals, food, pretend people, stuff, act it out, outside).
+- **Buzzer Trivia** (playable): everyone answers at once on their phone, racing the clock. Each player picks a level (🧸 little ones, 🚲 big kids, 🎓 grown-ups) and gets that level's question from the same category, so a 6-year-old and a grandparent compete on equal terms. Little ones get a longer clock and a 🔊 read-it-to-me button; answers carry color, shape, and picture. Points are 500 for right plus up to 500 for speed (timed by the server's clock when the answer arrives), and the fastest right answer in each level gets a ⚡ bonus. 168 original questions in 8 categories, plus family questions written on phones: "Who in the family…?" (the choices are players) or a quiz question with your own answers; the writer sits that one out. Options: number of questions, seconds, team scores.
+- Coming: Who Said It?, Moonlight Village (hidden roles).
 
 ## How it works
 
@@ -26,6 +28,8 @@ npm install
 npm run dev            # wrangler dev on :8787
 npm run sim            # full 3-round Name Game against the dev server (6 simulated phones)
 npm run typecheck      # server and client
+npm test               # unit tests (vitest + @effect/vitest)
+npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
 npm run deploy         # wrangler deploy
 ```
 

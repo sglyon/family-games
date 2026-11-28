@@ -32,7 +32,7 @@ export const Trivia: GameModule<Q.Quiz> = {
   title: "Buzzer Trivia",
   emoji: "🛎️",
   blurb: "Everyone races to buzz in. Each player gets questions at their own level.",
-  minPlayers: 1,
+  minPlayers: 2,
   defaultOpts: { questions: 10, seconds: 20, teams: false },
 
   start(_ctx, raw) {

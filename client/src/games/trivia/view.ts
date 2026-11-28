@@ -1,10 +1,11 @@
 // Buzzer Trivia screens: the TV (question cards per level, buzz-in board, podium) and the
 // phone (level picker, question writer, answer pad).
 import type { Html, HtmlBuilder } from "foldkit/html";
-import type * as P from "../../src/protocol";
-import type { TriviaAct, TriviaView } from "../../src/games/trivia/schema";
-import { Message, confirm, roomAct, type Model } from "./main";
-import { btn, icon, teamOf } from "./ui";
+import type * as P from "../../../../src/protocol";
+import type { TriviaAct, TriviaView } from "../../../../src/games/trivia/schema";
+import { Message, confirm, roomAct, type Model } from "../../main";
+import { btn, icon, teamOf } from "../../ui";
+import { seg } from "../../view";
 
 type H = HtmlBuilder<Message>;
 type Tier = TriviaView["levels"][number]["id"];
@@ -406,3 +407,14 @@ export const triviaHelper = (m: Model, h: H, g: TriviaView): Html[] => {
       ];
   }
 };
+
+/** The lobby's settings panel when Buzzer Trivia is picked. */
+export const triviaOptions = (h: H, o: P.Opts, opt: (key: string) => (v: P.Opts[string]) => Message): Html =>
+  h.div(
+    [h.Class("panel opts")],
+    [
+      seg(h, "Questions", [5, 10, 15, 20], o.questions, opt("questions")),
+      seg(h, "Seconds", [15, 20, 30], o.seconds, opt("seconds")),
+      seg(h, "Team scores", [false, true], o.teams, opt("teams"), (v) => (v ? "Yes" : "No")),
+    ],
+  );

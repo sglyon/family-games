@@ -2,6 +2,7 @@
 // Both sides import this file: the server decodes every incoming action with it, the
 // client decodes every server message with it and keeps the decoded state in its Model.
 import { Schema } from "effect";
+import { ThinkingCapAct, ThinkingCapView } from "./games/thinkingcap/protocol";
 import { TriviaAct, TriviaView } from "./games/trivia/schema";
 
 // ---------- server -> client ----------
@@ -51,6 +52,7 @@ export const NameGamePhase = Schema.Literals(["submit", "ready", "turn", "turnEn
 export type NameGamePhase = typeof NameGamePhase.Type;
 
 export const NameGameView = Schema.Struct({
+  kind: Schema.Literal("namegame"),
   phase: NameGamePhase,
   opts: Schema.Struct({ namesPerPlayer: Schema.Number, turnSeconds: Schema.Number, skips: Schema.Boolean, pictureOnly: Schema.Boolean }),
   round: Schema.Number,
@@ -76,6 +78,11 @@ export const NameGameView = Schema.Struct({
 });
 export type NameGameView = typeof NameGameView.Type;
 
+/** One view per game, told apart by `kind`. */
+export const GameView = Schema.Union([NameGameView, ThinkingCapView, TriviaView]);
+export type GameView = typeof GameView.Type;
+export type { ThinkingCapView, TriviaView };
+
 export const Welcome = Schema.Struct({ t: Schema.Literal("welcome"), pid: Schema.String, token: Schema.String });
 export const State = Schema.Struct({
   t: Schema.Literal("state"),
@@ -84,7 +91,7 @@ export const State = Schema.Struct({
   me: Schema.NullOr(PlayerView),
   controller: Schema.Boolean,
   room: RoomView,
-  game: Schema.NullOr(Schema.Union([NameGameView, TriviaView])),
+  game: Schema.NullOr(GameView),
 });
 export type State = typeof State.Type;
 export const ErrorMsg = Schema.Struct({ t: Schema.Literal("error"), msg: Schema.String });
@@ -129,12 +136,12 @@ export const NameGameAct = Schema.Union([
 ]);
 export type NameGameAct = typeof NameGameAct.Type;
 
-export { TriviaAct, TriviaView };
-export const GameAct = Schema.Union([NameGameAct, TriviaAct]);
+/** Every game's actions. The room hands them to the running game, which decodes its own. */
+export const GameAct = Schema.Union([NameGameAct, ThinkingCapAct, TriviaAct]);
 export type GameAct = typeof GameAct.Type;
-export type GameView = NonNullable<State["game"]>;
+export type { ThinkingCapAct, TriviaAct };
 
-export const ClientMsg = Schema.Union([RoomAct, NameGameAct, TriviaAct]);
+export const ClientMsg = Schema.Union([RoomAct, GameAct]);
 export type ClientMsg = typeof ClientMsg.Type;
 
 /** Server-side trust boundary: anything that doesn't decode is dropped. */

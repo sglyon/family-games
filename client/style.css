@@ -301,14 +301,75 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .turn-side { display: flex; flex-direction: column; align-items: center; gap: 3vh; max-width: 34vw; }
 .stage-center { gap: 2vh; }
 
-/* ================= BUZZER TRIVIA ================= */
-/* lobby game picker (shared) */
-.game-cards { display: flex; flex-wrap: wrap; gap: 12px; }
-button.game-card { text-align: left; opacity: .7; transition: transform .15s var(--ease-settle), opacity .15s; }
-button.game-card.on { opacity: 1; background: var(--mustard); rotate: -1deg; }
-button.game-card:not(.on):hover { opacity: 1; }
-.game-card .game-emoji { display: grid; place-items: center; width: 72px; height: 72px; font-size: 52px; flex: none; }
+/* ================= GAME PICKER ================= */
+.lobby .game-pick { display: flex; flex-direction: column; gap: 1.2vh; }
+.game-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.game-cards .game-card { padding: 6px 20px 6px 6px; gap: 12px; text-align: left; transition: transform .2s var(--ease-settle), background .2s; }
+.game-cards .game-card.on { background: var(--mustard); transform: rotate(-1.5deg); }
+.game-card .gem { display: grid; place-items: center; width: 54px; height: 54px; flex: none; border-radius: 50%; background: var(--card); border: 4px solid var(--brown); font-size: 32px; }
+.game-cards .game-card b { font-size: 26px; }
+.game-blurb { font-size: 20px; color: var(--brown-soft); }
+.opts .seg { flex-wrap: wrap; }
 
+/* ================= THINKING CAP ================= */
+.cap-how { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.cap-how .move { display: flex; align-items: center; gap: 12px; padding: 10px 22px 10px 10px; border-radius: 18px; border: var(--line); box-shadow: var(--drop); color: var(--card); text-align: left; }
+.cap-how .move.got { background: var(--teal); }
+.cap-how .move.pass { background: var(--orange); }
+.cap-how .tip { display: grid; place-items: center; width: 60px; height: 60px; flex: none; border-radius: 50%; background: var(--mustard); color: var(--brown); border: 4px solid var(--brown); }
+.cap-how .tip .i { width: 34px; height: 34px; }
+.cap-how .tip.down .i { rotate: 40deg; transform-origin: 50% 90%; }
+.cap-how .tip.up .i { rotate: -40deg; transform-origin: 50% 90%; }
+.cap-how b { display: block; font-family: var(--display); font-weight: 400; font-size: 26px; }
+.cap-how small { display: block; font-size: 18px; }
+.tv-screen .cap-how b { font-size: clamp(28px, 2.4vw, 42px); }
+.tv-screen .cap-how small { font-size: clamp(20px, 1.5vw, 26px); }
+.tv-screen .cap-how .tip { width: 76px; height: 76px; }
+
+.cap-score { display: flex; flex-direction: column; align-items: center; padding: 1.4vh 2.4vw; border-radius: 22px; background: var(--card); border: var(--line); box-shadow: var(--drop); transition: background .2s; }
+.cap-score b { font-family: var(--display); font-weight: 400; font-size: clamp(80px, 10vh, 140px); line-height: 1; font-variant-numeric: tabular-nums; }
+.cap-score small { font-size: 24px; }
+.cap-score.flash.got { background: var(--teal); color: var(--card); animation: pull .4s var(--ease-settle); }
+.cap-score.flash.pass { background: var(--mustard); }
+.cap-back { position: relative; width: min(26vh, 240px); aspect-ratio: 3 / 2; border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--stripes); border: var(--line); box-shadow: var(--drop); color: var(--card); rotate: 2deg; }
+.cap-back .q { font-family: var(--display); font-size: clamp(60px, 9vh, 110px); line-height: 1; text-shadow: 4px 4px 0 var(--brown); }
+.cap-back small { font-size: 18px; background: var(--brown); padding: 2px 10px; border-radius: 8px; }
+.cap-marks .slip .mk { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; border: 3px solid var(--brown); background: var(--teal); color: var(--card); }
+.cap-marks .slip .mk .i { width: .8em; height: .8em; }
+.cap-marks .slip.pass { opacity: .6; text-decoration: line-through; text-decoration-thickness: 3px; }
+.cap-marks .slip.pass .mk { background: var(--mustard); color: var(--brown); }
+
+/* the guesser's phone: one huge card facing the room */
+.cap-face { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--card); color: var(--brown);
+  border: 10px solid var(--team); transition: background .15s; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.cap-face::before { content: ""; height: 3.2vmin; min-height: 12px; background: var(--stripes-x); border-bottom: 4px solid var(--brown); }
+.cap-face .face-in { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; padding: 2vmin 4vmin; text-align: center; }
+.cap-face .face-pic { font-size: clamp(90px, 34vmin, 260px); line-height: 1; }
+.cap-face .face-word { font-family: var(--display); font-size: clamp(48px, 15vmin, 140px); line-height: 1; overflow-wrap: anywhere; text-wrap: balance; }
+.cap-face .face-count { font-family: var(--display); font-size: clamp(140px, 50vmin, 380px); line-height: 1; color: var(--orange); text-shadow: 6px 6px 0 var(--brown); }
+.cap-face .face-hint { font-family: var(--display); font-size: clamp(30px, 8vmin, 64px); }
+.cap-face .face-flash { display: grid; place-items: center; width: 40vmin; height: 40vmin; border-radius: 50%; background: var(--card); color: var(--brown); border: 8px solid var(--brown); }
+.cap-face .face-flash .i { width: 60%; height: 60%; stroke-width: 3.4; }
+.cap-face.flash.got { background: var(--teal); color: var(--card); }
+.cap-face.flash.pass { background: var(--mustard); }
+.cap-face .face-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px 14px; }
+.cap-face .face-bar .btn { flex: 1; }
+.cap-face .face-pie { --size: 64px; border-width: 4px; flex: none; }
+.cap-face .face-pie .hub { border-width: 3px; }
+.cap-turn .spinner.big { --size: min(36vh, 26vw); }
+.cap-turn .turn-side { flex-direction: row; align-items: center; }
+.cap-face .face-bar .btn { min-width: 0; min-height: 64px; padding: 6px 12px; font-size: 24px; white-space: nowrap; }
+.cap-turn + .cap-marks { margin-bottom: 1vh; }
+.phone .cap-how { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.phone .cap-how .move { gap: 8px; padding: 8px 10px 8px 8px; border-width: 4px; }
+.phone .cap-how .tip { width: 44px; height: 44px; border-width: 3px; }
+.phone .cap-how .tip .i { width: 26px; height: 26px; }
+.phone .cap-how b { font-size: 21px; }
+.phone .cap-how small { font-size: 16px; }
+.cap-judge .btn { min-width: 0; min-height: 96px; padding: 8px 12px; font-size: 34px; white-space: nowrap; }
+
+/* ================= BUZZER TRIVIA ================= */
 /* level colors */
 .lv-little { --lv: #f28bb0; } .lv-middle { --lv: var(--amber); } .lv-grown { --lv: var(--teal); } .lv-all { --lv: #a14a8c; }
 

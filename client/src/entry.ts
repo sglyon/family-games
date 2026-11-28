@@ -3,6 +3,7 @@ import { Runtime } from "foldkit";
 import { AVATARS } from "../../src/deck";
 import { Flags, Model, init, managedResources, subscriptions, update } from "./main";
 import { audio } from "./sound";
+import { installMotionPermissionHook, motionAtStart } from "./games/thinkingcap/tilt";
 import { view } from "./view";
 
 const read = (k: string): any => {
@@ -18,7 +19,10 @@ const flags: Effect.Effect<Flags> = Effect.sync(() => ({
   hostToken: read(`fg:host:${code}`)?.hostToken ?? null,
   playerToken: read(`fg:player:${code}`)?.token ?? null,
   avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+  motion: motionAtStart(),
 }));
+
+installMotionPermissionHook();
 
 // Browsers only start audio after a gesture.
 document.addEventListener("pointerdown", () => void audio()?.resume(), { passive: true });
