@@ -182,3 +182,17 @@ test("options clamp: mode, items and rounds", () => {
   assert.equal(o.items, 4);
   assert.equal(o.rounds, 0);
 });
+
+test("a tray tap only adds and a spot tap only takes off, so a doubled tap on a slow network is harmless", () => {
+  let g = D.newGame(rules(), ids, 0, seeded());
+  g = D.tap(g, "leo", 2, all, 0, true);
+  g = D.tap(g, "leo", 2, all, 0, true); // the same tap again, before the phone heard back
+  assert.deepEqual(D.draftOf(g, "leo"), [2]);
+  g = D.tap(g, "leo", 0, all, 0, false); // taking off something that isn't placed
+  assert.deepEqual(D.draftOf(g, "leo"), [2]);
+  for (const i of [0, 3, 1]) g = D.tap(g, "leo", i, all, 0, true);
+  assert.deepEqual(D.draftOf(g, "leo"), [2, 0, 3, 1]);
+  g = D.tap(g, "leo", 3, all, 0, false);
+  g = D.tap(g, "leo", 3, all, 0, false);
+  assert.deepEqual(D.draftOf(g, "leo"), [2, 0, 1]);
+});

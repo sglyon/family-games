@@ -37,7 +37,7 @@ export const RankItView = Schema.Struct({
 export type RankItView = typeof RankItView.Type;
 
 export const RankItAct = Schema.Union([
-  gameAct("rkTap", { item: Schema.Number }),
+  gameAct("rkTap", { item: Schema.Number, put: Schema.optional(Schema.Boolean) }),
   gameAct("rkClear"),
   gameAct("rkLock"),
   gameAct("rkShow"),
