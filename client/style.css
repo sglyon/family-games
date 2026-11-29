@@ -957,3 +957,76 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .ooo-odds.many .ooo-odd .fate { font-size: 18px; margin-top: 2px; }
 .ooo-odds { max-height: 52vh; overflow: hidden; }
 @media (max-width: 1000px) { .ooo-result, .ooo-reveal, .ooo-over { grid-template-columns: 1fr; } }
+
+/* ---------- Fictionary ---------- */
+.fic-stage { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; text-align: center; }
+.fic-round { font-size: clamp(18px, 1.4vw, 26px); background: var(--card); border: 3px solid var(--brown); border-radius: 99px; padding: 4px 16px; }
+.fic-row { display: flex; align-items: center; justify-content: center; gap: 3vw; }
+.fic-word { position: relative; overflow: hidden; padding: 40px 48px 22px; rotate: -1.4deg; text-align: center; max-width: min(1100px, 90vw); }
+.fic-word::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 16px; background: var(--stripes-x); border-bottom: 4px solid var(--brown); }
+.fic-headword { font-family: var(--display); font-size: clamp(56px, 7vw, 128px); line-height: 1.05; color: var(--orange); text-shadow: 4px 4px 0 var(--brown); overflow-wrap: anywhere; }
+.fic-kind { font-style: italic; font-size: clamp(20px, 1.8vw, 32px); color: var(--brown-soft); }
+.fic-meaning { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 4px dashed var(--brown-soft); font-size: clamp(24px, 2.2vw, 40px); text-wrap: balance; }
+.fic-meaning .pic { font-size: 1.6em; line-height: 1; }
+.fic-word.small { padding: 30px 30px 14px; rotate: -.8deg; }
+.fic-word.small .fic-headword { font-size: clamp(40px, 4vw, 72px); text-shadow: 3px 3px 0 var(--brown); }
+.fic-word.small .fic-kind { font-size: clamp(16px, 1.3vw, 24px); }
+.fic-word.small .fic-meaning { font-size: clamp(20px, 1.7vw, 30px); }
+.fic-word.on-phone { padding: 30px 16px 14px; rotate: -1deg; }
+.fic-word.on-phone .fic-headword { font-size: clamp(34px, 11vw, 52px); text-shadow: 3px 3px 0 var(--brown); }
+.fic-word.on-phone .fic-kind { font-size: 18px; }
+.fic-word.on-phone .fic-meaning { font-size: 20px; }
+.fic-guessers { color: var(--brown-soft); }
+
+.fic-letter { display: grid; place-items: center; flex: none; width: 1.7em; height: 1.7em; border-radius: 50%; border: 4px solid var(--brown); font-family: var(--display); color: var(--card); text-shadow: 2px 2px 0 var(--brown); background: var(--orange); }
+.fic-letter.c1 { background: var(--amber); } .fic-letter.c2 { background: var(--mustard); } .fic-letter.c3 { background: var(--teal); }
+
+.fic-ballot { width: min(1500px, 94vw); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; text-align: left; }
+.fic-ballot.many { gap: 10px 18px; }
+.fic-line { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 18px 12px 12px; background: var(--card); border: 4px solid var(--brown); border-radius: 18px; box-shadow: 4px 5px 0 rgba(59, 35, 20, .2);
+  font-size: clamp(22px, 1.9vw, 34px); line-height: 1.15; animation: rise .45s var(--ease-out) both; animation-delay: calc(var(--i) * 90ms); }
+.fic-ballot.many .fic-line { font-size: clamp(18px, 1.45vw, 26px); padding: 8px 14px 8px 8px; }
+.fic-line:nth-child(odd) { rotate: -.6deg; } .fic-line:nth-child(even) { rotate: .5deg; }
+.fic-line .txt { flex: 1; text-wrap: pretty; }
+.fic-ballot.reveal { grid-template-columns: 1fr; gap: 10px; }
+.fic-ballot.reveal .fic-line { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "l t v" "l b v"; column-gap: 14px; row-gap: 2px;
+  font-size: clamp(18px, 1.5vw, 28px); animation: land .5s var(--ease-settle) both; animation-delay: calc(var(--i) * 700ms); }
+.fic-ballot.reveal .fic-letter { grid-area: l; }
+.fic-ballot.reveal .txt { grid-area: t; }
+.fic-ballot.reveal .by { grid-area: b; font-size: .7em; color: var(--brown-soft); display: inline-flex; align-items: center; gap: 6px; }
+.fic-ballot.reveal .by svg { width: 1.2em; height: 1.2em; }
+.fic-voters { grid-area: v; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 22vw; }
+.fic-line.real { background: var(--mustard); border-width: 5px; scale: 1.03; box-shadow: 6px 8px 0 rgba(59, 35, 20, .3); }
+.fic-line.real .by { color: var(--brown); font-weight: 900; }
+
+.fic-av { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--lid-deep); border: 3px solid var(--brown); font-size: 26px; line-height: 1; }
+.fic-av.sm { width: 36px; height: 36px; font-size: 20px; border-width: 2px; }
+.fic-av.asleep { opacity: .5; }
+
+.fic-result { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr minmax(300px, 28%); gap: 2.6vw; align-items: start; }
+.fic-left { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 2vh; }
+.fic-over { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr minmax(300px, 34%); gap: 3vw; align-items: center; }
+.fic-scores { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.fic-scores .row { display: grid; grid-template-columns: 1.6em auto 1fr auto 2.4em; align-items: center; gap: 12px; font-size: 24px; }
+.fic-scores .rk { font-family: var(--display); color: var(--brown-soft); text-align: right; }
+.fic-scores .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fic-scores .plus { padding: 2px 10px; font-size: 18px; background: var(--mustard); border: 3px solid var(--brown); border-radius: 99px; }
+.fic-scores .pts { font-family: var(--display); text-align: right; }
+
+/* phone */
+.fic-box { display: flex; flex-direction: column; gap: 10px; }
+.fic-pick, .fic-votes button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 18px; background: var(--card); color: var(--brown); border: 4px solid var(--brown); box-shadow: 0 5px 0 var(--brown);
+  font: 800 20px var(--ui); line-height: 1.2; transition: transform .1s var(--ease-out), box-shadow .1s var(--ease-out); }
+.fic-pick:active, .fic-votes button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--brown); }
+.fic-pick { font-size: 18px; background: var(--lid-deep); }
+.fic-votes { display: flex; flex-direction: column; gap: 12px; }
+.fic-votes .fic-letter { font-size: 18px; border-width: 3px; }
+.fic-votes .txt { flex: 1; }
+.fic-votes button.on { background: var(--orange); color: var(--card); rotate: -1deg; }
+.fic-votes button.yours { opacity: .55; box-shadow: none; border-style: dashed; }
+.fic-votes small { font-size: 14px; padding: 2px 8px; border: 2px solid var(--brown); border-radius: 99px; }
+.fic-mine { padding: 20px; font-size: 24px; text-align: center; rotate: -1deg; }
+@media (max-width: 1000px) { .fic-result, .fic-over { grid-template-columns: 1fr; } .fic-ballot { grid-template-columns: 1fr; } }
+.fic-result .fic-meaning { animation: land .5s var(--ease-settle) both; animation-delay: calc(var(--n) * 700ms - 300ms); }
+.fic-result .fic-ballot { width: 100%; }
+.fic-result, .fic-left { min-width: 0; }

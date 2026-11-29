@@ -14,6 +14,7 @@ Live: https://family-games.sglyon.workers.dev
 - **Who Said It?** (playable, 3+ players): everyone answers a question in secret (type it, or tap a picture). The TV deals the answers out and reads them aloud. On your turn, pick an answer and ask someone "did you say this?" Right, and they (and their whole family) join your family and you go again; wrong, and it's their turn. Last family standing wins the round. Options: read aloud, picture answers.
 - **Doodle Relay** (playable, 3 to 30+ players): everyone picks a picture card (or writes their own) and draws it on their phone. Each sketchbook then moves one seat: the next player guesses the drawing in words, the next draws that guess, and so on until it has been around the crew. Big rooms split into crews of up to the "pages per book" option, all moving in lockstep. Then the TV shows each sketchbook page by page (drawings replay stroke by stroke) while phones send 😂 😍 😮, and the end screen shows the crowd's favorites and how every book started and ended. No reading needed: starter cards and guesses can be picked from pictures. Options: timer (or none, with a Hurry up button), pages per book, simple or silly cards.
 - **Odd One Out** (playable, 3+ players): every phone privately shows the same secret word (with a picture) except the odd one out, who sees "You're the odd one out" plus a category hint, or, with the "close word" option, a similar word and no idea they're odd. Players take turns saying one clue word out loud while the TV runs the order and the timer; then everyone votes on their phone. A caught odd one can still steal points by picking the secret word from six pictures. Big rooms get more odd ones (1 up to 8 players, 2 up to 16, then 3) and a single lap of clues. Secrets are filtered per socket on the server, so the TV and other phones never receive them until the reveal. Options: odd one's card, seconds per clue, odd ones, rounds.
+- **Fictionary** (playable, 2 to 30+ players): the TV shows a real word almost nobody knows ("gongoozler, a noun"). Everyone makes up a meaning on their phone, or taps one of three silly ones from the box if they can't type yet. The TV lists the fakes and the real meaning, lettered and read aloud, and everyone votes for the one they think is real (never their own). 2 points for finding it, 1 for each player your fake fooled, 3 if you wrote the real meaning yourself. Matching fakes merge into one entry with both authors; a short ballot is padded from the box. Rooms bigger than the ballot allows take turns writing (fewest-written first) while everyone votes. 36 kid words and 34 grown-up words. Options: words (kids, mix, grown-ups), words to play, seconds to write (or no clock), most fakes per ballot, read aloud.
 
 ## How it works
 
@@ -60,7 +61,7 @@ How the next games map onto the kit:
 
 - **Categories**: a letter and a list; one `Collect` window per round (answers per category, on a `Clock`), then a review phase where `normalize`/`sameText` find duplicates (unique answers score) and the helper can strike bad ones; `Scores.standings` at the end.
 - **Would You Rather**: one `Collect` window holding `{ pick, guessMajority }`; `Ballots.tally` for the split, points for predicting the majority.
-- **Fictionary**: two windows in a row, fake definitions then votes (`Collect` of definition ids, refusing your own); `Ballots.tally` per definition, points for fooling people and for finding the real one.
+- **Fictionary** (built, `src/games/fictionary/`): two `Collect` windows in a row, fakes then votes (refusing your own entry), `Scores.standings` for the board. A worked example of the immutable-aggregate style on the kit.
 - **Twenty Questions (team mode)**: `TeamTurns` picks the answerer, a `Clock` per turn, a question counter in the domain, team scores with `Scores.perTeam`.
 
 ## Develop
@@ -71,6 +72,7 @@ npm run dev            # wrangler dev on :8787
 npm run sim            # full Name Game, Charades and Doodle Relay against the dev server (simulated phones)
 npm run sim:oddoneout  # a full game of Odd One Out against the dev server
 npm run sim:familygame # a full round of Who Said It? against the dev server
+npm run sim:fictionary # three words of Fictionary against the dev server (add a player count: 9 tests turn-taking)
 npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)

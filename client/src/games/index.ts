@@ -2,6 +2,7 @@ import type * as P from "../../../src/protocol";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
 import * as Family from "./familygame";
+import { FictionaryUi } from "./fictionary";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
 import { NameGameUi } from "./namegame";
 import { TriviaUi } from "./trivia/view";
@@ -63,6 +64,7 @@ export const GAME_UIS: GameUis = {
   trivia: TriviaUi,
   doodle: DoodleUi,
   oddoneout: OddOneOutUi,
+  fictionary: FictionaryUi,
 };
 
 /** The UI for a server game view, typed to that view. */
