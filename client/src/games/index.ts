@@ -3,12 +3,14 @@ import { CategoriesUi } from "./categories";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
 import * as Family from "./familygame";
+import { FictionaryUi } from "./fictionary";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
 import { NameGameUi } from "./namegame";
 import { TriviaUi } from "./trivia/view";
 import { OddOneOutUi } from "./oddoneout/view";
 import { TwoTruthsUi } from "./twotruths";
 import { WouldYouUi } from "./wouldyou/view";
+import { HotColdUi } from "./hotcold";
 import { TwentyQUi } from "./twentyq";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
@@ -71,6 +73,8 @@ export const GAME_UIS: GameUis = {
   wouldyou: WouldYouUi,
   twentyq: TwentyQUi,
   categories: CategoriesUi,
+  hotcold: HotColdUi,
+  fictionary: FictionaryUi,
 };
 
 /** The UI for a server game view, typed to that view. */
