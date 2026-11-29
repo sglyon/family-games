@@ -216,7 +216,9 @@ export class Harness {
   async advance(pred, button, ms = 2500) {
     const reached = await this.untilTv(pred, ms).catch((e) => { if (this.failure) throw e; return null; });
     if (reached) return reached;
-    await this.tvTap(button);
+    // on a slow network the game may move on by itself just as we tap: the button is gone then
+    await this.tv.page.getByRole("button", { name: button, exact: typeof button === "string" }).first().click({ timeout: 5000 })
+      .catch((e) => { if (!(this.tvg && pred(this.tvg))) throw e; });
     return this.untilTv(pred, 12_000, `after tapping ${button}`);
   }
   /** Is a button with this name on the page right now? */

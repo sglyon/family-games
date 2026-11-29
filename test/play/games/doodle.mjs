@@ -31,7 +31,7 @@ export default {
       if (g.phase !== "play") break;
       step = g.step;
       for (const pl of h.players) {
-        const v = await h.view(pl, (x) => x.phase !== "play" || x.step >= step);
+        const v = await h.view(pl, (x) => (x.phase === "play" && x.step >= step) || x.phase === "reveal" || x.phase === "over");
         if (v.phase !== "play" || !v.task || v.step !== step) continue;
         const page = pl.screen.page;
         if (v.task.kind === "sketch") {
