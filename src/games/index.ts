@@ -8,6 +8,7 @@ import { NameGame } from "./namegame";
 import { OddOneOut } from "./oddoneout";
 import { ThinkingCap } from "./thinkingcap";
 import { Trivia } from "./trivia";
+import { TwoTruths } from "./twotruths";
 import { WouldYouRather } from "./wouldyou";
 import { TwentyQ } from "./twentyq";
 
@@ -21,6 +22,7 @@ export const GAMES: Record<string, GameModule> = {
   [FamilyGame.id]: FamilyGame,
   [DoodleRelay.id]: DoodleRelay,
   [OddOneOut.id]: OddOneOut,
+  [TwoTruths.id]: TwoTruths,
   [WouldYouRather.id]: WouldYouRather,
   [TwentyQ.id]: TwentyQ,
   [Categories.id]: Categories,
