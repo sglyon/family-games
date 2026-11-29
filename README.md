@@ -121,6 +121,7 @@ npm run sim:wordchain  # a full game of Word Chain (pass a player count as the 2
 npm run sim:simon      # a full game of Simon Says (one perfect phone outlasts the rest; add a player count)
 npm run sim:fictionary # three words of Fictionary against the dev server (add a player count: 9 tests turn-taking)
 npm run sim:rankit     # a guess-mode game (everyone ranks once) and a crowd round (add a player count, e.g. 30)
+npm run sim:secretloc  # three rounds of Secret Location with a guest on a shared phone (add a player count, e.g. 14)
 npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)

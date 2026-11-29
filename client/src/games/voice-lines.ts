@@ -10,6 +10,7 @@ import { TOPICS } from "../../../src/games/rankit/topics";
 import { COLORS } from "../../../src/games/simon/domain";
 import { CATEGORIES } from "../../../src/games/wordchain/words";
 import { DILEMMAS } from "../../../src/games/wouldyou/dilemmas";
+import { PLACES } from "../../../src/games/secretloc/places";
 import { letterLine } from "./categories";
 import { EMOJI_LINES, itsLine, riddleLine } from "./emoji";
 import { meansLine, wordLine } from "./fictionary";
@@ -19,6 +20,7 @@ import { READY_LINE, callLine, winnersLine } from "./simon";
 import { ANSWER } from "./twentyq";
 import { chainLine } from "./wordchain";
 import { question } from "./wouldyou/view";
+import { SL_LINES, placeLine } from "./secretloc";
 
 const MOONLIGHT = [
   "Look at your secret card. Don't show anyone!",
@@ -46,5 +48,6 @@ export const voiceLines = (): Record<string, string[]> => {
     rankit: uniq(TOPICS.flatMap((t) => t.pool.map((i) => numberOneLine(i.text)))),
     wordchain: Object.values(CATEGORIES).flatMap((c) => [..."ABCDEFGHIJKLMNOPRSTW"].map((l) => chainLine(c.label, l))),
     moonlight: MOONLIGHT,
+    secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
   };
 };

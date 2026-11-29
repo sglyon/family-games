@@ -3,6 +3,7 @@ import { CategoriesUi } from "./categories";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
 import { EmojiUi } from "./emoji";
+import { SecretLocUi } from "./secretloc";
 import * as Family from "./familygame";
 import { FictionaryUi } from "./fictionary";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
@@ -88,6 +89,7 @@ export const GAME_UIS: GameUis = {
   hotcold: HotColdUi,
   fictionary: FictionaryUi,
   emoji: EmojiUi,
+  secretloc: SecretLocUi,
   rankit: RankItUi,
   storychain: StoryChainUi,
   wordchain: WordChainUi,
