@@ -219,6 +219,7 @@ const lobbyOpts = (h: H, o: P.Opts, opt: (key: string) => (v: P.Opts[string]) =>
 
 export const NameGameUi: GameUi<V> = {
   cues: turnCues,
+  tracks: { think: "wagon" }, // describing and acting turns get the funk
   piece: (h, size) => hat(h, null, size, "gi"),
   lobbyOpts,
   tv,

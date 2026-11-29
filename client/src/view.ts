@@ -128,7 +128,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
         [h.Class("tv-top")],
         [
           h.div([h.Class("tv-brand")], [hat(h, null, "56px"), "Game Night"]),
-          inGame ? h.div([h.Class("tv-join")], [h.span([], ["Join at ", h.b([], [m.host])]), codeLetters(h, r.code)]) : null,
+          inGame ? h.div([h.Class("tv-join")], [h.span([], ["Join at ", h.b([], [m.host])]), codeLetters(h, r.code)]) : musicPanel(m, h),
         ],
       ),
       h.div([h.Class("tv-main")], [main]),
@@ -138,6 +138,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
           h.span([h.Class("hint")], [hint]),
           h.span([h.Class("spacer")], []),
           ...controls,
+          inGame ? musicToggle(m, h, "btn ghost sm tv-mute") : null,
           inGame
             ? h.button(
                 [h.Class("btn ghost sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))],
@@ -150,6 +151,31 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
     ],
   );
 };
+
+// ---------- TV music controls ----------
+
+const musicToggle = (m: Model, h: H, cls: string): Html => {
+  const off = m.music.muted || m.music.level === 0;
+  return h.button(
+    [h.Class(`${cls} ${off ? "off" : ""}`), h.Type("button"), h.AriaPressed(String(!off)), h.AriaLabel(off ? "Turn music on" : "Turn music off"), h.OnClick(Message.ClickedMusicToggle())],
+    [icon(h, off ? "mute" : "note"), cls.includes("tv-mute") ? (off ? "Music off" : "Music on") : null],
+  );
+};
+
+/** Lobby: mute and volume. Until Safari lets sound out, a nudge to tap. */
+const musicPanel = (m: Model, h: H): Html =>
+  h.div(
+    [h.Class("tv-music")],
+    [
+      !m.audioOn && !m.music.muted ? h.span([h.Class("tv-music-hint")], ["Tap anywhere for music"]) : null,
+      musicToggle(m, h, "tv-music-btn"),
+      h.input([
+        h.Class("tv-music-vol"), h.Type("range"), h.Min("0"), h.Max("100"), h.Step("5"), h.AriaLabel("Music volume"),
+        h.Value(String(Math.round((m.music.muted ? 0 : m.music.level) * 100))),
+        h.OnInput((v) => Message.ChangedMusicLevel({ level: Number(v) / 100 })),
+      ]),
+    ],
+  );
 
 const startBtn = (m: Model, h: H, s: P.State): Html => {
   const game = s.room.games.find((x) => x.id === m.pickedGame) ?? s.room.games[0];

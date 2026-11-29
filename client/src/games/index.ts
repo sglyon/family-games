@@ -26,6 +26,7 @@ const emojiPiece = (emoji: string) => (h: H, _size: string) =>
   h.span([h.Class("gem"), h.AriaHidden(true)], [emoji]);
 
 const ThinkingCapUi: GameUi<P.ThinkingCapView> = {
+  tracks: { think: "wagon" },
   piece: emojiPiece("🧢"),
   lobbyOpts: tvCapOptions,
   tv: tvCap,

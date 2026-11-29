@@ -3,6 +3,7 @@
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../src/protocol";
 import type { Message, Model } from "../main";
+import type { Music, StingKind } from "../music";
 
 export type H = HtmlBuilder<Message>;
 export type SetOpt = (key: string) => (v: P.Opts[string]) => Message;
@@ -12,12 +13,21 @@ export type Cue =
   | { readonly kind: "beep"; readonly freq: number; readonly dur: number; readonly wave: OscillatorType; readonly vol: number }
   | { readonly kind: "buzz"; readonly pattern: ReadonlyArray<number> }
   | { readonly kind: "say"; readonly text: string } // read one line aloud now
-  | { readonly kind: "speak"; readonly lines: ReadonlyArray<{ readonly text: string; readonly at: number }> }; // lines at server-clock times
+  | { readonly kind: "speak"; readonly lines: ReadonlyArray<{ readonly text: string; readonly at: number }> } // lines at server-clock times
+  | { readonly kind: "sting"; readonly sting: StingKind }; // a musical one-shot on the TV
 export interface CueCtx { onTv: boolean; me: P.PlayerView | null; state: P.State }
 
 export interface GameUi<V extends P.GameView> {
   /** What to play when the server state changes. prev is null on the game's first state. */
   cues?(prev: V | null, next: V, ctx: CueCtx): Cue[];
+  /** TV background music for this state at server time `now`. Leave out (or return undefined)
+   *  for the default from music/index.ts: think, a countdown over a long clock's last 15s, lobby at the end. */
+  music?(g: V, now: number): Music | undefined;
+  /** This game's own themes, by bed: a track id from music/tracks.ts (e.g. { think: "wheel" }).
+   *  Beds left out rotate through the shared pools in music/index.ts. */
+  tracks?: Partial<Record<"lobby" | "think" | "tense" | "night", string>>;
+  /** The sting when the state changes: null for none, undefined for the default (reveal / game over). */
+  sting?(prev: V | null, next: V): StingKind | null | undefined;
   /** Everyone plays alone: the lobby shows one list instead of team sheets. */
   teamless?: boolean;
   /** The game's board-game piece, drawn for the lobby picker. */

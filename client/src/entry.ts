@@ -9,6 +9,10 @@ import { view } from "./view";
 const read = (k: string): any => {
   try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; }
 };
+const musicPrefs = () => {
+  const m = read("fg:music");
+  return typeof m?.level === "number" && typeof m?.muted === "boolean" ? { level: m.level, muted: m.muted } : { level: 0.6, muted: false };
+};
 const code = location.pathname.replace(/\/+$/, "").split("/").pop()?.toUpperCase() ?? "";
 
 const flags: Effect.Effect<Flags> = Effect.sync(() => ({
@@ -20,12 +24,14 @@ const flags: Effect.Effect<Flags> = Effect.sync(() => ({
   playerToken: read(`fg:player:${code}`)?.token ?? null,
   avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
   motion: motionAtStart(),
+  music: musicPrefs(),
 }));
 
 installMotionPermissionHook();
 
-// Browsers only start audio after a gesture.
-document.addEventListener("pointerdown", () => void audio()?.resume(), { passive: true });
+// Browsers only start audio after a gesture (iOS Safari wants a touchend or click).
+const unlock = () => void audio()?.resume();
+for (const ev of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(ev, unlock, { passive: true, capture: true });
 
 Runtime.run(
   Runtime.makeApplication({ Model, Flags, init, update, view, subscriptions, managedResources, container: document.getElementById("app") }),
