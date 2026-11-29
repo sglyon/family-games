@@ -23,6 +23,8 @@ import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
 import * as Pwa from "./pwa";
+import * as FoldkitFile from "foldkit/file";
+import { PHOTO_BUSY, shrinkPhoto } from "./games/photohunt/camera";
 
 // ---------- MODEL ----------
 
@@ -84,6 +86,9 @@ export const Model = Schema.Struct({
     sub: Schema.NullOr(PushSub), // this phone's push subscription, sent to every room it joins
     installHint: Schema.Boolean, // iPhone Safari: "Add to Home Screen" card
   }),
+  // a "live" act (a dial being dragged) waiting to go out; sends are spaced LIVE_MS apart
+  live: Schema.NullOr(P.GameAct),
+  liveBusy: Schema.Boolean,
 });
 export type Model = typeof Model.Type;
 
@@ -151,8 +156,16 @@ export const Message = defineMessageUnion({
   ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
   // the view builds the act from the current text; update sends it and clears the field
   SubmittedText: { key: Schema.String, act: P.ClientMsg, clear: Schema.optional(Schema.Array(Schema.String)) },
+  // a continuous control (a dial being dragged): keeps `value` under inputs[key] for this screen
+  // and sends `act` at most every LIVE_MS, always ending on the latest value, with no buzz
+  MovedLive: { key: Schema.String, value: Schema.String, act: P.GameAct },
+  FlushedLive: {},
   ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
   GotDoodleMessage: { message: Doodle.Message },
+  // Photo Hunt: the camera handed back a photo; it is shrunk on the phone, then sent as a game act
+  PickedPhoto: { files: Schema.Array(FoldkitFile.File) },
+  ShrankPhoto: { jpeg: Schema.String },
+  FailedPhoto: { why: Schema.String },
   ChangedMusicLevel: { level: Schema.Number },
   ClickedMusicToggle: {},
   UnlockedAudio: {},
@@ -287,6 +300,11 @@ const CreateRoom = Command.define("CreateRoom", {
   }).pipe(Effect.catch(() => Effect.succeed(Message.FailedCreateRoom()))),
 });
 const After = (name: string) => <M>(ms: number, msg: M) => Effect.sleep(Duration.millis(ms)).pipe(Effect.as(msg));
+const LIVE_MS = 90;
+const FlushLive = Command.define("FlushLive", {
+  messages: [Message.FlushedLive],
+  execute: After("live")(LIVE_MS, Message.FlushedLive()),
+});
 const ScheduleRetry = Command.define("ScheduleRetry", {
   args: { ms: Schema.Number },
   messages: [Message.ElapsedRetry],
@@ -316,6 +334,15 @@ const SpeakScript = Command.define("SpeakScript", {
   args: { lines: Schema.Array(Schema.Struct({ text: Schema.String, at: Schema.Number })), offset: Schema.Number },
   messages: [Message.Completed],
   execute: ({ lines, offset }) => speakScript(lines, offset).pipe(Effect.as(Message.Completed())),
+});
+const ShrinkPhoto = Command.define("ShrinkPhoto", {
+  args: { file: FoldkitFile.File },
+  messages: [Message.ShrankPhoto, Message.FailedPhoto],
+  execute: ({ file }) =>
+    Effect.tryPromise(() => shrinkPhoto(file)).pipe(
+      Effect.map((jpeg) => Message.ShrankPhoto({ jpeg })),
+      Effect.catch(() => Effect.succeed(Message.FailedPhoto({ why: "That photo didn't work. Try again!" }))),
+    ),
 });
 const Speak = Command.define("Speak", {
   args: { text: Schema.String },
@@ -480,7 +507,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
-    music: f.music, audioOn: false,
+    music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
   };
   // only phones get turn alerts; look up whether this one already said yes
@@ -704,11 +731,30 @@ export const update = (model: Model, message: Message): Ret =>
             commands: [send(act), ...phoneCue(model, "lockIn")],
           }
         : { model },
+    MovedLive: ({ key, value, act }) => {
+      const m = modifyFields(model, { inputs: (i) => ({ ...i, [key]: value }) });
+      return model.liveBusy
+        ? { model: modifyFields(m, { live: () => act }) }
+        : { model: modifyFields(m, { live: () => null, liveBusy: () => true }), commands: [send(act), FlushLive()] };
+    },
+    FlushedLive: () =>
+      model.live
+        ? { model: modifyFields(model, { live: () => null }), commands: [send(model.live), FlushLive()] }
+        : { model: modifyFields(model, { liveBusy: () => false }) },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
     GotDoodleMessage: ({ message }) => foldDoodle(model, message),
+    PickedPhoto: ({ files }) =>
+      files[0]
+        ? { model: modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "1" }) }), commands: [ShrinkPhoto({ file: files[0] })] }
+        : { model },
+    ShrankPhoto: ({ jpeg }) => ({
+      model: modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "" }) }),
+      commands: [send({ t: "act", scope: "game", a: "phSnap", jpeg })],
+    }),
+    FailedPhoto: ({ why }) => withToast(modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "" }) }), why),
     ChangedMusicLevel: ({ level }) => {
       const music = { level: Math.max(0, Math.min(1, level)), muted: level <= 0 };
       return { model: modifyFields(model, { music: () => music }), commands: [SaveMusic(music)] };

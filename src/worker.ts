@@ -60,6 +60,16 @@ export default {
       return handleVoice(req, env, ctx, c, { ticket: (r) => env.ROOMS.get(env.ROOMS.idFromName(r)).voiceTicket() });
     }
 
+    // Photo Hunt's photos: only ones the room's game still uses, by unguessable id
+    const photo = path.match(/^\/api\/photo\/([A-Za-z]{4})\/([0-9a-f]{32})$/);
+    if (photo && req.method === "GET") {
+      const b = await env.ROOMS.get(env.ROOMS.idFromName(photo[1].toUpperCase())).blob(photo[2]);
+      if (!b) return new Response("gone", { status: 404, headers: { "Cache-Control": "no-store" } });
+      return new Response(b.bytes, {
+        headers: { "Content-Type": b.type, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" },
+      });
+    }
+
     const ws = path.match(/^\/ws\/([A-Za-z]{4})$/);
     if (ws) {
       const c = ws[1].toUpperCase();

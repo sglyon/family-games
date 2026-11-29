@@ -21,6 +21,8 @@ import { Simon } from "./simon";
 import { SecretLoc } from "./secretloc";
 import { AgentGrid } from "./agentgrid";
 import { Freeze } from "./freeze";
+import { MindDial } from "./minddial";
+import { PhotoHunt } from "./photohunt";
 
 /** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
@@ -46,4 +48,6 @@ export const GAMES: Record<string, GameModule> = {
   [SecretLoc.id]: SecretLoc,
   [AgentGrid.id]: AgentGrid,
   [Freeze.id]: Freeze,
+  [MindDial.id]: MindDial,
+  [PhotoHunt.id]: PhotoHunt,
 };

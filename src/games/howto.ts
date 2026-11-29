@@ -24,6 +24,8 @@ import { rules as storychain } from "./storychain/howto";
 import { rules as wordchain } from "./wordchain/howto";
 import { rules as agentgrid } from "./agentgrid/howto";
 import { rules as freeze } from "./freeze/howto";
+import { rules as minddial } from "./minddial/howto";
+import { rules as photohunt } from "./photohunt/howto";
 
 export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   namegame,
@@ -48,6 +50,8 @@ export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   secretloc,
   agentgrid,
   freeze,
+  minddial,
+  photohunt,
 };
 
 export type RuleId = keyof typeof RULES;
