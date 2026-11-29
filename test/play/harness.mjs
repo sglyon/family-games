@@ -26,10 +26,20 @@ const ctxOpts = (browserName, d) => {
   return o;
 };
 
+/** Every string value in a frame (not the keys), so "Ant" doesn't match "elephant" or a field name. */
+const stringsIn = (v, out = []) => {
+  if (typeof v === "string") out.push(v);
+  else if (v && typeof v === "object") for (const x of Object.values(v)) stringsIn(x, out);
+  return out;
+};
+
 // Track every socket a page opens, so a "phone sleep" can drop them the way iOS does. And keep
 // test browsers quiet: no read-aloud voice, no beeps (they ran on someone's Mac once).
 const SOCKET_SPY = () => {
-  try { if (window.speechSynthesis) window.speechSynthesis.speak = () => {}; } catch {}
+  // WebKit on macOS speaks through the system voice even headless, so stub speak everywhere it lives
+  const hush = () => {};
+  try { if (window.SpeechSynthesis) Object.defineProperty(SpeechSynthesis.prototype, "speak", { value: hush, configurable: true }); } catch {}
+  try { if (window.speechSynthesis) Object.defineProperty(window.speechSynthesis, "speak", { value: hush, configurable: true }); } catch {}
   try { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; } catch {}
   const AC = window.AudioContext || window.webkitAudioContext;
   if (AC) {
@@ -131,11 +141,11 @@ export class Harness {
   /** Pick the game on the TV, set lobby options by their labels ({ Questions: 5 }), set teams, start. */
   async start(title, opts = {}, { teams } = {}) {
     const tv = this.tv.page;
-    await tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio", { name: title, exact: true }).click();
+    await tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio", { name: new RegExp(`${esc(title)}$`) }).click();
     if (teams) await tv.getByRole("radiogroup", { name: "Teams" }).getByRole("radio", { name: String(teams), exact: true }).click();
     for (const [label, v] of Object.entries(opts)) {
       // .last(): a game's own option can share a label with the lobby's (Trivia's "Teams")
-      const r = tv.getByRole("radiogroup", { name: label, exact: true }).last().getByRole("radio", { name: String(v), exact: true });
+      const r = tv.getByRole("radiogroup", { name: label, exact: true }).last().getByRole("radio", v instanceof RegExp ? { name: v } : { name: String(v), exact: true });
       await r.click();
       await r.and(tv.locator("[aria-checked=true]")).waitFor();
     }
@@ -211,6 +221,16 @@ export class Harness {
   async tvTap(name, opts = {}) {
     await this.tv.page.getByRole("button", { name, exact: opts.exact ?? typeof name === "string" }).nth(opts.nth ?? 0).click();
   }
+  /** Many games move on by themselves once everyone is in. Wait a moment for the TV to reach
+   *  `pred`; if it doesn't, tap the TV's `button` (the host's manual override) and wait again. */
+  async advance(pred, button, ms = 2500) {
+    const reached = await this.untilTv(pred, ms).catch((e) => { if (this.failure) throw e; return null; });
+    if (reached) return reached;
+    // on a slow network the game may move on by itself just as we tap: the button is gone then
+    await this.tv.page.getByRole("button", { name: button, exact: typeof button === "string" }).first().click({ timeout: 5000 })
+      .catch((e) => { if (!(this.tvg && pred(this.tvg))) throw e; });
+    return this.untilTv(pred, 12_000, `after tapping ${button}`);
+  }
   /** Is a button with this name on the page right now? */
   async has(page, name, exact = typeof name === "string") {
     return (await page.getByRole("button", { name, exact }).count()) > 0;
@@ -219,11 +239,16 @@ export class Harness {
   // ---------- secrets ----------
   /** `text` is secret to `owners` (player names, or "tv") until reveal(text). Every frame and the
    *  page text of every other screen is checked from now on. */
-  guard(text, owners, why = "", { when } = {}) {
+  guard(text, owners, why = "", { when, fine } = {}) {
     // `when(gameView)`: the moment it goes public. The first frame where it holds lifts the guard,
     // so a reveal that lands on one screen a beat before another isn't a leak.
-    const g = { text, when, owners: new Set(owners.map((o) => (o === "tv" ? "tv" : this.p(o).pid))), why: why || text,
+    // `fine(gameView)`: a frame where the text is there by design (a multiple-choice list)
+    const g = { text, when, fine, owners: new Set(owners.map((o) => (o === "tv" ? "tv" : this.p(o).pid))), why: why || text,
       wire: JSON.stringify(text).slice(1, -1), re: new RegExp(`(^|[^\\p{L}\\p{N}])${esc(text)}([^\\p{L}\\p{N}]|$)`, "iu") };
+    // A one-word secret ("Phone") turns up in ordinary copy ("on your phone"), so it only counts
+    // when a whole string or label is that word. Longer secrets count anywhere, as whole words.
+    const oneWord = !/\s/.test(text.trim()), norm = (v) => v.replace(/\s+/g, " ").trim().toLowerCase();
+    g.hit = oneWord ? (v) => norm(v) === norm(text) : (v) => g.re.test(v);
     this.guards.push(g);
     for (const s of this.screens) if (s.state) this.checkFrame(s, JSON.stringify(s.state), s.state, [g]);
     return g;
@@ -235,15 +260,22 @@ export class Harness {
     for (const g of guards) if (g.when && m.game && g.when(m.game)) this.reveal(g.text);
     for (const g of guards)
       if (this.guards.includes(g))
-        if (!this.allowed(screen, g) && raw.includes(g.wire))
-        this.failure ??= new PlayError(`LEAK: "${g.why}" reached ${screen === this.tv ? "the TV" : `${screen.label}'s phone (as ${this.nameOf(screen.seat)})`} before the reveal`);
+        if (!this.allowed(screen, g) && raw.toLowerCase().includes(g.wire.toLowerCase()) && !(g.fine && m.game && g.fine(m.game))) {
+          // the raw check is a cheap filter; a leak is the secret as a whole word in some string value
+          const hit = stringsIn(m).find(g.hit);
+          if (!hit) continue;
+          const at = Math.max(0, hit.search(g.re)), snip = hit.slice(Math.max(0, at - 40), at + g.text.length + 40);
+          this.failure ??= new PlayError(`LEAK: "${g.why}" (${JSON.stringify(g.text)}) reached ${screen === this.tv ? "the TV" : `${screen.label}'s phone (as ${this.nameOf(screen.seat)})`} before the reveal, in phase ${m.game?.phase}: …${snip}…`);
+        }
   }
   /** Check the rendered text of every screen against the live guards (the wire check is continuous). */
   async checkScreens() {
     for (const s of this.screens) {
-      const text = await s.page.evaluate(() => document.body.innerText);
+      // the page text, plus each element's own text, so a one-word secret is checked against whole labels
+      const [text, leaves] = await s.page.evaluate(() => [document.body.innerText,
+        [...document.body.querySelectorAll("*")].filter((e) => !e.children.length).map((e) => e.innerText ?? e.textContent ?? "")]);
       for (const g of this.guards)
-        if (!this.allowed(s, g) && g.re.test(text)) this.fail(`LEAK on screen: "${g.why}" is shown on ${s === this.tv ? "the TV" : `${s.label}'s phone`}`);
+        if (!this.allowed(s, g) && (g.hit(text) || leaves.some(g.hit)) && !(g.fine && s.game && g.fine(s.game))) this.fail(`LEAK on screen: "${g.why}" is shown on ${s === this.tv ? "the TV" : `${s.label}'s phone`}`);
     }
     this.checkpoint();
   }

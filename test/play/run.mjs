@@ -30,6 +30,7 @@ const browsers = flag("browser", "chromium") === "all" ? ["chromium", "webkit"] 
 const tvKind = flag("tv", "ipad");
 const jobs = Number(flag("jobs", 3));
 const verbose = args.includes("--verbose");
+const LIMIT = Number(flag("limit", 300)) * 1000; // per game, seconds
 
 const files = readdirSync(join(here, "games")).filter((f) => f.endsWith(".mjs")).sort();
 const drivers = [];
@@ -51,7 +52,8 @@ for (const bName of browsers) {
       const t0 = Date.now();
       try {
         await h.setup(d.setup ?? { names: ["Mia", "Leo", "Ava", "Sam"], guests: ["Kit"] });
-        await d.play(h);
+        // a stuck game fails instead of hanging the run
+        await Promise.race([d.play(h), new Promise((_, j) => setTimeout(() => j(new Error(`still playing after ${LIMIT / 1000}s`)), LIMIT))]);
         h.checkpoint();
         results.push({ b: bName, id: d.id, ok: true, ms: Date.now() - t0, checks: h.checks });
         console.log(`PASS ${d.id} (${((Date.now() - t0) / 1000).toFixed(1)}s, ${h.checks} checks)`);
