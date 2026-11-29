@@ -78,6 +78,7 @@ export const ThinkingCap: GameModule<ThinkingCapState> = {
     s.game = D.tick(s.game, ctx.now);
   },
 
+  waitingOn: (_ctx, s) => (s.game.phase === "ready" && s.game.guesser ? [s.game.guesser] : []),
   nextAlarm(s) {
     return D.nextAlarm(s.game);
   },

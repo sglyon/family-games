@@ -1,5 +1,6 @@
 import type { Option } from "effect";
 import type { GameView, Opts } from "./protocol";
+import type { PushSub } from "./push/webpush";
 
 export interface Player {
   id: string;
@@ -33,6 +34,10 @@ export interface RoomState {
   gameId: string | null;
   game: unknown;
   lastGameOpts: Record<string, Opts>;
+  /** Each phone's Web Push subscription, by its owner's pid (absent in rooms made before pushes). */
+  push?: Record<string, PushSub>;
+  /** Who the game was last waiting on, and when each phone was last pinged. */
+  pushLog?: { waiting: string[]; sent: Record<string, number> };
 }
 
 export type Actor = { kind: "host" } | { kind: "player"; pid: string };

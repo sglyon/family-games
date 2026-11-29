@@ -6,6 +6,7 @@ import { audio } from "./sound";
 import { unlockVoice } from "./voice";
 import { installMotionPermissionHook, motionAtStart } from "./games/thinkingcap/tilt";
 import { view } from "./view";
+import { installHintAtStart, pushAtStart, registerServiceWorker } from "./pwa";
 
 const read = (k: string): any => {
   try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; }
@@ -25,10 +26,13 @@ const flags: Effect.Effect<Flags> = Effect.sync(() => ({
   playerToken: read(`fg:player:${code}`)?.token ?? null,
   avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
   motion: motionAtStart(),
+  push: pushAtStart(),
+  installHint: installHintAtStart(),
   music: musicPrefs(),
 }));
 
 installMotionPermissionHook();
+registerServiceWorker(() => window.dispatchEvent(new Event("fg:sw-update")));
 
 // Browsers only start audio after a gesture (iOS Safari wants a touchend or click).
 const unlock = () => { void audio()?.resume(); unlockVoice(); };

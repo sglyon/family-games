@@ -119,6 +119,7 @@ export const OddOneOut: GameModule<D.OddOneOutGame, OddOneOutAct> = {
   start: (ctx, opts) => D.newGame(rulesFrom(opts), players(ctx), rng),
   action: (ctx, g, actor, msg) => act(ctx, g, actor, msg),
   tick: (ctx, g) => D.tick(g, ctx.now, present(ctx)),
+  waitingOn: (_ctx, g) => D.waitingOn(g),
   nextAlarm: (g) => D.nextAlarm(g),
   onJoin: (_ctx, g, pid) => D.addPlayer(g, pid),
   onLeave: (ctx, g, pid) => D.removePlayer(g, pid, ctx.now, present(ctx), rng),

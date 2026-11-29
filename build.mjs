@@ -2,6 +2,7 @@
 // as separate text modules (app.txt, style.txt, index.txt) so they are not double-escaped.
 import { build, transform } from "esbuild";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
 
 // The client (Effect + Foldkit) bundles to build/app.js, which the worker serves as text.
 // `node build.mjs --client` stops here; wrangler runs it before dev and deploy.
@@ -10,12 +11,19 @@ await build({
   bundle: true, minify: true, format: "iife", target: "es2022", charset: "utf8", legalComments: "none",
   outfile: "build/app.js",
 });
+
+// The service worker, stamped with a hash of everything the client is made of: a deploy that
+// changes the client is a new worker, which the page offers as "New version, refresh".
+const version = createHash("sha256");
+for (const f of ["build/app.js", "client/style.css", "client/index.html", "client/sw.js"]) version.update(await readFile(f));
+const sw = (await readFile("client/sw.js", "utf8")).replace(`"__BUILD__"`, JSON.stringify(version.digest("hex").slice(0, 12)));
+await writeFile("build/sw.js", (await transform(sw, { loader: "js", minify: true, charset: "utf8", legalComments: "none" })).code);
 if (process.argv.includes("--client")) process.exit(0);
 
 await mkdir("dist", { recursive: true });
-const names = { "app.js": "app.txt", "style.css": "style.txt", "index.html": "index.txt" };
+const names = { "app.js": "app.txt", "sw.js": "sw.txt", "style.css": "style.txt", "index.html": "index.txt" };
 for (const [src, out] of Object.entries(names)) {
-  const text = await readFile(src === "app.js" ? "build/app.js" : `client/${src}`, "utf8");
+  const text = await readFile(src.endsWith(".js") ? `build/${src}` : `client/${src}`, "utf8");
   let min = text;
   if (src.endsWith(".js")) min = (await transform(text, { loader: "js", minify: true, charset: "utf8", supported: { "template-literal": false } })).code;
   if (src.endsWith(".css")) min = (await transform(text, { loader: "css", minify: true, charset: "utf8" })).code;
@@ -30,7 +38,7 @@ await build({
   plugins: [{
     name: "client-as-text-modules",
     setup(b) {
-      b.onResolve({ filter: /(build\/app\.js|client\/style\.css|client\/index\.html)$/ }, (a) => ({ path: "./" + names[a.path.split("/").pop()], external: true }));
+      b.onResolve({ filter: /(build\/app\.js|build\/sw\.js|client\/style\.css|client\/index\.html)$/ }, (a) => ({ path: "./" + names[a.path.split("/").pop()], external: true }));
       b.onResolve({ filter: /^cloudflare:/ }, (a) => ({ path: a.path, external: true }));
     },
   }],

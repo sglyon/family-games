@@ -102,6 +102,7 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
     if (s.phase === "turn" && Clock.expired(s, ctx.now)) endTurn(s, "time");
   },
 
+  waitingOn: (_ctx, s) => (s.phase === "ready" && s.giver ? [s.giver] : []),
   nextAlarm(s) {
     return s.phase === "turn" ? Clock.alarmAt(s) : null;
   },

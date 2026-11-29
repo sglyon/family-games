@@ -79,6 +79,13 @@ export const totalTurns = (g: OddOneOutGame) => g.r.seated.length * lapsFor(g.r.
 export const speaker = (g: OddOneOutGame): string | null =>
   g.phase === "clues" && g.r.seated.length ? g.r.seated[g.r.turn % g.r.seated.length] : null;
 export const caughtOdd = (g: OddOneOutGame) => g.r.caught.filter((p) => isOdd(g, p));
+/** Who has to tap something now: look at their card, vote, or (caught odd ones) guess the word.
+ *  Clues are said out loud in turn, so nobody's phone is waited on then. */
+export const waitingOn = (g: OddOneOutGame): string[] =>
+  g.phase === "reveal" ? g.r.seated.filter((p) => !g.r.seen.includes(p))
+  : g.phase === "vote" ? g.r.seated.filter((p) => !g.r.votes[p])
+  : g.phase === "guess" ? caughtOdd(g).filter((p) => g.r.guesses[p] === undefined)
+  : [];
 
 /** What a player's card says. The odd one in close mode gets a word too, and can't tell. */
 export type Card = { kind: "word"; word: Word } | { kind: "odd"; category: string };

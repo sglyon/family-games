@@ -102,6 +102,9 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
     if (s.phase === "turn" && Clock.expired(s, ctx.now)) endTurn(s, ctx.now, "time");
   },
 
+  waitingOn: (ctx, s) =>
+    s.phase === "submit" ? rosterOf(ctx).ids().filter((p) => Object.values(s.cards).filter((c) => c.by === p).length < s.opts.namesPerPlayer)
+    : s.phase === "ready" && s.giver ? [s.giver] : [],
   nextAlarm(s) {
     return s.phase === "turn" ? Clock.alarmAt(s) : null;
   },

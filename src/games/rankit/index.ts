@@ -1,7 +1,7 @@
 // Rank It plugged into the room: authorizes each act, hands the domain the clock, randomness and
 // who's awake, and projects the per-viewer view (the only place orders are hidden).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, viewerPid } from "../../kit";
+import { askerOf, bool, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { RankItAct, type RankItView } from "./protocol";
@@ -76,6 +76,7 @@ export const RankIt: GameModule<RankItState, RankItAct> = {
     }
   },
   tick: (ctx, s) => { s.game = D.tick(s.game, ctx.now, present(ctx)); },
+  waitingOn: (_ctx, s) => (s.game.phase === "rank" ? Collect.waiting(s.game.window) : []),
   nextAlarm: (s) => D.nextAlarm(s.game),
   onJoin: (_ctx, s, pid) => { s.game = D.addPlayer(s.game, pid); },
   onLeave: (ctx, s, pid) => { s.game = D.removePlayer(s.game, pid, ids(ctx), ctx.now, present(ctx), rng); },

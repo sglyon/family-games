@@ -1,8 +1,9 @@
-import { Room, type Env } from "./room";
+import { Room, vapidOf, type Env } from "./room";
 import { handleVoice } from "./voice";
 import html from "../client/index.html";
 import css from "../client/style.css";
 import js from "../build/app.js";
+import sw from "../build/sw.js";
 
 export { Room };
 
@@ -28,6 +29,13 @@ export default {
 
     if (path === "/app.js") return asset(js, "text/javascript; charset=utf-8");
     if (path === "/style.css") return asset(css, "text/css; charset=utf-8");
+    // the service worker must come from the root to look after every page
+    if (path === "/sw.js") return asset(sw, "text/javascript; charset=utf-8");
+    // the key phones subscribe to pushes with; 404 when pushes aren't set up (the button hides)
+    if (path === "/api/push/key") {
+      const k = vapidOf(env);
+      return k ? Response.json({ key: k.publicKey }) : Response.json({ error: "push not set up" }, { status: 404 });
+    }
 
     if (path === "/api/rooms" && req.method === "POST") {
       for (let i = 0; i < 10; i++) {
@@ -60,7 +68,7 @@ export default {
     }
 
     // a missing screenshot or narration file is a 404, not the app (the narrator falls back to speech)
-    if (/\.(jpg|png|mp3)$/.test(path)) return new Response("not found", { status: 404 });
+    if (/\.(jpg|png|svg|mp3|webmanifest)$/.test(path)) return new Response("not found", { status: 404 });
     if (req.method === "GET") return asset(html, "text/html; charset=utf-8");
     return new Response("not found", { status: 404 });
   },

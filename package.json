@@ -31,7 +31,10 @@
     "sim:wordchain": "node test/sim-wordchain.mjs",
     "sim:simon": "node test/sim-simon.mjs",
     "voices": "node scripts/voices.mjs",
-    "voices:warm": "node scripts/warm-voice.mjs"
+    "voices:warm": "node scripts/warm-voice.mjs",
+    "push:keys": "node scripts/push-keys.mjs",
+    "icons": "node scripts/icons.mjs",
+    "e2e:pwa": "node test/e2e-pwa.mjs"
   },
   "keywords": [],
   "author": "",

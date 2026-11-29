@@ -6,15 +6,30 @@ import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } f
 import { Refusal } from "./kit/refusal";
 import { pickOne, rid, shuffleInPlace } from "./kit/rng";
 import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
+import { cleanSub, send as sendPush, type VapidKeys } from "./push/webpush";
+import { turnPings } from "./push/turns";
 
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
 const MAX_PLAYERS = 40;
 const MAX_GUESTS_PER_PHONE = 8;
 
-/** pid is the phone's owner; seat is who it is playing as (the owner, or one of their guests). */
-interface Attachment { role: "host" | "player"; pid?: string; seat?: string }
+/** pid is the phone's owner; seat is who it is playing as (the owner, or one of their guests).
+ *  hidden: the page is in the background (the socket can outlive that for a while). */
+interface Attachment { role: "host" | "player"; pid?: string; seat?: string; hidden?: boolean }
 
-export interface Env { ROOMS: DurableObjectNamespace<Room>; VOICE?: R2Bucket; OPENAI_API_KEY?: string }
+export interface Env {
+  ROOMS: DurableObjectNamespace<Room>;
+  VOICE?: R2Bucket;
+  OPENAI_API_KEY?: string;
+  /** Web Push sender keys (`npm run push:keys` makes and stores them). No keys, no pushes. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+}
+
+export const vapidOf = (env: Pick<Env, "VAPID_PUBLIC_KEY" | "VAPID_PRIVATE_KEY">): VapidKeys | null =>
+  env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+    ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: "https://family-games.sglyon.workers.dev" }
+    : null;
 
 /** New lines a room may have spoken in the TV voice per hour (cached lines are free). */
 const VOICE_PER_HOUR = 500;
@@ -86,8 +101,11 @@ export class Room extends DurableObject<Env> {
       att = { role: "host" };
     } else {
       let p = tok ? Object.values(s.players).find((x) => x.token === tok) : undefined;
+      const name = (url.searchParams.get("name") ?? "").trim().slice(0, 16);
+      // the same name again from a phone that lost its token (the Home Screen app keeps its own
+      // storage, or the browser was cleared): take back that seat if nobody is in it
+      if (!p && name) p = this.reclaim(name);
       if (!p) {
-        const name = (url.searchParams.get("name") ?? "").trim().slice(0, 16);
         let avatar = url.searchParams.get("avatar") ?? "";
         if (!AVATARS.includes(avatar)) avatar = pickOne(AVATARS);
         if (!name && !url.searchParams.has("avatar")) return reject(4010, "Please join again.");
@@ -242,10 +260,26 @@ export class Room extends DurableObject<Env> {
         this.removePlayer(g.id);
         return;
       }
+      case "pushSub": {
+        // a phone's own push subscription; its guests' turns go to it too
+        const owner = att?.role === "player" ? att.pid! : null;
+        if (!owner) return;
+        const sub = msg.sub === null ? null : cleanSub(msg.sub);
+        if (msg.sub !== null && !sub) throw new Refusal("That phone can't get turn alerts");
+        s.push ??= {};
+        if (sub) s.push[owner] = sub;
+        else delete s.push[owner];
+        return;
+      }
+      case "presence": {
+        if (!ws || !att || att.role !== "player") return;
+        ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), hidden: msg.hidden });
+        return;
+      }
       case "seat": {
         if (!ws || att?.role !== "player") return;
         if (!this.devicePlayers(att.pid!).includes(msg.pid)) throw new Refusal("That's not one of yours");
-        ws.serializeAttachment({ ...att, seat: msg.pid === att.pid ? undefined : msg.pid });
+        ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), seat: msg.pid === att.pid ? undefined : msg.pid });
         return;
       }
       case "rename": {
@@ -297,6 +331,14 @@ export class Room extends DurableObject<Env> {
     return { kind: "player", pid: seat };
   }
 
+  /** A phone player with this name whose phone is gone, to rejoin as. */
+  reclaim(name: string) {
+    const s = this.state!;
+    const conn = this.connectedSet();
+    const key = name.toLowerCase();
+    return Object.values(s.players).find((x) => !x.hostedBy && x.name.toLowerCase() === key && !conn.has(x.id));
+  }
+
   guestsOf(owner: string): string[] {
     const s = this.state!;
     return s.order.filter((id) => s.players[id]?.hostedBy === owner);
@@ -312,6 +354,7 @@ export class Room extends DurableObject<Env> {
     if (!s.players[pid]) return;
     this.game()?.onLeave?.(this.roomCtx(), s.game, pid);
     delete s.players[pid];
+    if (s.push) delete s.push[pid];
     s.order = s.order.filter((x) => x !== pid);
     if (s.vip === pid) s.vip = s.order.find((id) => !s.players[id].hostedBy) ?? null;
   }
@@ -374,6 +417,47 @@ export class Room extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(gameAt ? Math.min(gameAt, expireAt) : expireAt);
   }
 
+  /** Push "your turn" to sleeping phones the game has just started waiting on (src/push/turns.ts). */
+  pingTurns(waiting: Set<string>, exclude?: WebSocket) {
+    const s = this.state!;
+    const g = this.game();
+    const keys = vapidOf(this.env);
+    const log = (s.pushLog ??= { waiting: [], sent: {} });
+    const prev = new Set(log.waiting);
+    const changed = waiting.size !== prev.size || [...waiting].some((p) => !prev.has(p));
+    if (!changed) return;
+    log.waiting = [...waiting];
+    const subs = s.push ?? {};
+    if (!keys || !g || !Object.keys(subs).length) return;
+    const awake = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === exclude || ws.readyState !== 1) continue;
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role === "player" && !a.hidden) awake.add(a.pid!);
+    }
+    const now = Date.now();
+    const pings = turnPings({
+      players: s.players, game: g.title, now, prev, waiting,
+      subs: new Set(Object.keys(subs)),
+      away: new Set(Object.keys(subs).filter((p) => !awake.has(p))),
+      lastSent: log.sent,
+    });
+    for (const ping of pings) {
+      const sub = subs[ping.device];
+      log.sent[ping.device] = now;
+      const payload = { title: ping.title, body: ping.body, url: `/${s.code}`, tag: `turn-${s.code}` };
+      this.ctx.waitUntil(
+        sendPush(sub, payload, keys, { ttl: 90, topic: `turn-${s.code}` })
+          .then((r) => {
+            if (!r.ok && r.gone && s.push?.[ping.device] === sub) delete s.push[ping.device];
+            if (!r.ok) console.warn(`push: ${r.status} for ${ping.device}`);
+          })
+          .catch((e) => console.error("push failed", e)),
+      );
+    }
+    if (pings.length) void this.save();
+  }
+
   broadcast(exclude?: WebSocket) {
     const s = this.state;
     if (!s) return;
@@ -397,6 +481,7 @@ export class Room extends DurableObject<Env> {
     };
     const now = Date.now();
     const waiting = new Set(g?.waitingOn?.(ctx, s.game) ?? []);
+    this.pingTurns(waiting, exclude);
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude || ws.readyState !== 1) continue;
       const a = ws.deserializeAttachment() as Attachment;
