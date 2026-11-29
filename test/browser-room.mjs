@@ -1,0 +1,66 @@
+// A real room in real browsers: one TV and N phones joined by name. Shared by the e2e smoke test
+// and the how-to-play screenshot script (test/shots.mjs).
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+/** Opens a TV and joins `names` from phones. `errors` collects page errors from every screen. */
+export async function openRoom(base, names = ["Mia", "Leo", "Ava", "Sam"], { phoneScale = 1 } = {}) {
+  const errors = [];
+  // silent: no speech or sound out of the machine running the tests
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  const tv = await (await quiet(await browser.newContext({ viewport: { width: 1600, height: 900 } }))).newPage();
+  tv.on("pageerror", (e) => errors.push(`TV: ${e.message}`));
+  await tv.goto(base);
+  await tv.getByText("Host on this screen").click();
+  await tv.waitForURL(/\/host\/[A-Z]{4}$/);
+  const code = tv.url().split("/").pop();
+  const phones = [];
+  for (const n of names) {
+    const p = await (await quiet(await browser.newContext({ ...PHONE, deviceScaleFactor: phoneScale }))).newPage();
+    p.on("pageerror", (e) => errors.push(`${n}: ${e.message}`));
+    await p.goto(`${base}/${code}`);
+    await p.fill("#name", n);
+    await p.getByRole("button", { name: "Join!" }).click();
+    await p.getByText("You're in!").waitFor();
+    p.who = n;
+    phones.push(p);
+  }
+  return { browser, tv, phones, code, errors };
+}
+
+const hush = () => {
+  try { speechSynthesis.speak = (u) => setTimeout(() => u.onend?.(new Event("end")), 50); } catch {}
+  try { HTMLMediaElement.prototype.play = function () { return Promise.reject(new Error("muted in tests")); }; } catch {}
+};
+const quiet = async (ctx) => { await ctx.addInitScript(hush); return ctx; };
+
+export const gamePicker = (tv) => tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio");
+
+/** Picks a game in the TV lobby by its title. */
+export async function pickGame(tv, title) {
+  const card = gamePicker(tv).filter({ hasText: title }).first();
+  await card.click();
+  await tv.getByRole("button", { name: new RegExp(`^(Start ${escape(title)}|Need \\d+ players)$`) }).waitFor();
+}
+
+/** Sets a lobby option: the segmented control labelled `label` to the button reading `value`. */
+export async function setOpt(tv, label, value) {
+  await tv.getByRole("radiogroup", { name: label }).getByRole("radio", { name: String(value), exact: true }).click();
+}
+
+export async function startGame(tv) {
+  await tv.getByRole("button", { name: /^Start / }).click();
+  await tv.getByRole("button", { name: "Quit game" }).waitFor();
+}
+
+export async function quitGame(tv) {
+  await tv.getByRole("button", { name: "Quit game" }).click();
+  await tv.getByRole("button", { name: "Tap again to quit" }).click();
+  await tv.getByRole("button", { name: /^Start / }).waitFor();
+}
+
+export const text = (page) => page.evaluate(() => document.body.innerText);
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

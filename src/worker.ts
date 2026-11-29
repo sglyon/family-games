@@ -52,6 +52,8 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(req);
     }
 
+    // a missing screenshot or narration file is a 404, not the app (the narrator falls back to speech)
+    if (/\.(jpg|png|mp3)$/.test(path)) return new Response("not found", { status: 404 });
     if (req.method === "GET") return asset(html, "text/html; charset=utf-8");
     return new Response("not found", { status: 404 });
   },

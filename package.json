@@ -22,11 +22,13 @@
     "sim:hotcold": "node test/sim-hotcold.mjs",
     "sim:fictionary": "node test/sim-fictionary.mjs",
     "sim:twentyq": "node test/sim-twentyq.mjs",
+    "shots": "node test/shots.mjs",
     "sim:emoji": "node test/sim-emoji.mjs",
     "sim:rankit": "node test/sim-rankit.mjs",
     "sim:storychain": "node test/sim-storychain.mjs",
     "sim:wordchain": "node test/sim-wordchain.mjs",
-    "sim:simon": "node test/sim-simon.mjs"
+    "sim:simon": "node test/sim-simon.mjs",
+    "voices": "node scripts/voices.mjs"
   },
   "keywords": [],
   "author": "",
