@@ -17,6 +17,7 @@ import { rules as twentyq } from "./twentyq/howto";
 import { rules as twotruths } from "./twotruths/howto";
 import { rules as wouldyou } from "./wouldyou/howto";
 import { rules as emoji } from "./emoji/howto";
+import { rules as secretloc } from "./secretloc/howto";
 import { rules as rankit } from "./rankit/howto";
 import { rules as simon } from "./simon/howto";
 import { rules as storychain } from "./storychain/howto";
@@ -42,6 +43,7 @@ export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   wordchain,
   simon,
   emoji,
+  secretloc,
 };
 
 export type RuleId = keyof typeof RULES;
