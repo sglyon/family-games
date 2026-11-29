@@ -81,6 +81,9 @@ export const Model = Schema.Struct({
     sub: Schema.NullOr(PushSub), // this phone's push subscription, sent to every room it joins
     installHint: Schema.Boolean, // iPhone Safari: "Add to Home Screen" card
   }),
+  // a "live" act (a dial being dragged) waiting to go out; sends are spaced LIVE_MS apart
+  live: Schema.NullOr(P.GameAct),
+  liveBusy: Schema.Boolean,
 });
 export type Model = typeof Model.Type;
 
@@ -148,6 +151,10 @@ export const Message = defineMessageUnion({
   ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
   // the view builds the act from the current text; update sends it and clears the field
   SubmittedText: { key: Schema.String, act: P.ClientMsg, clear: Schema.optional(Schema.Array(Schema.String)) },
+  // a continuous control (a dial being dragged): keeps `value` under inputs[key] for this screen
+  // and sends `act` at most every LIVE_MS, always ending on the latest value, with no buzz
+  MovedLive: { key: Schema.String, value: Schema.String, act: P.GameAct },
+  FlushedLive: {},
   ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
   GotDoodleMessage: { message: Doodle.Message },
   ChangedMusicLevel: { level: Schema.Number },
@@ -281,6 +288,11 @@ const CreateRoom = Command.define("CreateRoom", {
   }).pipe(Effect.catch(() => Effect.succeed(Message.FailedCreateRoom()))),
 });
 const After = (name: string) => <M>(ms: number, msg: M) => Effect.sleep(Duration.millis(ms)).pipe(Effect.as(msg));
+const LIVE_MS = 90;
+const FlushLive = Command.define("FlushLive", {
+  messages: [Message.FlushedLive],
+  execute: After("live")(LIVE_MS, Message.FlushedLive()),
+});
 const ScheduleRetry = Command.define("ScheduleRetry", {
   args: { ms: Schema.Number },
   messages: [Message.ElapsedRetry],
@@ -457,7 +469,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
-    music: f.music, audioOn: false,
+    music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
   };
   // only phones get turn alerts; look up whether this one already said yes
@@ -680,6 +692,16 @@ export const update = (model: Model, message: Message): Ret =>
             commands: [send(act), ...phoneCue(model, "lockIn")],
           }
         : { model },
+    MovedLive: ({ key, value, act }) => {
+      const m = modifyFields(model, { inputs: (i) => ({ ...i, [key]: value }) });
+      return model.liveBusy
+        ? { model: modifyFields(m, { live: () => act }) }
+        : { model: modifyFields(m, { live: () => null, liveBusy: () => true }), commands: [send(act), FlushLive()] };
+    },
+    FlushedLive: () =>
+      model.live
+        ? { model: modifyFields(model, { live: () => null }), commands: [send(model.live), FlushLive()] }
+        : { model: modifyFields(model, { liveBusy: () => false }) },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
