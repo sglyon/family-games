@@ -26,8 +26,16 @@ const ctxOpts = (browserName, d) => {
   return o;
 };
 
-// Track every socket a page opens, so a "phone sleep" can drop them the way iOS does.
+// Track every socket a page opens, so a "phone sleep" can drop them the way iOS does. And keep
+// test browsers quiet: no read-aloud voice, no beeps (they ran on someone's Mac once).
 const SOCKET_SPY = () => {
+  try { if (window.speechSynthesis) window.speechSynthesis.speak = () => {}; } catch {}
+  try { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; } catch {}
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC) {
+    const Quiet = class extends AC { get destination() { const g = super.createGain(); g.gain.value = 0; return g; } };
+    window.AudioContext = Quiet; window.webkitAudioContext = Quiet;
+  }
   const Real = window.WebSocket;
   window.__sockets = [];
   window.WebSocket = class extends Real {
@@ -126,7 +134,8 @@ export class Harness {
     await tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio", { name: title, exact: true }).click();
     if (teams) await tv.getByRole("radiogroup", { name: "Teams" }).getByRole("radio", { name: String(teams), exact: true }).click();
     for (const [label, v] of Object.entries(opts)) {
-      const r = tv.getByRole("radiogroup", { name: label, exact: true }).getByRole("radio", { name: String(v), exact: true });
+      // .last(): a game's own option can share a label with the lobby's (Trivia's "Teams")
+      const r = tv.getByRole("radiogroup", { name: label, exact: true }).last().getByRole("radio", { name: String(v), exact: true });
       await r.click();
       await r.and(tv.locator("[aria-checked=true]")).waitFor();
     }
@@ -166,7 +175,11 @@ export class Harness {
   untilTv(pred, ms, what) { return this.until(() => this.tvg && pred(this.tvg) && this.tvg, ms, what); }
 
   /** The game view player `pl` sees, switching their phone to them if it carries several players. */
-  async view(pl) { await this.as(pl); return pl.screen.game; }
+  async view(pl, pred) {
+    await this.as(pl);
+    if (pred) await this.until(() => pl.screen.seat === pl.pid && pl.screen.game && pred(pl.screen.game), 12_000, `for ${pl.name}'s phone to catch up`);
+    return pl.screen.game;
+  }
 
   /** Make `pl`'s phone play as `pl` (guests share a phone) and return the page. */
   async as(pl) {
@@ -206,8 +219,10 @@ export class Harness {
   // ---------- secrets ----------
   /** `text` is secret to `owners` (player names, or "tv") until reveal(text). Every frame and the
    *  page text of every other screen is checked from now on. */
-  guard(text, owners, why = "") {
-    const g = { text, owners: new Set(owners.map((o) => (o === "tv" ? "tv" : this.p(o).pid))), why: why || text,
+  guard(text, owners, why = "", { when } = {}) {
+    // `when(gameView)`: the moment it goes public. The first frame where it holds lifts the guard,
+    // so a reveal that lands on one screen a beat before another isn't a leak.
+    const g = { text, when, owners: new Set(owners.map((o) => (o === "tv" ? "tv" : this.p(o).pid))), why: why || text,
       wire: JSON.stringify(text).slice(1, -1), re: new RegExp(`(^|[^\\p{L}\\p{N}])${esc(text)}([^\\p{L}\\p{N}]|$)`, "iu") };
     this.guards.push(g);
     for (const s of this.screens) if (s.state) this.checkFrame(s, JSON.stringify(s.state), s.state, [g]);
@@ -216,9 +231,11 @@ export class Harness {
   reveal(text) { this.guards = this.guards.filter((g) => g.text !== text); }
   revealAll() { this.guards = []; }
   allowed(screen, g) { return screen === this.tv ? g.owners.has("tv") : g.owners.has(screen.seat); }
-  checkFrame(screen, raw, _m, guards = this.guards) {
+  checkFrame(screen, raw, m, guards = this.guards) {
+    for (const g of guards) if (g.when && m.game && g.when(m.game)) this.reveal(g.text);
     for (const g of guards)
-      if (!this.allowed(screen, g) && raw.includes(g.wire))
+      if (this.guards.includes(g))
+        if (!this.allowed(screen, g) && raw.includes(g.wire))
         this.failure ??= new PlayError(`LEAK: "${g.why}" reached ${screen === this.tv ? "the TV" : `${screen.label}'s phone (as ${this.nameOf(screen.seat)})`} before the reveal`);
   }
   /** Check the rendered text of every screen against the live guards (the wire check is continuous). */

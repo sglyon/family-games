@@ -33,7 +33,7 @@ if (!drivers.length) { console.error(`no drivers match ${only.join(" ")}`); proc
 
 const results = [];
 for (const bName of browsers) {
-  const browser = await pw[bName].launch();
+  const browser = await pw[bName].launch(bName === "chromium" ? { args: ["--mute-audio"] } : {});
   console.log(`\n=== ${bName} · TV ${tvKind} · ${drivers.length} games · ${base}`);
   const queue = [...drivers];
   const worker = async () => {
