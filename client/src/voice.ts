@@ -95,7 +95,8 @@ const sources = (line: Line): string[] => {
   const out: string[] = [];
   if (line.recorded) out.push(serverUrl(line.recorded));
   const room = roomCode();
-  if (room && line.text.trim()) out.push(serverUrl(liveVoiceUrl(room, line.text)));
+  // outside a room only Teach me lines (which carry a recording path) can be spoken live
+  if (line.text.trim() && (room || line.recorded)) out.push(serverUrl(liveVoiceUrl(room, line.text)));
   return out;
 };
 

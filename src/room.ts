@@ -4,6 +4,7 @@ import { GAMES } from "./games";
 import { Option } from "effect";
 import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } from "./protocol";
 import { Refusal } from "./kit/refusal";
+import { syncReply } from "./kit/timesync";
 import { pickOne, rid, shuffleInPlace } from "./kit/rng";
 import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 import { cleanSub, send as sendPush, type VapidKeys } from "./push/webpush";
@@ -137,10 +138,13 @@ export class Room extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     const s = this.state;
     if (!s) { ws.close(4004, "room gone"); return; }
+    const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    const time = syncReply(text, Date.now()); // clock sync: answer this socket alone, nothing changes
+    if (time) { ws.send(time); return; }
     const att = ws.deserializeAttachment() as Attachment;
     if (att.role === "player" && !s.players[att.pid!]) { ws.close(4003, "removed"); return; }
     const actor = this.actorOf(att);
-    const json = decodeEnvelope(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    const json = decodeEnvelope(text);
     if (Option.isNone(json) || !isEnvelope(json.value)) return; // not an action: drop it
     const g = this.game();
     try {

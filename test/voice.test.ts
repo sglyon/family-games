@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { liveVoiceUrl } from "../src/kit/howto";
-import { handleVoice, voiceKey, type VoiceEnv } from "../src/voice";
+import { RULES } from "../src/games/howto";
+import { teachScript } from "../src/kit/howto";
+import { handleVoice, isTeachLine, voiceKey, type VoiceEnv } from "../src/voice";
 
 const bucket = () => {
   const m = new Map<string, ArrayBuffer>();
@@ -51,6 +53,13 @@ describe("TV voice endpoint", () => {
     const no = async () => false;
     expect((await run(env, "Something new", { f: o.f, ticket: no })).status).toBe(429);
     expect((await run(env, "Yes!", { f: o.f, ticket: no })).status).toBe(200);
+  });
+
+  it("knows the Teach me lines, which may be spoken outside a room", () => {
+    const line = teachScript(RULES.wouldyou)[0].say;
+    expect(isTeachLine(line)).toBe(true);
+    expect(isTeachLine(`  ${line}  `)).toBe(true);
+    expect(isTeachLine("Say something rude")).toBe(false);
   });
 
   it("says no without a key, a stale voice tag, or too much text", async () => {

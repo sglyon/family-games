@@ -98,7 +98,7 @@ describe("every game says who it is waiting on", async () => {
   const { GAMES } = await import("../src/games");
   const { fakeRoom } = await import("../src/kit/testing");
   // the buzzer and reflex games move too fast for a push to help
-  const realtime = new Set(["trivia", "simon", "wordchain"]);
+  const realtime = new Set(["trivia", "simon", "wordchain", "freeze"]);
   for (const g of Object.values(GAMES)) {
     if (realtime.has(g.id)) continue;
     it(`${g.title} reports waiters among its players`, () => {

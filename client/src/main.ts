@@ -16,6 +16,9 @@ import { speakScript } from "./speech";
 import * as Music from "./music";
 import { playPhoneCue, setPhoneSound, type PhoneCue } from "./phone-sound";
 import { setEffectsMuted } from "./sound";
+import * as Clock from "./clock";
+import * as Floor from "./music/floor";
+import { stampAct } from "../../src/kit/timesync";
 import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
@@ -194,11 +197,14 @@ class Pipe {
   private sink: ((e: SocketEvent) => void) | null = null;
   private backlog: SocketEvent[] = [];
   constructor(readonly ws: WebSocket) {
+    let stopSync = () => {};
+    ws.addEventListener("open", () => { stopSync = Clock.startSync(ws); });
     ws.addEventListener("message", (e) => {
+      if (Clock.serverClock.take(String(e.data), Date.now())) return; // a clock sync reply
       const m = P.decodeServerMsg(String(e.data));
       if (Option.isSome(m)) this.emit({ kind: "msg", msg: m.value, at: Date.now() });
     });
-    ws.addEventListener("close", (e) => this.emit({ kind: "close", code: e.code, reason: e.reason }));
+    ws.addEventListener("close", (e) => { stopSync(); this.emit({ kind: "close", code: e.code, reason: e.reason }); });
   }
   private emit(e: SocketEvent) {
     if (this.sink) this.sink(e);
@@ -254,7 +260,7 @@ const SendJson = Command.define("SendJson", {
       Effect.flatMap((pipe) =>
         Effect.sync(() => {
           if (pipe.ws.readyState !== WebSocket.OPEN) return Message.FailedSend();
-          pipe.ws.send(json);
+          pipe.ws.send(stampAct(json, Clock.serverNow()));
           return Message.Completed();
         }),
       ),
@@ -343,6 +349,23 @@ const Speak = Command.define("Speak", {
   args: { text: Schema.String },
   messages: [Message.Completed],
   execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
+});
+const DanceFloor = Command.define("DanceFloor", {
+  args: {
+    song: Schema.NullOr(Schema.Struct({ key: Schema.String, track: Schema.Number, tempo: Schema.Number, startAt: Schema.Number, stopAt: Schema.Number })),
+    warm: Schema.Boolean, // with no song: render the dance songs ahead of time too
+    offset: Schema.Number,
+  },
+  messages: [Message.Completed],
+  execute: ({ song, warm, offset }) =>
+    Effect.sync(() => {
+      if (song) void Floor.dance({ ...song, startAt: song.startAt - offset, stopAt: song.stopAt - offset });
+      else {
+        Floor.silence();
+        if (warm) Floor.warmFloor();
+      }
+      return Message.Completed();
+    }),
 });
 const PlaySting = Command.define("PlaySting", {
   args: { sting: Schema.Literals(["reveal", "fanfare"]) },
@@ -532,7 +555,7 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
  *  offset converts server-clock times to this device's clock. */
 const cues = (m: Model, prev: P.State | null, next: P.State, offset: number): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
-  if (!g) return [];
+  if (!g) return pg && m.route._tag === "Host" ? [DanceFloor({ song: null, warm: false, offset: 0 })] : []; // game over: stop any dance floor
   // a phone carrying guests buzzes when one of them is newly up (the game buzzes for the seat itself)
   const d = next.device;
   const was = new Set(prev?.device?.waiting ?? []);
@@ -559,6 +582,7 @@ const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number)
       case "speak": return [SpeakScript({ lines: c.lines, offset })];
       case "sting": return onTv ? [PlaySting({ sting: c.sting })] : [];
       case "phone": return onTv ? [] : [PhoneSound({ cue: c.cue, quiet: ui?.quietPhone === true })];
+      case "floor": return onTv ? [DanceFloor({ song: c.song, warm: !c.song, offset })] : [];
     }
   });
   return sting ? [...commands, PlaySting({ sting })] : commands;
@@ -581,11 +605,11 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         inputs: (i) => (swapped ? { ...(m.stash[seat] ?? {}) } : i),
         stash: (st) => (swapped ? { ...st, [was]: { ...m.inputs } } : st),
         server: () => msg,
-        offset: () => msg.now - at,
+        offset: () => Clock.offsetOr(msg.now - at),
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
       });
-      return { model, commands: cues(m, m.server, msg, msg.now - at) };
+      return { model, commands: cues(m, m.server, msg, Clock.offsetOr(msg.now - at)) };
     }
     case "error":
       return withToast(m, msg.msg, [Buzz({ pattern: [80] })]);

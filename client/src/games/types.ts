@@ -16,7 +16,9 @@ export type Cue =
   | { readonly kind: "say"; readonly text: string } // read one line aloud now
   | { readonly kind: "speak"; readonly lines: ReadonlyArray<{ readonly text: string; readonly at: number }> } // lines at server-clock times
   | { readonly kind: "sting"; readonly sting: StingKind } // a musical one-shot on the TV
-  | { readonly kind: "phone"; readonly cue: PhoneCue }; // a subtle sound + haptic on phones (see phone-sound.ts)
+  | { readonly kind: "phone"; readonly cue: PhoneCue } // a subtle sound + haptic on phones (see phone-sound.ts)
+  // dance-floor music on the TV that stops dead at a server-clock instant (music/floor.ts); null stops it now
+  | { readonly kind: "floor"; readonly song: { readonly key: string; readonly track: number; readonly tempo: number; readonly startAt: number; readonly stopAt: number } | null };
 export interface CueCtx { onTv: boolean; me: P.PlayerView | null; state: P.State }
 
 export interface GameUi<V extends P.GameView> {

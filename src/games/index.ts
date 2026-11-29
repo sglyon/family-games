@@ -20,8 +20,11 @@ import { WordChain } from "./wordchain";
 import { Simon } from "./simon";
 import { SecretLoc } from "./secretloc";
 import { AgentGrid } from "./agentgrid";
+import { Freeze } from "./freeze";
+import { HotPotato } from "./hotpotato";
 import { MindDial } from "./minddial";
 import { PhotoHunt } from "./photohunt";
+import { Bingo } from "./bingo";
 
 /** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
@@ -46,6 +49,9 @@ export const GAMES: Record<string, GameModule> = {
   [EmojiRiddles.id]: EmojiRiddles,
   [SecretLoc.id]: SecretLoc,
   [AgentGrid.id]: AgentGrid,
+  [Freeze.id]: Freeze,
+  [HotPotato.id]: HotPotato,
   [MindDial.id]: MindDial,
   [PhotoHunt.id]: PhotoHunt,
+  [Bingo.id]: Bingo,
 };
