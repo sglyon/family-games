@@ -15,6 +15,7 @@ Live: https://family-games.sglyon.workers.dev
 - **Doodle Relay** (playable, 3 to 30+ players): everyone picks a picture card (or writes their own) and draws it on their phone. Each sketchbook then moves one seat: the next player guesses the drawing in words, the next draws that guess, and so on until it has been around the crew. Big rooms split into crews of up to the "pages per book" option, all moving in lockstep. Then the TV shows each sketchbook page by page (drawings replay stroke by stroke) while phones send 😂 😍 😮, and the end screen shows the crowd's favorites and how every book started and ended. No reading needed: starter cards and guesses can be picked from pictures. Options: timer (or none, with a Hurry up button), pages per book, simple or silly cards.
 - **Odd One Out** (playable, 3+ players): every phone privately shows the same secret word (with a picture) except the odd one out, who sees "You're the odd one out" plus a category hint, or, with the "close word" option, a similar word and no idea they're odd. Players take turns saying one clue word out loud while the TV runs the order and the timer; then everyone votes on their phone. A caught odd one can still steal points by picking the secret word from six pictures. Big rooms get more odd ones (1 up to 8 players, 2 up to 16, then 3) and a single lap of clues. Secrets are filtered per socket on the server, so the TV and other phones never receive them until the reveal. Options: odd one's card, seconds per clue, odd ones, rounds.
 - **Would You Rather** (playable, 3+ players): the TV shows two sides (with pictures, read aloud). On your phone you tap the side you'd pick, then tap the side you think MOST people picked. When everyone is in (or the clock runs out), the TV splits the family into two piles of avatars and the bigger pile gets the ribbon. A right guess about the majority scores a point; on a perfect tie every guess counts. Nobody, including the TV, sees anyone's pick before the reveal. 80 built-in questions; the host can swap one that doesn't fit. Options: questions, seconds (or no clock), read aloud.
+- **Categories** (playable, 2 to 30+ players): the TV rolls a letter and deals a list of categories ("An animal", "Something cold"…). Everyone writes one answer per category on their phone before the spinner runs out. Then the TV goes through the list one category at a time with every answer on screen: matching answers merge ("The Bears" = "bear"), answers that don't start with the letter are struck, and anyone can thumbs-down an answer on their phone (more than half of the other players strikes it). The host or helper can tap any answer to strike or keep it. Only answers nobody else gave score. Options: easy / mixed / tricky categories, how many, clock (or none), rounds, "same answers score" (unique 2, same 1), read aloud.
 
 ## How it works
 
@@ -59,7 +60,6 @@ On the client, `client/src/ui.ts` has the shared view pieces: the spinner timer 
 
 How the next games map onto the kit:
 
-- **Categories**: a letter and a list; one `Collect` window per round (answers per category, on a `Clock`), then a review phase where `normalize`/`sameText` find duplicates (unique answers score) and the helper can strike bad ones; `Scores.standings` at the end.
 - **Would You Rather**: one `Collect` window holding `{ pick, guessMajority }`; `Ballots.tally` for the split, points for predicting the majority.
 - **Fictionary**: two windows in a row, fake definitions then votes (`Collect` of definition ids, refusing your own); `Ballots.tally` per definition, points for fooling people and for finding the real one.
 - **Twenty Questions (team mode)**: `TeamTurns` picks the answerer, a `Clock` per turn, a question counter in the domain, team scores with `Scores.perTeam`.
@@ -73,6 +73,7 @@ npm run sim            # full Name Game, Charades and Doodle Relay against the d
 npm run sim:oddoneout  # a full game of Odd One Out against the dev server
 npm run sim:familygame # a full round of Who Said It? against the dev server
 npm run sim:wouldyou   # a full game of Would You Rather (pass a player count, e.g. 30, as the 2nd arg)
+npm run sim:categories # two rounds of Categories against the dev server (sheets stay secret, vetoes, scoring)
 npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
