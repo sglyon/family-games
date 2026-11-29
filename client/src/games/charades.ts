@@ -205,6 +205,7 @@ const helper = (m: Model, h: H, s: P.State, g: V): Html[] => {
 
 export const CharadesUi: GameUi<V> = {
   cues: turnCues,
+  tracks: { think: "wagon" }, // acting turns get the funk
   piece: (h, size) => deckPiece(h, size, "gi"),
   lobbyOpts: (h, o, opt) => [
     seg(h, "Cards", ["easy", "mix", "hard"], o.deck, opt("deck"), (v) => ({ easy: "Easy", mix: "Mixed", hard: "Tricky" })[String(v)] ?? String(v)),

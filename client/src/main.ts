@@ -13,6 +13,7 @@ import * as Pad from "./games/doodle/pad";
 import * as Doodle from "./games/doodle/state";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
+import * as Music from "./music";
 import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
@@ -66,6 +67,8 @@ export const Model = Schema.Struct({
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
   arms: Schema.Number, // counts arming taps, so an older tap's timer can't disarm a newer one
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
+  music: Schema.Struct({ level: Schema.Number, muted: Schema.Boolean }), // TV background music, remembered per screen
+  audioOn: Schema.Boolean, // the browser has let sound out (Safari waits for a tap)
 });
 export type Model = typeof Model.Type;
 
@@ -78,6 +81,7 @@ export const Flags = Schema.Struct({
   playerToken: Schema.NullOr(Schema.String),
   avatar: Schema.String,
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]),
+  music: Schema.Struct({ level: Schema.Number, muted: Schema.Boolean }),
 });
 export type Flags = typeof Flags.Type;
 
@@ -124,6 +128,9 @@ export const Message = defineMessageUnion({
   SubmittedText: { key: Schema.String, act: P.ClientMsg, clear: Schema.optional(Schema.Array(Schema.String)) },
   ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
   GotDoodleMessage: { message: Doodle.Message },
+  ChangedMusicLevel: { level: Schema.Number },
+  ClickedMusicToggle: {},
+  UnlockedAudio: {},
   ClickedHome: {},
   FailedSend: {},
   Completed: {},
@@ -287,6 +294,16 @@ const Speak = Command.define("Speak", {
   messages: [Message.Completed],
   execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
 });
+const PlaySting = Command.define("PlaySting", {
+  args: { sting: Schema.Literals(["reveal", "fanfare"]) },
+  messages: [Message.Completed],
+  execute: ({ sting }) => Effect.sync(() => (Music.playSting(sting), Message.Completed())),
+});
+const SaveMusic = Command.define("SaveMusic", {
+  args: { level: Schema.Number, muted: Schema.Boolean },
+  messages: [Message.Completed],
+  execute: (music) => Effect.sync(() => (storage.set("fg:music", music), Message.Completed())),
+});
 const Hush = Command.define("Hush", {
   args: {},
   messages: [Message.Completed],
@@ -368,6 +385,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
+    music: f.music, audioOn: false,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -423,15 +441,21 @@ const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number)
   const onTv = m.route._tag === "Host";
   if (g.kind === "thinkingcap") return pg?.kind === "thinkingcap" ? Cap.cues(onTv, next.me?.id ?? null, pg, g) : [];
   const before = pg && pg.kind === g.kind ? pg : null;
-  const list = uiForId(g.kind)?.cues?.(before, g, { onTv, me: next.me, state: next }) ?? [];
-  return list.map((c) => {
+  const ui = uiForId(g.kind);
+  const list = ui?.cues?.(before, g, { onTv, me: next.me, state: next }) ?? [];
+  const custom = onTv && ui?.sting ? ui.sting(before, g) : undefined;
+  const sting = !onTv ? null : custom === undefined ? Music.stingFor(before, g as { phase: string }) : custom;
+  type Cmd = NonNullable<Ret["commands"]>[number];
+  const commands = list.flatMap((c): Cmd[] => {
     switch (c.kind) {
-      case "beep": return Beep({ freq: c.freq, dur: c.dur, wave: c.wave, vol: c.vol });
-      case "buzz": return Buzz({ pattern: c.pattern });
-      case "say": return Speak({ text: c.text });
-      case "speak": return SpeakScript({ lines: c.lines, offset });
+      case "beep": return [Beep({ freq: c.freq, dur: c.dur, wave: c.wave, vol: c.vol })];
+      case "buzz": return [Buzz({ pattern: c.pattern })];
+      case "say": return [Speak({ text: c.text })];
+      case "speak": return [SpeakScript({ lines: c.lines, offset })];
+      case "sting": return onTv ? [PlaySting({ sting: c.sting })] : [];
     }
   });
+  return sting ? [...commands, PlaySting({ sting })] : commands;
 };
 
 const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
@@ -564,7 +588,30 @@ export const update = (model: Model, message: Message): Ret =>
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
     GotDoodleMessage: ({ message }) => foldDoodle(model, message),
+    ChangedMusicLevel: ({ level }) => {
+      const music = { level: Math.max(0, Math.min(1, level)), muted: level <= 0 };
+      return { model: modifyFields(model, { music: () => music }), commands: [SaveMusic(music)] };
+    },
+    ClickedMusicToggle: () => {
+      const music = { level: model.music.level > 0 ? model.music.level : 0.6, muted: !model.music.muted };
+      return { model: modifyFields(model, { music: () => music }), commands: [SaveMusic(music)] };
+    },
+    UnlockedAudio: () => ({ model: modifyFields(model, { audioOn: () => true }) }),
   });
+
+// ---------- MUSIC (TV only) ----------
+
+/** What the TV should be playing for this model. */
+export const musicOf = (m: Model): Music.Music => {
+  const s = m.server;
+  if (m.route._tag !== "Host" || !s) return { bed: "off", intensity: 0 };
+  const g = s.game;
+  if (!s.room.gameId || !g) return { bed: "lobby", intensity: 0 };
+  const ui = uiForId(g.kind);
+  const x = ui?.music?.(g, m.now) ?? Music.bedFor(g as { phase: string }, m.now);
+  const own = x.bed === "off" ? undefined : ui?.tracks?.[x.bed];
+  return x.track || !own ? x : { ...x, track: own };
+};
 
 // ---------- SUBSCRIPTIONS ----------
 
@@ -636,6 +683,41 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
         down
           ? Stream.merge(Stream.fromEventListener(window, "pointerup"), Stream.fromEventListener(window, "pointercancel")).pipe(
               Stream.map(() => Message.GotDoodleMessage({ message: Doodle.Message.GotPadMessage({ message: Pad.Message.LiftedPen() }) })),
+            )
+          : Stream.empty,
+    },
+  ),
+  // TV music: the bed follows the model; a change here re-runs this effect, nothing comes back.
+  music: entry(
+    { tv: Schema.Boolean, bed: Schema.String, track: Schema.String, step: Schema.Number, level: Schema.Number, muted: Schema.Boolean },
+    {
+      modelToDependencies: (m) => {
+        const x = musicOf(m);
+        return { tv: m.route._tag === "Host", bed: x.bed, track: x.track ?? "", step: Math.round(x.intensity * 10), level: m.music.level, muted: m.music.muted };
+      },
+      dependenciesToStream: ({ tv, bed, track, step, level, muted }) =>
+        !tv
+          ? Stream.empty
+          : Stream.fromEffect(
+              Effect.sync(() => {
+                Music.warmUp();
+                Music.setVolume(level, muted);
+                Music.setBed({ bed: bed as Music.Bed, intensity: step / 10, track: track || undefined });
+              }),
+            ).pipe(Stream.drain),
+    },
+  ),
+  // Safari (and iPad) keep sound off until a tap; tell the TV when it's on so the hint goes away.
+  audioUnlock: entry(
+    { waiting: Schema.Boolean },
+    {
+      modelToDependencies: (m) => ({ waiting: m.route._tag === "Host" && !m.audioOn }),
+      dependenciesToStream: ({ waiting }) =>
+        waiting
+          ? Stream.tick(Duration.millis(400)).pipe(
+              Stream.filter(() => Music.audioUnlocked()),
+              Stream.take(1),
+              Stream.map(() => Message.UnlockedAudio()),
             )
           : Stream.empty,
     },

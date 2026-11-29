@@ -80,6 +80,17 @@ How the next games map onto the kit:
 - **Twenty Questions** (built, `src/games/twentyq/`): `TeamTurns` picks the answerer, an optional `Clock` per round, a question counter in the domain, team scores per team.
 - **Fictionary**: two windows in a row, fake definitions then votes (`Collect` of definition ids, refusing your own); `Ballots.tally` per definition, points for fooling people and for finding the real one.
 
+## Background music (TV only)
+
+`client/src/music/` is a small 1970s house band written in Web Audio: instruments in `synth.ts`, the songbook (looping beds and one-shot stings) in `tracks.ts`, and `player.ts`, which renders each loop once, offline, into a seamless buffer and loops it under a tiny live chain (fader, duck, volume). No sample files, no licenses.
+
+- **What plays**: `music/moods.ts` picks a bed from the game state: `think` during play, `tense` (a countdown that builds) over the last 15 s of a clock of 25 s or more, `night` for Moonlight Village's night, `lobby` in the lobby and after game over. Stings fire on a phase change into `reveal`/`verdict`/`roundOver` (reveal) or a game-over phase (fanfare).
+- **Variety**: each bed and sting rotates through a pool in `music/index.ts` (`POOLS`, Spencer's picks first).
+- **Per game**: a `GameUi` can set `tracks: { think: "wheel" }` for its own theme, `music(g, now)` to choose the bed, `sting(prev, next)` to change or silence stings (null), or emit a `{ kind: "sting" }` cue.
+- **Ducking**: anything said through `voice.ts` (and browser speech) ducks the band; other sounds can call `duckMusic()`.
+- **Adding a track**: write a `Track` in `tracks.ts` (a chord chart and a `step` function per 16th note), add it to a pool, then `npm run e2e:music` renders every loop and sting in Chromium and checks for clipping and background-level loudness.
+- The TV lobby has mute and volume (remembered per screen); in a game the footer has a mute. Safari keeps sound off until the first tap, so the lobby says "Tap anywhere for music" until then.
+
 ## Develop
 
 ```sh
@@ -104,6 +115,7 @@ npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
 npm run e2e:smoke -- http://localhost:8787         # browser: start and quit every game (TV + 4 phones)
+npm run e2e:music      # render every background-music loop and sting in a browser, check levels
 npm run shots -- http://localhost:8787 [id ...]    # redo the how-to-play phone screenshots (public/rules/<id>/)
 npm run voices [-- id ...]                         # record new or changed "Teach me" narration (OpenAI key needed)
 npm run deploy         # wrangler deploy
