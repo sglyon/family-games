@@ -60,7 +60,7 @@ for (const bName of browsers) {
       } catch (e) {
         const err = h.failure ?? e;
         results.push({ b: bName, id: d.id, ok: false, err: err.message });
-        console.log(`FAIL ${d.id}: ${err.message.split("\n")[0]}`);
+        console.log(`FAIL ${d.id}: ${verbose ? err.message : err.message.split("\n")[0]}`);
         if (!verbose) console.log(lines.slice(-6).map((l) => `     ${l}`).join("\n"));
         if (process.env.PLAY_SHOTS) {
           await h.tv?.page.screenshot({ path: `${process.env.PLAY_SHOTS}/${bName}-${d.id}-tv.png` }).catch(() => {});

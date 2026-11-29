@@ -154,6 +154,7 @@ npm run e2e:smoke -- http://localhost:8787         # browser: start and quit eve
 npm run e2e:play                                   # optional, slower: play every game to the end in Chromium (TV + 4 phones + a guest)
 npm run e2e:play -- --browser=webkit wouldyou      # WebKit (iPhone/iPad Safari engine; `npx playwright install webkit` once), one game
 npm run e2e:play -- --latency=120 --jobs=4         # through a slow-network proxy; also: --tv=desktop, --verbose, a base URL
+npm run e2e:play -- https://family-games.sglyon.workers.dev --latency=60 rankit   # the live site, through the same proxy
 npm run e2e:pwa -- http://localhost:8787           # browser: manifest, service worker, offline, update pill, iPhone tip, push plumbing
 npm run e2e:music      # render every background-music loop and sting in a browser, check levels
 npm run shots -- http://localhost:8787 [id ...]    # redo the how-to-play phone screenshots (public/rules/<id>/)

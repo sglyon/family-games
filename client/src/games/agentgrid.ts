@@ -273,7 +273,8 @@ const cluePad = (m: Model, h: H, g: V): [Html[], Html[]] => {
   return [
     [
       typed
-        ? h.form([h.Class("ag-clueform"), h.OnSubmit(Message.SubmittedText({ key: WORD_KEY, act }))], [
+        ? // "done" on the keyboard sends only a finished clue; before a count is picked it just keeps the word
+        h.form([h.Class("ag-clueform"), h.OnSubmit(ready ? Message.SubmittedText({ key: WORD_KEY, act, clear: [COUNT_KEY] }) : Message.Completed())], [
             h.input([
               h.Id("ag-word"), h.Class("field"), h.Value(word), h.OnInput((value) => Message.ChangedText({ key: WORD_KEY, value, max: 24 })),
               h.Placeholder("One word"), h.Maxlength(24), h.Autocomplete("off"), h.EnterKeyHint("done"), h.AriaLabel("Your clue word"),
@@ -290,7 +291,7 @@ const cluePad = (m: Model, h: H, g: V): [Html[], Html[]] => {
     ],
     [
       h.button(
-        [h.Class("btn go xl block"), h.Type("button"), h.Disabled(!ready), h.OnClick(Message.SubmittedText({ key: typed ? WORD_KEY : COUNT_KEY, act }))],
+        [h.Class("btn go xl block"), h.Type("button"), h.Disabled(!ready), h.OnClick(Message.SubmittedText({ key: typed ? WORD_KEY : COUNT_KEY, act, clear: [WORD_KEY, COUNT_KEY] }))],
         [icon(h, "talk"), "Give clue"],
       ),
     ],

@@ -12,7 +12,8 @@ export default {
       answers[emoji] = { answer, writer: pl };
       h.guard(answer, [pl.name], `${pl.name}'s riddle answer`, {
         when: (g) => g.phase === "reveal" && g.riddle?.emoji === emoji,
-        fine: (g) => g.me.choices?.some((c) => c.toLowerCase() === answer.toLowerCase()), // asking for the four choices shows it among them
+        // asking for the four choices shows it among them; a writer's ideas can name it by chance
+        fine: (g) => [...(g.me.choices ?? []), ...(g.me.ideas ?? [])].some((c) => c.toLowerCase() === answer.toLowerCase()),
       });
       const page = await h.as(pl);
       await page.getByLabel("Your emoji riddle").fill(emoji);
