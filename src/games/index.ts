@@ -8,6 +8,7 @@ import { OddOneOut } from "./oddoneout";
 import { ThinkingCap } from "./thinkingcap";
 import { Trivia } from "./trivia";
 import { WouldYouRather } from "./wouldyou";
+import { TwentyQ } from "./twentyq";
 
 /** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
@@ -20,4 +21,5 @@ export const GAMES: Record<string, GameModule> = {
   [DoodleRelay.id]: DoodleRelay,
   [OddOneOut.id]: OddOneOut,
   [WouldYouRather.id]: WouldYouRather,
+  [TwentyQ.id]: TwentyQ,
 };
