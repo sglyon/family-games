@@ -7,6 +7,7 @@ import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } 
 import { NameGameUi } from "./namegame";
 import { TriviaUi } from "./trivia/view";
 import { OddOneOutUi } from "./oddoneout/view";
+import { TwoTruthsUi } from "./twotruths";
 import { WouldYouUi } from "./wouldyou/view";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
@@ -65,6 +66,7 @@ export const GAME_UIS: GameUis = {
   trivia: TriviaUi,
   doodle: DoodleUi,
   oddoneout: OddOneOutUi,
+  twotruths: TwoTruthsUi,
   wouldyou: WouldYouUi,
   categories: CategoriesUi,
 };
