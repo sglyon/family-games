@@ -20,8 +20,10 @@
     "sim:categories": "node test/sim-categories.mjs",
     "sim:hotcold": "node test/sim-hotcold.mjs",
     "sim:fictionary": "node test/sim-fictionary.mjs",
-    "sim:simon": "node test/sim-simon.mjs",
-    "sim:twentyq": "node test/sim-twentyq.mjs"
+    "sim:twentyq": "node test/sim-twentyq.mjs",
+    "sim:rankit": "node test/sim-rankit.mjs",
+    "sim:storychain": "node test/sim-storychain.mjs",
+    "sim:simon": "node test/sim-simon.mjs"
   },
   "keywords": [],
   "author": "",

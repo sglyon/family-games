@@ -12,6 +12,8 @@ import { TwoTruthsUi } from "./twotruths";
 import { WouldYouUi } from "./wouldyou/view";
 import { HotColdUi } from "./hotcold";
 import { TwentyQUi } from "./twentyq";
+import { RankItUi } from "./rankit";
+import { StoryChainUi } from "./storychain";
 import { SimonUi } from "./simon";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
@@ -76,6 +78,8 @@ export const GAME_UIS: GameUis = {
   categories: CategoriesUi,
   hotcold: HotColdUi,
   fictionary: FictionaryUi,
+  rankit: RankItUi,
+  storychain: StoryChainUi,
   simon: SimonUi,
 };
 

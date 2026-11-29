@@ -13,6 +13,8 @@ import { Trivia } from "./trivia";
 import { TwoTruths } from "./twotruths";
 import { WouldYouRather } from "./wouldyou";
 import { TwentyQ } from "./twentyq";
+import { RankIt } from "./rankit";
+import { StoryChain } from "./storychain";
 import { Simon } from "./simon";
 
 /** Every game the lobby offers, in picker order. */
@@ -31,5 +33,7 @@ export const GAMES: Record<string, GameModule> = {
   [Categories.id]: Categories,
   [HotCold.id]: HotCold,
   [Fictionary.id]: Fictionary,
+  [RankIt.id]: RankIt,
+  [StoryChain.id]: StoryChain,
   [Simon.id]: Simon,
 };
