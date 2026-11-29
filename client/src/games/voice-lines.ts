@@ -19,6 +19,8 @@ import { answerLine } from "./hotcold";
 import { numberOneLine } from "./rankit";
 import { READY_LINE, callLine, winnersLine } from "./simon";
 import { POP_LINES } from "./hotpotato";
+import * as Bingo from "./bingo";
+import { DECKS as BINGO_DECKS, picturesOf as bingoPictures } from "../../../src/games/bingo/deck";
 import { ANSWER } from "./twentyq";
 import { chainLine } from "./wordchain";
 import { AG_LINES, HIT_LINES, foundLine, theirsLine, wonLine } from "./agentgrid";
@@ -61,5 +63,12 @@ export const voiceLines = (): Record<string, string[]> => {
     hotpotato: [...PICTURES.map((c) => tapLine(c.a)), ...SAY.map((p) => sayLine(p.a)), ...POP_LINES],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
     photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
+    bingo: uniq([
+      ...Object.keys(Bingo.PATTERN).map((p) => Bingo.readyLine(p as keyof typeof Bingo.PATTERN)),
+      Bingo.BINGO_LINE, Bingo.winnersLine(1), Bingo.winnersLine(2), Bingo.NOBODY_LINE,
+      ...Array.from({ length: 75 }, (_, i) => Bingo.callLine("numbers", 5, i + 1)),
+      ...Array.from({ length: 60 }, (_, i) => Bingo.callLine("numbers", 4, i + 1)),
+      ...BINGO_DECKS.filter((d) => d !== "numbers" && d !== "mix").flatMap((d) => bingoPictures(d).map((_, k) => Bingo.callLine(d, 5, k))),
+    ]),
   };
 };
