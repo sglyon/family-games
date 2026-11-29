@@ -22,6 +22,7 @@ import { rules as rankit } from "./rankit/howto";
 import { rules as simon } from "./simon/howto";
 import { rules as storychain } from "./storychain/howto";
 import { rules as wordchain } from "./wordchain/howto";
+import { rules as minddial } from "./minddial/howto";
 
 export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   namegame,
@@ -44,6 +45,7 @@ export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   simon,
   emoji,
   secretloc,
+  minddial,
 };
 
 export type RuleId = keyof typeof RULES;

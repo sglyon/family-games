@@ -31,6 +31,7 @@
     "sim:wordchain": "node test/sim-wordchain.mjs",
     "sim:simon": "node test/sim-simon.mjs",
     "sim:secretloc": "node test/sim-secretloc.mjs",
+    "sim:minddial": "node test/sim-minddial.mjs",
     "voices": "node scripts/voices.mjs",
     "voices:warm": "node scripts/warm-voice.mjs",
     "push:keys": "node scripts/push-keys.mjs",

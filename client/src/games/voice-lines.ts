@@ -21,6 +21,8 @@ import { ANSWER } from "./twentyq";
 import { chainLine } from "./wordchain";
 import { question } from "./wouldyou/view";
 import { SL_LINES, placeLine } from "./secretloc";
+import { ALL_CARDS } from "../../../src/games/minddial/cards";
+import { BET_LINE, RING, cardLine } from "./minddial";
 
 const MOONLIGHT = [
   "Look at your secret card. Don't show anyone!",
@@ -49,5 +51,6 @@ export const voiceLines = (): Record<string, string[]> => {
     wordchain: Object.values(CATEGORIES).flatMap((c) => [..."ABCDEFGHIJKLMNOPRSTW"].map((l) => chainLine(c.label, l))),
     moonlight: MOONLIGHT,
     secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
+    minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
   };
 };
