@@ -178,7 +178,7 @@ const writeOwn = (m: Model, h: H): Html => {
   return h.details([h.Class("tq-own")], [
     h.summary([], ["✏️ Or write your own"]),
     h.form(
-      [h.Class("slip-form"), h.OnSubmit(Message.SubmittedText({ key: "tqword", act: gameAct({ a: "write", word: word.trim(), cat }) }))],
+      [h.Class("slip-form"), h.OnSubmit(Message.SubmittedText({ key: "tqword", act: gameAct({ a: "tqWrite", word: word.trim(), cat }) }))],
       [
         h.input([
           h.Id("tq-word"), h.Class("field"), h.Value(word), h.OnInput((value) => Message.ChangedText({ key: "tqword", value, max: 30 })),
@@ -198,10 +198,10 @@ const writeOwn = (m: Model, h: H): Html => {
 
 const answerPad = (m: Model, h: H, g: V): Html[] => [
   h.div([h.Class("tq-pad")], [
-    h.button([h.Class("btn tq-yes"), h.Type("button"), h.OnClick(G({ a: "answer", answer: "yes" })), h.Disabled(g.pausedLeft !== null)], [icon(h, "check"), "Yes"]),
-    h.button([h.Class("btn tq-no"), h.Type("button"), h.OnClick(G({ a: "answer", answer: "no" })), h.Disabled(g.pausedLeft !== null)], [icon(h, "x"), "No"]),
-    h.button([h.Class("btn tq-sortof"), h.Type("button"), h.OnClick(G({ a: "answer", answer: "sortof" })), h.Disabled(g.pausedLeft !== null)], ["〰️ Sort of"]),
-    h.button([h.Class("btn tq-right"), h.Type("button"), h.OnClick(G({ a: "answer", answer: "right" })), h.Disabled(g.pausedLeft !== null)], [icon(h, "star"), "They got it!"]),
+    h.button([h.Class("btn tq-yes"), h.Type("button"), h.OnClick(G({ a: "tqAnswer", answer: "yes" })), h.Disabled(g.pausedLeft !== null)], [icon(h, "check"), "Yes"]),
+    h.button([h.Class("btn tq-no"), h.Type("button"), h.OnClick(G({ a: "tqAnswer", answer: "no" })), h.Disabled(g.pausedLeft !== null)], [icon(h, "x"), "No"]),
+    h.button([h.Class("btn tq-sortof"), h.Type("button"), h.OnClick(G({ a: "tqAnswer", answer: "sortof" })), h.Disabled(g.pausedLeft !== null)], ["〰️ Sort of"]),
+    h.button([h.Class("btn tq-right"), h.Type("button"), h.OnClick(G({ a: "tqAnswer", answer: "right" })), h.Disabled(g.pausedLeft !== null)], [icon(h, "star"), "They got it!"]),
   ]),
   h.div([h.Class("row2")], [
     btn(h, "ghost-ink sm", G({ a: "nudge" }), "Not yes/no", "talk"),
@@ -221,7 +221,7 @@ const phone = (m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html[], Htm
             h.div(
               [h.Class("tq-choices"), h.Role("group"), h.AriaLabel("Pick your secret")],
               g.choices.map((c) =>
-                h.button([h.Key(c.id), h.Type("button"), h.Class("tq-choice pulled"), h.OnClick(G({ a: "choose", thing: c.id })), h.AriaLabel(c.word)], [
+                h.button([h.Key(c.id), h.Type("button"), h.Class("tq-choice pulled"), h.OnClick(G({ a: "tqChoose", thing: c.id })), h.AriaLabel(c.word)], [
                   h.span([h.Class("pic")], [c.emoji]), h.span([h.Class("w")], [c.word]),
                 ]),
               ),

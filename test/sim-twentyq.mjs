@@ -62,10 +62,10 @@ for (let round = 1; round <= 3; round++) {
   leaks();
   // a phone that isn't the answerer is refused
   const other = phones.find((p) => pid(p) !== g0.answerer);
-  other.act("choose", { thing: ans.state.game.choices[0].id });
+  other.act("tqChoose", { thing: ans.state.game.choices[0].id });
   await other.until(() => other.errors.length > 0);
   assert(other.errors.pop() === "Only the answerer picks", `round ${round}: only the answerer picks`);
-  ans.act("choose", { thing: ans.state.game.choices[1].id });
+  ans.act("tqChoose", { thing: ans.state.game.choices[1].id });
   await host.until((s) => s.game.phase === "ask");
   leaks();
   assert(host.state.game.cat !== null, `round ${round}: TV shows the category hint`);
@@ -74,18 +74,18 @@ for (let round = 1; round <= 3; round++) {
     for (let q = 0; q < (round === 1 ? 4 : 2); q++) {
       askers.push(host.state.game.askingTeam);
       const n = host.state.game.asked.length;
-      ans.act("answer", { answer: q % 2 ? "no" : "yes" });
+      ans.act("tqAnswer", { answer: q % 2 ? "no" : "yes" });
       await host.until((s) => s.game.asked.length === n + 1);
     }
     assert(!askers.includes(g0.answerTeam) && askers[0] !== askers[1], `round ${round}: the two other teams alternate asking`);
     const guesser = host.state.game.askingTeam;
-    ans.act("answer", { answer: "right" });
+    ans.act("tqAnswer", { answer: "right" });
     await host.until((s) => s.game.phase === "reveal");
     assert(host.state.game.outcome.kind === "guessed" && host.state.game.outcome.team === guesser, `round ${round}: team ${guesser} guessed it`);
   } else {
     for (let q = 0; q < 10; q++) {
       const n = host.state.game.asked.length;
-      ans.act("answer", { answer: "no" });
+      ans.act("tqAnswer", { answer: "no" });
       await host.until((s) => s.game.asked.length === n + 1 || s.game.phase === "reveal");
     }
     await host.until((s) => s.game.phase === "reveal");

@@ -19,10 +19,10 @@ const decodeAct = Schema.decodeUnknownOption(TwentyQAct);
 
 const toCommand = (m: TwentyQAct): D.Command => {
   switch (m.a) {
-    case "choose": return { _tag: "Choose", thingId: m.thing };
-    case "write": return { _tag: "Write", word: m.word, cat: m.cat };
+    case "tqChoose": return { _tag: "Choose", thingId: m.thing };
+    case "tqWrite": return { _tag: "Write", word: m.word, cat: m.cat };
     case "swap": return { _tag: "Swap" };
-    case "answer": return { _tag: "Answer", answer: m.answer };
+    case "tqAnswer": return { _tag: "Answer", answer: m.answer };
     case "nudge": return { _tag: "Nudge" };
     case "undo": return { _tag: "Undo" };
     case "pause": return { _tag: "Pause" };

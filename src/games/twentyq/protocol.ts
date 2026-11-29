@@ -48,10 +48,10 @@ export const TwentyQView = Schema.Struct({
 export type TwentyQView = typeof TwentyQView.Type;
 
 export const TwentyQAct = Schema.Union([
-  gameAct("choose", { thing: Schema.String }),
-  gameAct("write", { word: Schema.String, cat: Schema.String }),
+  gameAct("tqChoose", { thing: Schema.String }),
+  gameAct("tqWrite", { word: Schema.String, cat: Schema.String }),
   gameAct("swap"),
-  gameAct("answer", { answer: TqAnswer }),
+  gameAct("tqAnswer", { answer: TqAnswer }),
   gameAct("nudge"),
   gameAct("undo"),
   gameAct("pause"),
