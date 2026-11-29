@@ -6,11 +6,8 @@ export default {
   id: "hotpotato",
   async play(h) {
     await h.start("Hot Potato", { Mode: "Rounds", Rounds: ROUNDS, Fuse: "Short", Tasks: "Mix", "Throw to": "Anyone", "Grown-up prompts": "No", "Read aloud": "No" });
-<<<<<<< HEAD
     // a tap that lands just as the potato pops is refused ("Too late!"), as it would be for a player
     h.allowRefusal(/Too late/);
-=======
->>>>>>> 5d223b8cff5107274c5169e82c20c36bb151b785
     let throws = 0, kitHeld = 0, midgame = false;
     const fuse = (g) => /"(len|right|armsAt|lockedUntil|fuseAt|fuseMs)"/.test(JSON.stringify(g)) || (g.phase === "live" && g.deadline !== null);
     for (;;) {
