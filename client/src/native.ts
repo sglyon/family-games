@@ -5,6 +5,14 @@
 type Plugins = {
   Haptics?: { impact(o: { style: "LIGHT" | "MEDIUM" | "HEAVY" }): Promise<void> };
   KeepAwake?: { keepAwake(): Promise<void> };
+  PushNotifications?: {
+    checkPermissions(): Promise<{ receive: string }>;
+    requestPermissions(): Promise<{ receive: string }>;
+    register(): Promise<void>;
+    unregister(): Promise<void>;
+    addListener(e: "registration", f: (t: { value: string }) => void): Promise<{ remove(): Promise<void> }>;
+    addListener(e: "registrationError", f: (err: unknown) => void): Promise<{ remove(): Promise<void> }>;
+  };
 };
 const cap = (): { isNativePlatform?: () => boolean; Plugins?: Plugins } | undefined =>
   typeof window === "undefined" ? undefined : (window as any).Capacitor;
