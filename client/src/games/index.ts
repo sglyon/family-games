@@ -12,6 +12,7 @@ import { TwoTruthsUi } from "./twotruths";
 import { WouldYouUi } from "./wouldyou/view";
 import { HotColdUi } from "./hotcold";
 import { TwentyQUi } from "./twentyq";
+import { StoryChainUi } from "./storychain";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -75,6 +76,7 @@ export const GAME_UIS: GameUis = {
   categories: CategoriesUi,
   hotcold: HotColdUi,
   fictionary: FictionaryUi,
+  storychain: StoryChainUi,
 };
 
 /** The UI for a server game view, typed to that view. */
