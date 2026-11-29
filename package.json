@@ -16,7 +16,8 @@
     "sim:familygame": "node test/sim-familygame.mjs",
     "sim:oddoneout": "node test/sim-oddoneout.mjs",
     "sim:wouldyou": "node test/sim-wouldyou.mjs",
-    "sim:twentyq": "node test/sim-twentyq.mjs"
+    "sim:twentyq": "node test/sim-twentyq.mjs",
+    "sim:categories": "node test/sim-categories.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,4 +1,5 @@
 import type * as P from "../../../src/protocol";
+import { CategoriesUi } from "./categories";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
 import * as Family from "./familygame";
@@ -67,6 +68,7 @@ export const GAME_UIS: GameUis = {
   oddoneout: OddOneOutUi,
   wouldyou: WouldYouUi,
   twentyq: TwentyQUi,
+  categories: CategoriesUi,
 };
 
 /** The UI for a server game view, typed to that view. */
