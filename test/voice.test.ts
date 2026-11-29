@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { liveVoiceUrl } from "../src/kit/howto";
 import { RULES } from "../src/games/howto";
-import { teachScript } from "../src/kit/howto";
+import { VOICES, teachScript } from "../src/kit/howto";
 import { handleVoice, isTeachLine, voiceKey, type VoiceEnv } from "../src/voice";
 
 const bucket = () => {
@@ -53,6 +53,22 @@ describe("TV voice endpoint", () => {
     const no = async () => false;
     expect((await run(env, "Something new", { f: o.f, ticket: no })).status).toBe(429);
     expect((await run(env, "Yes!", { f: o.f, ticket: no })).status).toBe(200);
+  });
+
+  it("speaks Moonlight in its own voice, kept apart from the host's", async () => {
+    const env = { VOICE: bucket(), OPENAI_API_KEY: "k" };
+    const o = openai();
+    const waits: Promise<unknown>[] = [];
+    const res = await handleVoice(new Request("https://x" + liveVoiceUrl("ABCD", "Night falls.", "moonlight")), env, { waitUntil: (p) => void waits.push(p) }, "ABCD", { fetch: o.f, cache: null, ticket: async () => true });
+    await Promise.all(waits);
+    expect(res.status).toBe(200);
+    expect(o.calls[0].voice).toBe(VOICES.moonlight.voice);
+    expect(env.VOICE.m.has(await voiceKey("Night falls.", "moonlight"))).toBe(true);
+    expect(await voiceKey("Night falls.", "moonlight")).not.toBe(await voiceKey("Night falls."));
+    // the host's keys are what they were before voices had names (the warmed cache stays valid)
+    const old = new TextEncoder().encode(JSON.stringify([VOICES.host, "Night falls."]));
+    const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", old))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    expect(await voiceKey("Night falls.")).toBe(`tv/${hex}.mp3`);
   });
 
   it("knows the Teach me lines, which may be spoken outside a room", () => {

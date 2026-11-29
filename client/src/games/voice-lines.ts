@@ -48,6 +48,11 @@ const MOONLIGHT = [
   "The foxes win! They were too sneaky.",
 ];
 
+import type { VoiceId } from "../../../src/kit/howto";
+
+/** Groups spoken in a voice other than the host's. */
+export const VOICE_OF: Readonly<Record<string, VoiceId>> = { moonlight: "moonlight" };
+
 export const voiceLines = (): Record<string, string[]> => {
   const uniq = (xs: Iterable<string>) => [...new Set(xs)];
   const letters = uniq(Object.values(LETTERS).join(""));

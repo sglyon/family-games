@@ -1,10 +1,10 @@
 // The TV voice for anything said during a game: GET /api/voice/<ROOM>?t=<text>&v=<voice tag>.
-// Each line is spoken once by OpenAI (TV_VOICE settings) and kept in R2 under a hash of the
+// Each line is spoken once by OpenAI (a VOICES profile, "host" unless &p= names another) and kept in R2 under a hash of the
 // voice settings + text, so it never costs twice; the edge cache sits in front of R2.
 // Only rooms that exist may ask for new lines, and each room has an hourly cap on them. Without a
 // room (GET /api/voice?…, the /rules pages) only the fixed "Teach me to play" lines are spoken.
 import { RULES } from "./games/howto";
-import { TV_VOICE, teachScript, voiceTag } from "./kit/howto";
+import { VOICES, isVoiceId, teachScript, voiceTagOf, type VoiceId } from "./kit/howto";
 
 export const MAX_VOICE_CHARS = 600;
 
@@ -33,8 +33,8 @@ export const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 /** R2 key for a line: changes when the words or any voice setting change. */
-export const voiceKey = async (text: string) =>
-  `tv/${hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([TV_VOICE, normalize(text)]))))}.mp3`;
+export const voiceKey = async (text: string, voice: VoiceId = "host") =>
+  `tv/${hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([VOICES[voice], normalize(text)]))))}.mp3`;
 
 const audioHeaders = (hit: string) => ({
   "content-type": "audio/mpeg",
@@ -49,9 +49,14 @@ export async function handleVoice(req: Request, env: VoiceEnv, ctx: Pick<Executi
   if (!text) return new Response("no text", { status: 400 });
   if (text.length > MAX_VOICE_CHARS) return new Response("too long", { status: 413 });
   // a page built for another voice asks with an old tag: let it fall back rather than mislabel
-  if (url.searchParams.get("v") !== voiceTag) return new Response("voice changed", { status: 409 });
+  const p = url.searchParams.get("p") ?? "host";
+  if (!isVoiceId(p)) return new Response("no such voice", { status: 400 });
+  if (url.searchParams.get("v") !== voiceTagOf(p)) return new Response("voice changed", { status: 409 });
+  // outside a room only the host's Teach me lines are spoken
+  if (!room && p !== "host") return new Response("needs a room", { status: 403 });
+  const profile = VOICES[p];
 
-  const key = await voiceKey(text);
+  const key = await voiceKey(text, p);
   const cache = deps.cache === undefined ? (typeof caches === "undefined" ? null : (caches as any).default as Cache) : deps.cache;
   const cacheReq = new Request(`https://voice.cache/${key}`);
 
@@ -71,7 +76,7 @@ export async function handleVoice(req: Request, env: VoiceEnv, ctx: Pick<Executi
   const res = await (deps.fetch ?? fetch)("https://api.openai.com/v1/audio/speech", {
     method: "POST",
     headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ model: TV_VOICE.model, voice: TV_VOICE.voice, instructions: TV_VOICE.instructions, input: text, response_format: "mp3" }),
+    body: JSON.stringify({ model: profile.model, voice: profile.voice, instructions: profile.instructions, input: text, response_format: "mp3" }),
   });
   if (!res.ok || !res.body) {
     console.error(`voice: OpenAI ${res.status} ${await res.text().catch(() => "")}`);
