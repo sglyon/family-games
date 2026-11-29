@@ -45,8 +45,9 @@ assert(true, `${N} players on 3 teams, game started`);
 const pid = (p) => p.welcome.pid;
 const teamOf = (id) => host.state.room.players.find((p) => p.id === id).team;
 
-const leaks = () => {
+const leaks = async () => {
   const g = host.state.game;
+  await Promise.all(phones.map((p) => p.until((s) => s.game?.phase === g.phase && s.game.answerer === g.answerer)));
   if (g.phase !== "ask" && g.phase !== "pick") return;
   assert(host.state.game.secret === null, "TV never sees the secret mid-round");
   for (const p of phones) if (pid(p) !== g.answerer) assert(p.state.game.secret === null && p.state.game.choices.length === 0, `${pid(p)}'s phone has no secret`);
@@ -58,8 +59,8 @@ for (let round = 1; round <= 3; round++) {
   const g0 = host.state.game;
   const ans = phones.find((p) => pid(p) === g0.answerer);
   answeredBy.add(g0.answerTeam);
-  await ans.until((s) => s.game.choices.length === 3);
-  leaks();
+  await ans.until((s) => s.game?.phase === "pick" && s.game.choices.length === 3);
+  await leaks();
   // a phone that isn't the answerer is refused
   const other = phones.find((p) => pid(p) !== g0.answerer);
   other.act("tqChoose", { thing: ans.state.game.choices[0].id });
@@ -67,7 +68,7 @@ for (let round = 1; round <= 3; round++) {
   assert(other.errors.pop() === "Only the answerer picks", `round ${round}: only the answerer picks`);
   ans.act("tqChoose", { thing: ans.state.game.choices[1].id });
   await host.until((s) => s.game.phase === "ask");
-  leaks();
+  await leaks();
   assert(host.state.game.cat !== null, `round ${round}: TV shows the category hint`);
   const askers = [];
   if (round < 3) {
