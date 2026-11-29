@@ -70,6 +70,7 @@ export const Model = Schema.Struct({
   // a phone carrying guests keeps each seat's half-typed fields apart: switching seats stashes
   // the current seat's inputs here and brings back the new seat's
   stash: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+  doodles: Schema.Record(Schema.String, Doodle.Model), // the same for Doodle Relay's pad and guess
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
@@ -508,7 +509,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   let model: Model = {
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
-    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodles: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
@@ -604,6 +605,8 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
       const model = modifyFields(m, {
         inputs: (i) => (swapped ? { ...(m.stash[seat] ?? {}) } : i),
         stash: (st) => (swapped ? { ...st, [was]: { ...m.inputs } } : st),
+        doodle: (d) => (swapped ? (m.doodles[seat] ?? Doodle.init) : d),
+        doodles: (st) => (swapped ? { ...st, [was]: m.doodle } : st),
         server: () => msg,
         offset: () => Clock.offsetOr(msg.now - at),
         now: () => msg.now,
