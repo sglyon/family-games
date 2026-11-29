@@ -30,6 +30,7 @@ import { AG_LINES, HIT_LINES, foundLine, theirsLine, wonLine } from "./agentgrid
 import { TEAM_PRESETS } from "../../../src/types";
 import { question } from "./wouldyou/view";
 import { SL_LINES, placeLine } from "./secretloc";
+import { RK_LINES } from "./kitchen";
 import { ALL_CARDS } from "../../../src/games/minddial/cards";
 import { BET_LINE, RING, cardLine } from "./minddial";
 import { CHALLENGES } from "../../../src/games/photohunt/challenges";
@@ -68,6 +69,7 @@ export const voiceLines = (): Record<string, string[]> => {
     hotpotato: [...PICTURES.map((c) => tapLine(c.a)), ...SAY.map((p) => sayLine(p.a)), ...POP_LINES],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
     photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
+    kitchen: [...Object.values(RK_LINES), `${RK_LINES.failed} One more No and it's kitchen chaos!`],
     bingo: uniq([
       ...Object.keys(Bingo.PATTERN).map((p) => Bingo.readyLine(p as keyof typeof Bingo.PATTERN)),
       Bingo.BINGO_LINE, Bingo.winnersLine(1), Bingo.winnersLine(2), Bingo.NOBODY_LINE,

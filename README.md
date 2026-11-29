@@ -138,11 +138,12 @@ npm run sim:freeze     # Freeze Dance with fake laggy Wi-Fi: the worst connectio
 npm run sim:photohunt # Photo Hunt with guests: photos served only while in use, host hides, all deleted at the end
 npm run sim:bingo      # two rounds of Family Bingo, one phone carrying two kids' cards (add a player count, e.g. 30)
 npm run sim:rankit     # a guess-mode game (everyone ranks once) and a crowd round (add a player count, e.g. 30)
+npm run sim:kitchen    # a whole game of The Royal Kitchen with a guest; no card, hand or note reaches the TV or another seat (add a phone count, 4 to 9)
 npm run sim:secretloc  # three rounds of Secret Location with a guest on a shared phone (add a player count, e.g. 14)
 npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
-npm run e2e:smoke -- http://localhost:8787         # browser: start and quit every game (TV + 4 phones)
+npm run e2e:smoke -- http://localhost:8787         # browser: start and quit every game (TV + 5 phones)
 npm run e2e:pwa -- http://localhost:8787           # browser: manifest, service worker, offline, update pill, iPhone tip, push plumbing
 npm run e2e:music      # render every background-music loop and sting in a browser, check levels
 npm run shots -- http://localhost:8787 [id ...]    # redo the how-to-play phone screenshots (public/rules/<id>/)
