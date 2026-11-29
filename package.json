@@ -35,6 +35,7 @@
     "sim:freeze": "node test/sim-freeze.mjs",
     "sim:minddial": "node test/sim-minddial.mjs",
     "sim:photohunt": "node test/sim-photohunt.mjs",
+    "sim:bingo": "node test/sim-bingo.mjs",
     "voices": "node scripts/voices.mjs",
     "voices:warm": "node scripts/warm-voice.mjs",
     "push:keys": "node scripts/push-keys.mjs",

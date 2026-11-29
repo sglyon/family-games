@@ -27,6 +27,7 @@ import { rules as freeze } from "./freeze/howto";
 import { rules as hotpotato } from "./hotpotato/howto";
 import { rules as minddial } from "./minddial/howto";
 import { rules as photohunt } from "./photohunt/howto";
+import { rules as bingo } from "./bingo/howto";
 
 export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   namegame,
@@ -54,6 +55,7 @@ export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   hotpotato,
   minddial,
   photohunt,
+  bingo,
 };
 
 export type RuleId = keyof typeof RULES;

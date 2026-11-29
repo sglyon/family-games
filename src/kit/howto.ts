@@ -79,6 +79,7 @@ export const TV_VOICE = {
 /** Short tag for the current TV voice settings: a URL made for another voice is refused. */
 export const voiceTag = fnv(JSON.stringify(TV_VOICE));
 
-/** Where the TV voice says `text` live (spoken once, then cached by the Worker). */
-export const liveVoiceUrl = (room: string, text: string) =>
-  `/api/voice/${room}?v=${voiceTag}&t=${encodeURIComponent(text.replace(/\s+/g, " ").trim())}`;
+/** Where the TV voice says `text` live (spoken once, then cached by the Worker). Outside a room
+ *  (the /rules pages) only "Teach me to play" lines are spoken. */
+export const liveVoiceUrl = (room: string | null, text: string) =>
+  `/api/voice${room ? `/${room}` : ""}?v=${voiceTag}&t=${encodeURIComponent(text.replace(/\s+/g, " ").trim())}`;

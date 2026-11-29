@@ -3,6 +3,8 @@
 // asks the Worker for each one, so the TV voice has them ready before the first game night.
 // The builders are the same ones the games' cues use, so this list can't drift from what is said.
 import { DECKS, LETTERS } from "../../../src/games/categories/deck";
+import { RULES } from "../../../src/games/howto";
+import { teachScript } from "../../../src/kit/howto";
 import { RIDDLES } from "../../../src/games/emoji/riddles";
 import { GROWN, KIDS } from "../../../src/games/fictionary/words";
 import { QUESTIONS } from "../../../src/games/hotcold/questions";
@@ -20,6 +22,8 @@ import { numberOneLine } from "./rankit";
 import { READY_LINE, callLine, winnersLine } from "./simon";
 import * as FreezeLines from "./freeze";
 import { POP_LINES } from "./hotpotato";
+import * as Bingo from "./bingo";
+import { DECKS as BINGO_DECKS, picturesOf as bingoPictures } from "../../../src/games/bingo/deck";
 import { ANSWER } from "./twentyq";
 import { chainLine } from "./wordchain";
 import { AG_LINES, HIT_LINES, foundLine, theirsLine, wonLine } from "./agentgrid";
@@ -57,11 +61,19 @@ export const voiceLines = (): Record<string, string[]> => {
     rankit: uniq(TOPICS.flatMap((t) => t.pool.map((i) => numberOneLine(i.text)))),
     wordchain: Object.values(CATEGORIES).flatMap((c) => [..."ABCDEFGHIJKLMNOPRSTW"].map((l) => chainLine(c.label, l))),
     moonlight: MOONLIGHT,
+    teach: uniq(Object.values(RULES).flatMap((r) => teachScript(r).map((l) => l.say))),
     secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
     agentgrid: [...Object.values(HIT_LINES), ...Object.values(AG_LINES), ...TEAM_PRESETS.flatMap((t) => [theirsLine(t.name), foundLine(t.name), wonLine(t.name)])],
     freeze: [FreezeLines.READY_LINE, FreezeLines.REDO_LINE, FreezeLines.NOBODY_LINE, FreezeLines.winnersLine(1), FreezeLines.winnersLine(2), ...[1, 2, 3, 4, 5, 6].map((n) => `${n} ${n === 1 ? "dancer" : "dancers"} lost a life!`)],
     hotpotato: [...PICTURES.map((c) => tapLine(c.a)), ...SAY.map((p) => sayLine(p.a)), ...POP_LINES],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
     photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
+    bingo: uniq([
+      ...Object.keys(Bingo.PATTERN).map((p) => Bingo.readyLine(p as keyof typeof Bingo.PATTERN)),
+      Bingo.BINGO_LINE, Bingo.winnersLine(1), Bingo.winnersLine(2), Bingo.NOBODY_LINE,
+      ...Array.from({ length: 75 }, (_, i) => Bingo.callLine("numbers", 5, i + 1)),
+      ...Array.from({ length: 60 }, (_, i) => Bingo.callLine("numbers", 4, i + 1)),
+      ...BINGO_DECKS.filter((d) => d !== "numbers" && d !== "mix").flatMap((d) => bingoPictures(d).map((_, k) => Bingo.callLine(d, 5, k))),
+    ]),
   };
 };
