@@ -38,6 +38,7 @@ export default {
     for (const pl of h.players.filter((p) => p.name !== "Mia")) {
       await h.view(pl, (g) => g.review === 1);
       await h.tap(pl, `Doesn't count: ${mine}`);
+      await h.until(() => pl.screen.game.me.vetoed.length === 1, 8000, `${pl.name}'s veto to land`);
     }
     const struck = await h.untilTv((g) => g.groups.find((x) => x.text === mine)?.valid === false);
     h.ok(struck.groups.filter((x) => x.text !== mine).every((x) => x.valid && x.authors.length === 1), "4 vetoes strike Mia's answer; the rest stand");
