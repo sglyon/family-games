@@ -23,8 +23,7 @@ export default {
           if (r === 2) await h.midgame();
         }
       }
-      if (h.tvg.phase === "guess") await h.tvTap("Show the answer").catch(() => {});
-      const rev = await h.untilTv((x) => x.phase === "reveal" && x.round === r);
+      const rev = await h.advance((x) => x.phase === "reveal" && x.round === r, "Show the answer");
       for (const row of rev.result.rows) totals[row.pid] += row.points;
       h.ok(rev.result.rows.length === h.players.length && h.players.every((p) => rev.scores[p.pid] === totals[p.pid]),
         `round ${r}: answer ${rev.result.answer}, guesses ${rev.result.rows.map((x) => `${h.nameOf(x.pid)} ${x.guess} ${x.heat}`).join(", ")}`);

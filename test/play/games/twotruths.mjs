@@ -41,8 +41,7 @@ export default {
         expect[teller.pid] += pick === lie ? 0 : 1;
       }
       if (set === 2) await h.midgame();
-      if (h.tvg.phase === "vote") await h.tvTap("Show the lie").catch(() => {});
-      const r = await h.untilTv((g) => g.phase === "reveal" && g.told === set);
+      const r = await h.advance((g) => g.phase === "reveal" && g.told === set, "Show the lie");
       h.ok(r.lie === lie && h.players.every((p) => r.scores[p.pid] === expect[p.pid]), `set ${set}: the lie revealed, scores ${h.players.map((p) => `${p.name} ${r.scores[p.pid]}`).join(" ")}`);
       await h.tvTap(set === h.players.length ? "See who won" : "Next set");
     }

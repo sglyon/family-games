@@ -38,8 +38,7 @@ export default {
         await h.until(() => pl.screen.game.myAnswer !== null);
       }
       if (i === 1) await h.midgame();
-      if (h.tvg.phase === "question") await h.tvTap("Stop the clock").catch(() => {});
-      const rev = await h.untilTv((g) => g.phase === "reveal");
+      const rev = await h.advance((g) => g.phase === "reveal" && g.idx === i, "Stop the clock");
       for (const [pid, o] of Object.entries(rev.outcomes)) {
         const card = rev.slot.cards.find((c) => c.tiers.includes(rev.playerLevels[pid])) ?? rev.slot.cards[0];
         h.ok(o.correct === (o.choice === card.correct) && (o.points > 0) === o.correct, `Q${i + 1}: ${h.nameOf(pid)} picked ${o.choice}, answer ${card.correct}, +${o.points}`);

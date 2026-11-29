@@ -211,6 +211,14 @@ export class Harness {
   async tvTap(name, opts = {}) {
     await this.tv.page.getByRole("button", { name, exact: opts.exact ?? typeof name === "string" }).nth(opts.nth ?? 0).click();
   }
+  /** Many games move on by themselves once everyone is in. Wait a moment for the TV to reach
+   *  `pred`; if it doesn't, tap the TV's `button` (the host's manual override) and wait again. */
+  async advance(pred, button, ms = 2500) {
+    const reached = await this.untilTv(pred, ms).catch((e) => { if (this.failure) throw e; return null; });
+    if (reached) return reached;
+    await this.tvTap(button);
+    return this.untilTv(pred, 12_000, `after tapping ${button}`);
+  }
   /** Is a button with this name on the page right now? */
   async has(page, name, exact = typeof name === "string") {
     return (await page.getByRole("button", { name, exact }).count()) > 0;

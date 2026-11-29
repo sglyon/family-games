@@ -25,8 +25,7 @@ export default {
         if (pl === writers.at(-2)) await h.checkScreens();
         if (r === 2 && pl === writers[0]) await h.midgame();
       }
-      if (h.tvg.phase === "write") await h.tvTap("Time's up");
-      const vote = await h.untilTv((x) => x.phase === "vote" && x.round === r);
+      const vote = await h.advance((x) => x.phase === "vote" && x.round === r, "Time's up");
       h.ok(vote.reveal === null && !JSON.stringify(vote).includes('"authors"'), `word ${r} (${g.word.word}): ${vote.ballot.length} meanings on the ballot, nobody's name on them`);
       for (const pl of h.players) {
         const v = await h.view(pl, (x) => x.phase === "vote" && x.round === r);
@@ -36,8 +35,7 @@ export default {
         await choices.nth(h.players.indexOf(pl) % (await choices.count())).click();
         await h.until(() => pl.screen.game.me.vote !== null || pl.screen.game.phase !== "vote", 8000, `${pl.name}'s vote`);
       }
-      if (h.tvg.phase === "vote") await h.tvTap("Count the votes");
-      const rev = await h.untilTv((x) => x.phase === "reveal" && x.round === r);
+      const rev = await h.advance((x) => x.phase === "reveal" && x.round === r, "Count the votes");
       const d = Object.fromEntries(h.players.map((p) => [p.pid, 0]));
       for (const l of rev.reveal.lines)
         for (const v of l.voters) {
