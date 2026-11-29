@@ -22,7 +22,8 @@
     "sim:fictionary": "node test/sim-fictionary.mjs",
     "sim:twentyq": "node test/sim-twentyq.mjs",
     "sim:rankit": "node test/sim-rankit.mjs",
-    "sim:storychain": "node test/sim-storychain.mjs"
+    "sim:storychain": "node test/sim-storychain.mjs",
+    "sim:wordchain": "node test/sim-wordchain.mjs"
   },
   "keywords": [],
   "author": "",
