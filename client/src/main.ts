@@ -13,7 +13,7 @@ import * as Pad from "./games/doodle/pad";
 import * as Doodle from "./games/doodle/state";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
-import { narrator } from "./narrator";
+import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
 
@@ -283,6 +283,11 @@ const Speak = Command.define("Speak", {
   messages: [Message.Completed],
   execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
 });
+const Hush = Command.define("Hush", {
+  args: {},
+  messages: [Message.Completed],
+  execute: () => Effect.sync(() => (hush(), Message.Completed())),
+});
 const NarrateLine = Command.define("NarrateLine", {
   args: { id: Schema.String, line: Schema.Number },
   messages: [Message.HeardTeachLine],
@@ -299,7 +304,7 @@ const teachLines = (id: string) => {
 /** Show line `line` of the lesson and speak it; past the end, the lesson closes. */
 const teachAt = (m: Model, id: string, line: number): Ret =>
   line < 0 || line >= teachLines(id)
-    ? { model: modifyFields(m, { teach: () => null }), commands: [Speak({ text: "" })] }
+    ? { model: modifyFields(m, { teach: () => null }), commands: [Hush({})] }
     : { model: modifyFields(m, { teach: () => ({ id, line }), menuPid: () => null }), commands: [NarrateLine({ id, line })] };
 
 let wakeLock: { release(): Promise<void> } | null = null;
@@ -524,7 +529,7 @@ export const update = (model: Model, message: Message): Ret =>
     // a line finished: move on, unless someone already jumped (then this is the old line's end)
     HeardTeachLine: ({ id, line }) =>
       model.teach && model.teach.id === id && model.teach.line === line ? teachAt(model, id, line + 1) : { model },
-    StoppedTeach: () => ({ model: modifyFields(model, { teach: () => null }), commands: [Speak({ text: "" })] }),
+    StoppedTeach: () => ({ model: modifyFields(model, { teach: () => null }), commands: [Hush({})] }),
     ClickedStart: () => {
       const s = model.server;
       if (!s) return { model };
