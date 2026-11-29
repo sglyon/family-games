@@ -19,6 +19,7 @@ import { StoryChainUi } from "./storychain";
 import { WordChainUi } from "./wordchain";
 import { SimonUi } from "./simon";
 import { AgentGridUi } from "./agentgrid";
+import { FreezeUi } from "./freeze";
 import { HotPotatoUi } from "./hotpotato";
 import { MindDialUi } from "./minddial";
 import { PhotoHuntUi } from "./photohunt/view";
@@ -100,6 +101,7 @@ export const GAME_UIS: GameUis = {
   wordchain: WordChainUi,
   simon: SimonUi,
   agentgrid: AgentGridUi,
+  freeze: FreezeUi,
   hotpotato: HotPotatoUi,
   minddial: MindDialUi,
   photohunt: PhotoHuntUi,

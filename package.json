@@ -32,6 +32,7 @@
     "sim:simon": "node test/sim-simon.mjs",
     "sim:secretloc": "node test/sim-secretloc.mjs",
     "sim:agentgrid": "node test/sim-agentgrid.mjs",
+    "sim:freeze": "node test/sim-freeze.mjs",
     "sim:minddial": "node test/sim-minddial.mjs",
     "sim:photohunt": "node test/sim-photohunt.mjs",
     "sim:bingo": "node test/sim-bingo.mjs",

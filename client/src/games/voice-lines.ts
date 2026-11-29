@@ -20,6 +20,7 @@ import { meansLine, wordLine } from "./fictionary";
 import { answerLine } from "./hotcold";
 import { numberOneLine } from "./rankit";
 import { READY_LINE, callLine, winnersLine } from "./simon";
+import * as FreezeLines from "./freeze";
 import { POP_LINES } from "./hotpotato";
 import * as Bingo from "./bingo";
 import { DECKS as BINGO_DECKS, picturesOf as bingoPictures } from "../../../src/games/bingo/deck";
@@ -63,6 +64,7 @@ export const voiceLines = (): Record<string, string[]> => {
     teach: uniq(Object.values(RULES).flatMap((r) => teachScript(r).map((l) => l.say))),
     secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
     agentgrid: [...Object.values(HIT_LINES), ...Object.values(AG_LINES), ...TEAM_PRESETS.flatMap((t) => [theirsLine(t.name), foundLine(t.name), wonLine(t.name)])],
+    freeze: [FreezeLines.READY_LINE, FreezeLines.REDO_LINE, FreezeLines.NOBODY_LINE, FreezeLines.winnersLine(1), FreezeLines.winnersLine(2), ...[1, 2, 3, 4, 5, 6].map((n) => `${n} ${n === 1 ? "dancer" : "dancers"} lost a life!`)],
     hotpotato: [...PICTURES.map((c) => tapLine(c.a)), ...SAY.map((p) => sayLine(p.a)), ...POP_LINES],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
     photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
