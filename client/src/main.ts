@@ -199,13 +199,29 @@ class Pipe {
   private backlog: SocketEvent[] = [];
   constructor(readonly ws: WebSocket) {
     let stopSync = () => {};
+    let closed = false;
+    const close = (code: number, reason: string) => {
+      if (closed) return;
+      closed = true;
+      stopSync();
+      window.removeEventListener("online", stale);
+      document.removeEventListener("visibilitychange", stale);
+      this.emit({ kind: "close", code, reason });
+    };
+    // A phone that slept can wake holding a socket stuck closing, whose close event never comes.
+    // On waking, a socket that isn't open any more counts as lost, so we reconnect.
+    const stale = () => {
+      if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) close(1006, "stale");
+    };
+    window.addEventListener("online", stale);
+    document.addEventListener("visibilitychange", stale);
     ws.addEventListener("open", () => { stopSync = Clock.startSync(ws); });
     ws.addEventListener("message", (e) => {
       if (Clock.serverClock.take(String(e.data), Date.now())) return; // a clock sync reply
       const m = P.decodeServerMsg(String(e.data));
       if (Option.isSome(m)) this.emit({ kind: "msg", msg: m.value, at: Date.now() });
     });
-    ws.addEventListener("close", (e) => { stopSync(); this.emit({ kind: "close", code: e.code, reason: e.reason }); });
+    ws.addEventListener("close", (e) => close(e.code, e.reason));
   }
   private emit(e: SocketEvent) {
     if (this.sink) this.sink(e);
