@@ -41,7 +41,8 @@
     "push:keys": "node scripts/push-keys.mjs",
     "icons": "node scripts/icons.mjs",
     "e2e:pwa": "node test/e2e-pwa.mjs",
-    "sim:hotpotato": "node test/sim-hotpotato.mjs"
+    "sim:hotpotato": "node test/sim-hotpotato.mjs",
+    "sim:kitchen": "node test/sim-kitchen.mjs"
   },
   "keywords": [],
   "author": "",

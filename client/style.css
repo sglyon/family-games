@@ -2636,3 +2636,113 @@ button.ctg-chip:active { transform: translateY(4px); }
 .bgo-auto.on .knob::after { translate: 14px 0; background: var(--card); }
 .bgo-also { display: flex; flex-direction: column; gap: 4px; text-align: center; font-size: 20px; }
 @media (prefers-reduced-motion: reduce) { .bgo-ball.pop, .bgo-stamp, .bgo-board .c.now, .bgo-shout-btn.lit { animation: none; } }
+
+/* ---------- The Royal Kitchen ---------- */
+:root { --rk-yum: #d9435a; --rk-yuck: #6f7d2a; }
+.rk-stage { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; text-align: center; }
+.rk-head .subline { max-width: 60ch; margin-inline: auto; }
+.rk-pass { display: inline-flex; align-items: center; gap: 10px; }
+.rk-pass .i { width: 30px; height: 30px; }
+.rk-av { display: inline-grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; font-size: 30px; line-height: 1; background: var(--lid-deep); border: 4px solid var(--brown); }
+.rk-av.lg { width: clamp(64px, 5.4vw, 92px); height: clamp(64px, 5.4vw, 92px); font-size: clamp(38px, 3.2vw, 54px); }
+.rk-av.asleep { opacity: .45; }
+.rk-boards { display: grid; grid-template-columns: 5fr 6fr auto; gap: 1.4vw; width: min(1500px, 96vw); align-items: stretch; }
+.rk-track { padding: 10px 14px 14px; border: var(--line); border-radius: 22px; box-shadow: var(--drop); }
+.rk-track.yummy { background: #fbe0e3; }
+.rk-track.yucky { background: #e7ebc9; }
+.rk-track .lbl { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; font-family: var(--display); font-size: clamp(22px, 1.8vw, 32px); }
+.rk-track.yummy .lbl { color: var(--rk-yum); }
+.rk-track.yucky .lbl { color: var(--rk-yuck); }
+.rk-track .lbl small { font-family: var(--ui); font-size: .6em; color: var(--brown-soft); }
+.rk-track .plates { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.rk-track .plate { aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: var(--card); border: 4px dashed var(--brown-soft); font-size: clamp(28px, 3vw, 52px); }
+.rk-track .plate.full { border-style: solid; border-color: var(--brown); box-shadow: inset 0 0 0 6px var(--lid); }
+.rk-track.yummy .plate.full { background: var(--rk-yum); }
+.rk-track.yucky .plate.full { background: var(--rk-yuck); }
+.rk-track.yucky .plate.danger:not(.full) { border-color: var(--orange); }
+.rk-track .plate .pw, .rk-track .plate .goal { opacity: .7; font-size: .8em; }
+.rk-side { display: flex; flex-direction: column; gap: 10px; justify-content: center; }
+.rk-pot, .rk-pile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 14px; background: var(--card); border: 4px solid var(--brown); border-radius: 18px; }
+.rk-pot .e, .rk-pile span { font-size: clamp(30px, 2.6vw, 44px); line-height: 1; }
+.rk-pot small, .rk-pile small { font-size: 15px; color: var(--brown-soft); }
+.rk-pot .bubbles { display: flex; gap: 6px; }
+.rk-pot .bubbles span { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--brown); background: var(--lid); }
+.rk-pot .bubbles span.on { background: var(--orange); }
+.rk-pot.hot { animation: rk-wobble .6s ease-in-out infinite alternate; }
+@keyframes rk-wobble { from { rotate: -3deg; } to { rotate: 3deg; } }
+.rk-table { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2vh 1.2vw; width: min(1500px, 96vw); }
+.rk-seat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: clamp(96px, 8vw, 150px); padding: 10px 8px 8px; background: var(--card); border: 4px solid var(--brown); border-radius: 18px; box-shadow: 4px 5px 0 rgba(59, 35, 20, .2); }
+.rk-seat b { font-size: clamp(17px, 1.3vw, 24px); max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-seat small { font-size: clamp(13px, 1vw, 17px); padding: 1px 10px; border-radius: 99px; background: var(--brown); color: var(--card); }
+.rk-seat.chef { background: var(--mustard); }
+.rk-seat.out { background: var(--lid-deep); }
+.rk-seat.out .rk-av { filter: grayscale(1); opacity: .55; }
+.rk-seat .avw { position: relative; }
+.rk-seat .hat { position: absolute; top: -26px; left: 50%; translate: -50% 0; font-size: clamp(30px, 2.6vw, 44px); }
+.rk-table.many .rk-seat { min-width: clamp(84px, 7vw, 120px); }
+.rk-mark { position: absolute; right: -10px; bottom: -8px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; font-size: 20px; background: var(--card); border: 3px solid var(--brown); }
+.rk-mark.ok { background: var(--mustard); }
+.rk-mark.yes { background: var(--teal); }
+.rk-mark.no { background: var(--orange); }
+.rk-headrow { display: flex; align-items: center; justify-content: center; gap: 3vw; text-align: left; }
+.rk-headrow .rk-head .subline { margin-inline: 0; }
+.rk-stage .rk-ing.big { min-width: 0; padding: 12px 20px; font-size: 30px; }
+.rk-stage .rk-ing.big .e { font-size: clamp(64px, 9vh, 96px); }
+.rk-ing { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 110px; padding: 14px 12px; border-radius: 18px; border: 4px solid var(--brown); box-shadow: 0 6px 0 var(--brown); color: var(--card); font-family: var(--display); font-size: 24px; }
+.rk-ing .e { font-size: 54px; line-height: 1; }
+.rk-ing.yummy { background: var(--rk-yum); }
+.rk-ing.yucky { background: var(--rk-yuck); }
+.rk-ing.big { align-self: center; min-width: 200px; padding: 22px; font-size: 40px; rotate: -3deg; }
+.rk-ing.big .e { font-size: 110px; }
+button.rk-ing { transition: transform .1s var(--ease-out); }
+button.rk-ing.armed { transform: rotate(-4deg) scale(1.05); outline: 5px dashed var(--orange); outline-offset: 4px; }
+.rk-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 4px 0 8px; }
+.rk-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 16px 18px; border-radius: 22px; border: var(--line); text-align: center; background: var(--card); }
+.rk-card .pic { font-size: 84px; line-height: 1; }
+.rk-card .word { font-family: var(--display); font-size: clamp(32px, 9vw, 44px); }
+.rk-card .job { font-size: 19px; color: var(--brown-soft); max-width: 26ch; }
+.rk-card .mates { font-size: 19px; padding: 6px 12px; border-radius: 14px; background: var(--brown); color: var(--mustard); }
+.rk-card.goblin, .rk-card.king { background: #dfe6b8; }
+.rk-card.king .word { color: var(--rk-yuck); }
+.rk-card.cook .word { color: var(--teal-deep); }
+.rk-card.small .pic { font-size: 60px; }
+.rk-peek, .rk-handcover { border-radius: 22px; }
+.rk-peek summary, .rk-handcover summary { list-style: none; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 72px; padding: 10px 20px; border-radius: 20px; border: var(--line); background: var(--teal); color: var(--card); font-family: var(--display); font-size: 22px; box-shadow: 0 7px 0 var(--brown); cursor: pointer; text-align: center; }
+.rk-handcover summary { background: var(--orange); }
+.rk-peek summary::-webkit-details-marker, .rk-handcover summary::-webkit-details-marker, .rk-notes summary::-webkit-details-marker { display: none; }
+.rk-peek summary .back, .rk-handcover summary .back { font-size: 30px; }
+.rk-peek[open] summary, .rk-handcover[open] summary { margin-bottom: 14px; background: var(--card); color: var(--brown); }
+.rk-peek[open] summary .lbl, .rk-handcover[open] summary .lbl { display: none; }
+.rk-peek[open] summary::after, .rk-handcover[open] summary::after { content: "Tap to hide"; }
+.rk-handcover .hint { margin: 0 0 10px; text-align: center; font-size: 17px; color: var(--brown-soft); }
+.rk-notes { border: 4px dashed var(--brown-soft); border-radius: 18px; padding: 8px 12px; }
+.rk-notes summary { list-style: none; text-align: center; font-family: var(--display); font-size: 22px; cursor: pointer; }
+.rk-notes ul { margin: 8px 0 0; padding-left: 20px; font-size: 18px; }
+.rk-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.rk-pick button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 8px; border-radius: 18px; background: var(--card); border: 4px solid var(--brown); box-shadow: 0 5px 0 var(--brown); transition: transform .1s var(--ease-out), box-shadow .1s var(--ease-out); }
+.rk-pick button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--brown); }
+.rk-pick button.on { background: var(--orange); color: var(--card); transform: rotate(-2deg) scale(1.04); }
+.rk-pick .e { font-size: 44px; line-height: 1; }
+.rk-pick .nm { font-size: 18px; text-align: center; overflow-wrap: anywhere; }
+.rk-pick.many { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rk-pick.many .e { font-size: 34px; }
+.rk-pair { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.rk-pair .plus { font-family: var(--display); font-size: 40px; }
+.rk-yesno { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rk-yesno button { min-height: 104px; font-family: var(--display); font-size: 34px; border-radius: 22px; border: var(--line); box-shadow: 0 7px 0 var(--brown); background: var(--card); }
+.rk-yesno button.yes.on { background: var(--teal); color: var(--card); }
+.rk-yesno button.no.on { background: var(--orange); color: var(--card); }
+.rk-taste { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; border: 4px solid var(--brown); font-size: 22px; }
+.rk-taste.cooks { background: #cfe8e3; }
+.rk-taste.goblins { background: #dfe6b8; }
+.rk-win.cooks { --team: var(--teal); }
+.rk-win.goblins { --team: var(--rk-yuck); }
+.rk-win { padding: 2vh 3vw; gap: 1vh; }
+.rk-win .big { font-size: clamp(48px, 7vh, 90px); }
+.rk-win h1 { font-size: clamp(44px, 4.4vw, 80px); }
+.rk-win p { font-size: clamp(20px, 1.6vw, 28px); }
+.rk-reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: min(1500px, 96vw); }
+.rk-who { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border-radius: 99px; border: 4px solid var(--brown); background: var(--card); font-size: clamp(16px, 1.2vw, 22px); }
+.rk-who.goblin, .rk-who.king { background: #dfe6b8; }
+.rk-who.king { background: var(--mustard); }
+@media (max-width: 900px) { .rk-boards { grid-template-columns: 1fr; } .rk-side { flex-direction: row; justify-content: center; } }

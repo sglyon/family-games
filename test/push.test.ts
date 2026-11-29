@@ -102,11 +102,13 @@ describe("every game says who it is waiting on", async () => {
   for (const g of Object.values(GAMES)) {
     if (realtime.has(g.id)) continue;
     it(`${g.title} reports waiters among its players`, () => {
-      const ctx = fakeRoom({ players: { a: 0, b: 1, c: 0, d: 1 }, now: 1_000_000 });
+      // four players, or as many as the game needs (The Royal Kitchen starts at 5)
+      const ids = ["a", "b", "c", "d", "e", "f"].slice(0, Math.max(4, g.minPlayers));
+      const ctx = fakeRoom({ players: Object.fromEntries(ids.map((p, i) => [p, i % 2])), now: 1_000_000 });
       const s = g.start(ctx, g.defaultOpts);
       expect(g.waitingOn).toBeTypeOf("function");
       const who = g.waitingOn!(ctx, s);
-      expect(who.every((p) => ["a", "b", "c", "d"].includes(p))).toBe(true);
+      expect(who.every((p) => ids.includes(p))).toBe(true);
     });
   }
 });

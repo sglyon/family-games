@@ -19,6 +19,7 @@ import { StoryChain } from "./storychain";
 import { WordChain } from "./wordchain";
 import { Simon } from "./simon";
 import { SecretLoc } from "./secretloc";
+import { Kitchen } from "./kitchen";
 import { AgentGrid } from "./agentgrid";
 import { Freeze } from "./freeze";
 import { HotPotato } from "./hotpotato";
@@ -54,4 +55,5 @@ export const GAMES: Record<string, GameModule> = {
   [MindDial.id]: MindDial,
   [PhotoHunt.id]: PhotoHunt,
   [Bingo.id]: Bingo,
+  [Kitchen.id]: Kitchen,
 };
