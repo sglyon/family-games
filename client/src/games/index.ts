@@ -1,4 +1,5 @@
 import type * as P from "../../../src/protocol";
+import { CategoriesUi } from "./categories";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
 import * as Family from "./familygame";
@@ -7,6 +8,8 @@ import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } 
 import { NameGameUi } from "./namegame";
 import { TriviaUi } from "./trivia/view";
 import { OddOneOutUi } from "./oddoneout/view";
+import { TwoTruthsUi } from "./twotruths";
+import { WouldYouUi } from "./wouldyou/view";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -64,6 +67,9 @@ export const GAME_UIS: GameUis = {
   trivia: TriviaUi,
   doodle: DoodleUi,
   oddoneout: OddOneOutUi,
+  twotruths: TwoTruthsUi,
+  wouldyou: WouldYouUi,
+  categories: CategoriesUi,
   fictionary: FictionaryUi,
 };
 
