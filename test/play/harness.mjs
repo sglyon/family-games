@@ -135,7 +135,7 @@ export class Harness {
     if (teams) await tv.getByRole("radiogroup", { name: "Teams" }).getByRole("radio", { name: String(teams), exact: true }).click();
     for (const [label, v] of Object.entries(opts)) {
       // .last(): a game's own option can share a label with the lobby's (Trivia's "Teams")
-      const r = tv.getByRole("radiogroup", { name: label, exact: true }).last().getByRole("radio", { name: String(v), exact: true });
+      const r = tv.getByRole("radiogroup", { name: label, exact: true }).last().getByRole("radio", v instanceof RegExp ? { name: v } : { name: String(v), exact: true });
       await r.click();
       await r.and(tv.locator("[aria-checked=true]")).waitFor();
     }
