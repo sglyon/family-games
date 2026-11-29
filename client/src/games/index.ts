@@ -2,6 +2,7 @@ import type * as P from "../../../src/protocol";
 import { CategoriesUi } from "./categories";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
+import { EmojiUi } from "./emoji";
 import * as Family from "./familygame";
 import { FictionaryUi } from "./fictionary";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
@@ -15,6 +16,7 @@ import { TwentyQUi } from "./twentyq";
 import { RankItUi } from "./rankit";
 import { StoryChainUi } from "./storychain";
 import { WordChainUi } from "./wordchain";
+import { SimonUi } from "./simon";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -83,9 +85,11 @@ export const GAME_UIS: GameUis = {
   categories: CategoriesUi,
   hotcold: HotColdUi,
   fictionary: FictionaryUi,
+  emoji: EmojiUi,
   rankit: RankItUi,
   storychain: StoryChainUi,
   wordchain: WordChainUi,
+  simon: SimonUi,
 };
 
 /** The UI for a server game view, typed to that view. */
