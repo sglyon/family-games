@@ -418,10 +418,18 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
     if (prev && prev.phase !== "reveal" && g.phase === "reveal" && g.outcome && g.opts.readAloud) out.push({ kind: "say", text: RING[g.outcome.ring].say });
   }
   if (me && prev) {
-    if (g.phase === "clue" && g.isGiver && (turnStart || !prev.isGiver)) out.push({ kind: "buzz", pattern: [100, 60, 100, 60, 300] });
-    if (g.phase === "dial" && prev.phase === "clue" && g.canDial) out.push({ kind: "buzz", pattern: [60, 40, 60] });
-    if (g.phase === "bet" && prev.phase !== "bet" && g.canBet) out.push({ kind: "buzz", pattern: [60, 40, 60] });
-    if (g.phase === "reveal" && prev.phase !== "reveal" && g.outcome && g.outcome.points >= 3 && me.team === g.team) out.push({ kind: "buzz", pattern: [40, 30, 40, 30, 200] });
+    const crossed = prev.dial !== g.dial && Math.floor(prev.dial / 10) !== Math.floor(g.dial / 10);
+    if (g.phase === "clue" && g.isGiver && (turnStart || !prev.isGiver)) out.push({ kind: "phone", cue: "turn" });
+    if (g.phase === "dial" && prev.phase === "clue" && g.canDial) out.push({ kind: "phone", cue: "nudge" });
+    if (g.phase === "dial" && prev.phase === "dial" && g.canDial && crossed) out.push({ kind: "phone", cue: "tick" }); // the dial clicks under your finger
+    if (g.phase === "bet" && prev.phase !== "bet" && g.canBet) out.push({ kind: "phone", cue: "nudge" });
+    if (g.phase === "reveal" && prev.phase !== "reveal" && g.outcome) {
+      const bet = g.outcome.bets.find((b) => b.team === me.team);
+      const won = me.team === g.team ? g.outcome.points >= 3 : bet?.won;
+      const lost = me.team === g.team ? g.outcome.points === 0 : bet && bet.side !== null && !bet.won;
+      if (won) out.push({ kind: "phone", cue: "yay" });
+      else if (lost) out.push({ kind: "phone", cue: "oops" });
+    }
   }
   return out;
 };
