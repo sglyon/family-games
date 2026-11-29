@@ -32,6 +32,7 @@
     "sim:simon": "node test/sim-simon.mjs",
     "sim:secretloc": "node test/sim-secretloc.mjs",
     "sim:agentgrid": "node test/sim-agentgrid.mjs",
+    "sim:freeze": "node test/sim-freeze.mjs",
     "voices": "node scripts/voices.mjs",
     "voices:warm": "node scripts/warm-voice.mjs",
     "push:keys": "node scripts/push-keys.mjs",

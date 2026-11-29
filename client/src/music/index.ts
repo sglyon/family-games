@@ -92,6 +92,10 @@ export const playSting = (k: StingKind) => {
 };
 export const setVolume = (level: number, muted: boolean) => band.setVolume(level, muted);
 
+/** The band's input, for TV music played outside the beds (music/floor.ts): it gets the same
+ *  ducking, volume and mute. */
+export const bandInput = () => band.input();
+
 /** Duck the music while some other sound plays; call the returned function when it ends.
  *  Anything spoken through voice.ts, and browser speech, is ducked already. */
 export const duckMusic = () => band.hold();
