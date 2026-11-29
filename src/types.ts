@@ -38,6 +38,8 @@ export interface RoomState {
   push?: Record<string, PushSub>;
   /** Who the game was last waiting on, and when each phone was last pinged. */
   pushLog?: { waiting: string[]; sent: Record<string, number> };
+  /** Ids of the blobs (photos) stored for the running game; see BlobStore. */
+  blobs?: string[];
 }
 
 export type Actor = { kind: "host" } | { kind: "player"; pid: string };
@@ -51,6 +53,16 @@ export interface RoomCtx {
   playersOnTeam(team: number): Player[];
   activeTeams(): number[]; // teams that currently have players
   connected(pid: string): boolean;
+  /** Room storage for big binary things a game keeps out of its state (Photo Hunt's photos). */
+  blobs?: BlobStore;
+}
+
+/** Bytes the room keeps beside the game state, private to the room. A game holds only the ids.
+ *  The room deletes every blob the running game no longer lists in `GameModule.blobs`, all of
+ *  them when the game ends, and the whole room's storage when the room expires. */
+export interface BlobStore {
+  /** Store an image and get its id (unguessable; screens load it from /api/photo/<room>/<id>). */
+  put(bytes: Uint8Array, type: "image/jpeg"): string;
 }
 
 
@@ -76,5 +88,7 @@ export interface GameModule<S = any, A extends { a: string } = any> {
   /** A player joined (possibly mid-game). Guests added from a phone arrive here too. */
   onJoin?(ctx: RoomCtx, s: S, pid: string): void;
   onLeave?(ctx: RoomCtx, s: S, pid: string): void;
+  /** Blob ids (see BlobStore) the game still uses. Any other blob it stored is deleted. */
+  blobs?(s: S): ReadonlyArray<string>;
   view(ctx: RoomCtx, s: S, viewer: Viewer): GameView;
 }
