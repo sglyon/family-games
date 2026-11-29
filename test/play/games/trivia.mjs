@@ -12,7 +12,8 @@ export default {
       await page.getByRole("radiogroup", { name: "Your level" }).getByRole("radio").nth(["Mia", "Kit"].includes(pl.name) ? 0 : 2).click();
       await h.until(() => pl.screen.game.myLevel !== null);
     }
-    h.ok(Object.keys(h.tvg.playerLevels).length === h.players.length, "everyone picked a level");
+    await h.untilTv((g) => Object.keys(g.playerLevels).length === h.players.length, 8000, "for every level on the TV");
+    h.ok(true, "everyone picked a level");
     // Mia writes a family question about Leo
     const mia = h.p("Mia"), page = await h.as(mia);
     await h.tap(mia, "Write a family question");
@@ -21,7 +22,8 @@ export default {
     await page.getByRole("button", { name: "Add it" }).click();
     await h.until(() => mia.screen.game.myCustom.length === 1);
     h.guard(SECRET, ["Mia"], "Mia's family question", { when: (g) => g.slot?.kind === "family" });
-    h.ok(h.tvg.customCount === 1, "the TV counts one family question, without its text");
+    await h.untilTv((g) => g.customCount === 1, 8000, "for the TV to count the question");
+    h.ok(true, "the TV counts one family question, without its text");
     await h.checkScreens();
     await h.tvTap(/^Start · /);
 
