@@ -220,15 +220,18 @@ const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
   seg(h, "Read aloud", [true, false], o.readAloud, set("readAloud"), yesNo),
 ];
 
+export const READY_LINE = "Get ready! Only tap when Simon says.";
+export const winnersLine = (n: number) => (n > 1 ? "We have winners!" : "We have a winner!");
+
 export const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerView | null }): Cue[] => {
   const fresh = g.phase === "call" && (!prev || prev.phase !== "call" || prev.n !== g.n);
   const judged = g.phase !== "call" && prev?.phase === "call";
   if (onTv) {
     const out: Cue[] = [];
-    if (g.phase === "ready" && prev?.phase !== "ready" && g.rules.readAloud) out.push({ kind: "say", text: "Get ready! Only tap when Simon says." });
+    if (g.phase === "ready" && prev?.phase !== "ready" && g.rules.readAloud) out.push({ kind: "say", text: READY_LINE });
     if (fresh && g.call) out.push(g.rules.readAloud ? { kind: "say", text: callLine(g.call) } : { kind: "beep", freq: 660, dur: 0.12, wave: "square", vol: 0.2 });
     if (judged && Object.keys(g.misses).length) out.push({ kind: "beep", freq: 140, dur: 0.35, wave: "sawtooth", vol: 0.2 });
-    if (g.phase === "gameOver" && prev?.phase !== "gameOver" && g.rules.readAloud) out.push({ kind: "say", text: g.winners.length > 1 ? "We have winners!" : "We have a winner!" });
+    if (g.phase === "gameOver" && prev?.phase !== "gameOver" && g.rules.readAloud) out.push({ kind: "say", text: winnersLine(g.winners.length) });
     return out;
   }
   if (!me || !prev) return [];

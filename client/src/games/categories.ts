@@ -251,11 +251,14 @@ const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
   seg(h, "Read aloud", [true, false], o.readAloud, set("readAloud"), yesNo),
 ];
 
+/** Read out when a round starts. */
+export const letterLine = (l: string) => `The letter is ${l}!`;
+
 const cues = (prev: V | null, g: V, { onTv }: { onTv: boolean }): Cue[] => {
   const out: Cue[] = [];
   if (!prev) return out;
   const entered = (ph: V["phase"]) => g.phase === ph && (prev.phase !== ph || prev.round !== g.round);
-  if (onTv && g.readAloud && entered("write")) out.push({ kind: "say", text: `The letter is ${g.letter}!` });
+  if (onTv && g.readAloud && entered("write")) out.push({ kind: "say", text: letterLine(g.letter) });
   if (onTv && g.readAloud && g.phase === "review" && (prev.phase !== "review" || prev.review !== g.review)) {
     const c = g.cats[g.review];
     if (c) out.push({ kind: "say", text: c.text });

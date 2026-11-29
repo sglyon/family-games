@@ -1,4 +1,5 @@
 import { Room, type Env } from "./room";
+import { handleVoice } from "./voice";
 import html from "../client/index.html";
 import css from "../client/style.css";
 import js from "../build/app.js";
@@ -21,7 +22,7 @@ const asset = (body: string, type: string) =>
   new Response(body, { headers: { "content-type": type, "cache-control": "no-cache" } });
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
 
@@ -43,6 +44,12 @@ export default {
       const c = m[1].toUpperCase();
       const exists = await env.ROOMS.get(env.ROOMS.idFromName(c)).exists();
       return Response.json({ code: c, exists });
+    }
+
+    const voice = path.match(/^\/api\/voice\/([A-Za-z]{4})$/);
+    if (voice && req.method === "GET") {
+      const c = voice[1].toUpperCase();
+      return handleVoice(req, env, ctx, c, { ticket: (r) => env.ROOMS.get(env.ROOMS.idFromName(r)).voiceTicket() });
     }
 
     const ws = path.match(/^\/ws\/([A-Za-z]{4})$/);
