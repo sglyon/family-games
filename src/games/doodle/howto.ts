@@ -1,0 +1,16 @@
+import { defineRules } from "../../kit/howto";
+
+export const rules = defineRules({
+  title: "Doodle Relay",
+  emoji: "✏️",
+  players: "3 to 30 or more",
+  goal: "Pass drawings and guesses around and laugh at how they change.",
+  steps: [
+    { text: "Pick a picture card (or write your own idea). Then draw it on your phone with your finger.", shot: "draw" },
+    { text: "Your sketchbook moves to the next player. You get someone else's drawing. Guess what it is!", shot: "guess" },
+    { text: "The next player draws that guess, the next guesses the drawing, and so on, until each book has gone around." },
+    { text: "The big screen shows each sketchbook, page by page. Tap 😂 😍 😮 on your phone for the pages you love.", shot: "show" },
+  ],
+  scoring: ["No points. The end screen shows everyone's favorite pages."],
+  tips: ["Can't write yet? Pick your guess from the pictures.", "Stick figures are great. Nobody has to be an artist!"],
+});

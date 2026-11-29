@@ -1,4 +1,5 @@
 import { Room, type Env } from "./room";
+import { handleVoice } from "./voice";
 import html from "../client/index.html";
 import css from "../client/style.css";
 import js from "../build/app.js";
@@ -21,7 +22,7 @@ const asset = (body: string, type: string) =>
   new Response(body, { headers: { "content-type": type, "cache-control": "no-cache" } });
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
 
@@ -45,6 +46,12 @@ export default {
       return Response.json({ code: c, exists });
     }
 
+    const voice = path.match(/^\/api\/voice\/([A-Za-z]{4})$/);
+    if (voice && req.method === "GET") {
+      const c = voice[1].toUpperCase();
+      return handleVoice(req, env, ctx, c, { ticket: (r) => env.ROOMS.get(env.ROOMS.idFromName(r)).voiceTicket() });
+    }
+
     const ws = path.match(/^\/ws\/([A-Za-z]{4})$/);
     if (ws) {
       const c = ws[1].toUpperCase();
@@ -52,6 +59,8 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(req);
     }
 
+    // a missing screenshot or narration file is a 404, not the app (the narrator falls back to speech)
+    if (/\.(jpg|png|mp3)$/.test(path)) return new Response("not found", { status: 404 });
     if (req.method === "GET") return asset(html, "text/html; charset=utf-8");
     return new Response("not found", { status: 404 });
   },

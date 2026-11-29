@@ -12,6 +12,8 @@ type V = HotColdView;
 
 const MAX_DIGITS = 7;
 const fmt = (n: number) => n.toLocaleString("en-US");
+/** Read out when the answer is shown. */
+export const answerLine = (n: number) => `The answer is ${fmt(n)}!`;
 
 export const HEAT: Readonly<Record<Heat, { emoji: string; label: string; level: number }>> = {
   bullseye: { emoji: "🎯", label: "Bullseye!", level: 1 },
@@ -305,7 +307,7 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
   if (onTv) {
     if (!g.rules.readAloud) return [];
     if (fresh) return [{ kind: "say", text: g.question.text }];
-    if (revealed && g.result) return [{ kind: "say", text: `The answer is ${fmt(g.result.answer)}!` }];
+    if (revealed && g.result) return [{ kind: "say", text: answerLine(g.result.answer) }];
     return [];
   }
   if (!me || !prev) return [];

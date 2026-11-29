@@ -1,7 +1,7 @@
 // End-to-end simulation of a Name Game against a running worker.
 // Usage: node test/sim.mjs [baseUrl] [players]
 import WebSocket from "ws";
-const BASE = process.argv[2] || "http://127.0.0.1:8787";
+const BASE = process.argv[2] || "http://localhost:8787";
 const N = Number(process.argv[3] || 6);
 const WS = BASE.replace(/^http/, "ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -67,12 +67,12 @@ host.act("startGame", { game: "namegame", opts: { namesPerPlayer: 2, turnSeconds
 await host.until((s) => s.game?.phase === "submit");
 assert(true, "game started in submit phase");
 players[0].g("submit", { text: "Grandma" });
-await players[0].until((s) => s.game.myCards.length === 1);
+await players[0].until((s) => s.game?.myCards.length === 1);
 players[1].g("submit", { text: "grandma!" });
 await sleep(150);
 assert(players[1].errors.some((e) => /already/.test(e)), "duplicate name rejected");
 players[1].g("submit", { random: true });
-await players[1].until((s) => s.game.myCards.length === 1);
+await players[1].until((s) => s.game?.myCards.length === 1);
 assert(!!players[1].state.game.myCards[0].emoji, "surprise me gives a picture card");
 host.g("fillRandom");
 await host.until((s) => s.game.totalCards === N * 2);

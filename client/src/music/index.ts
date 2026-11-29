@@ -5,6 +5,7 @@
 // Games choose nothing by default: `bedFor` and `stingFor` read the phase and the clock.
 // A game can override either with `music` / `sting` on its GameUi (client/src/games/types.ts).
 import { audio } from "../sound";
+import { onSpeaking } from "../voice";
 import { Band } from "./player";
 import { STINGS, TRACKS, type Sting, type Track } from "./tracks";
 
@@ -34,6 +35,16 @@ const band = new Band(audio);
 const debug = { state: () => band.state(), stings: [] as string[] };
 (globalThis as { fgMusic?: unknown }).fgMusic = debug; // tests read this to see what the TV plays
 let started = false;
+
+// The TV voice (voice.ts: recordings, the live TV voice, or browser speech) ducks the band.
+let releaseDuck: (() => void) | null = null;
+onSpeaking((on) => {
+  if (on && !releaseDuck) releaseDuck = band.hold();
+  else if (!on && releaseDuck) {
+    releaseDuck();
+    releaseDuck = null;
+  }
+});
 
 /** Call once on the TV: renders every pool in the background, each slot's lead track first. */
 export const warmUp = () => {
@@ -81,9 +92,8 @@ export const playSting = (k: StingKind) => {
 };
 export const setVolume = (level: number, muted: boolean) => band.setVolume(level, muted);
 
-/** Duck the music while narration plays; call the returned function when it ends.
- *  Browser speech (speechSynthesis) is ducked automatically. For an <audio> element:
- *  `const done = duckMusic(); el.onended = el.onerror = done;` */
+/** Duck the music while some other sound plays; call the returned function when it ends.
+ *  Anything spoken through voice.ts, and browser speech, is ducked already. */
 export const duckMusic = () => band.hold();
 
 /** Whether the browser will let sound out yet (iOS and Safari need a tap first). */

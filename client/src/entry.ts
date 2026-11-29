@@ -3,6 +3,7 @@ import { Runtime } from "foldkit";
 import { AVATARS } from "../../src/deck";
 import { Flags, Model, init, managedResources, subscriptions, update } from "./main";
 import { audio } from "./sound";
+import { unlockVoice } from "./voice";
 import { installMotionPermissionHook, motionAtStart } from "./games/thinkingcap/tilt";
 import { view } from "./view";
 
@@ -30,7 +31,7 @@ const flags: Effect.Effect<Flags> = Effect.sync(() => ({
 installMotionPermissionHook();
 
 // Browsers only start audio after a gesture (iOS Safari wants a touchend or click).
-const unlock = () => void audio()?.resume();
+const unlock = () => { void audio()?.resume(); unlockVoice(); };
 for (const ev of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(ev, unlock, { passive: true, capture: true });
 
 Runtime.run(

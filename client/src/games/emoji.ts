@@ -354,18 +354,22 @@ export const hintLine = (g: V): string | null => {
   return null;
 };
 
+export const EMOJI_LINES = { write: "Make an emoji riddle on your phone!", first: "What do these emoji spell? Type it on your phone!" } as const;
+export const riddleLine = (round: number) => (round === 1 ? EMOJI_LINES.first : `Riddle ${round}. What do these emoji spell?`);
+export const itsLine = (answer: string) => `It's ${answer}!`;
+
 const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerView | null }): Cue[] => {
   const fresh = g.phase === "guess" && (!prev || prev.round !== g.round || prev.phase !== "guess");
   const revealed = g.phase === "reveal" && prev?.phase === "guess";
   if (onTv) {
     if (!g.rules.readAloud) return [];
-    if (g.phase === "write" && (!prev || prev.phase !== "write")) return [{ kind: "say", text: "Make an emoji riddle on your phone!" }];
-    if (fresh) return [{ kind: "say", text: g.round === 1 ? "What do these emoji spell? Type it on your phone!" : `Riddle ${g.round}. What do these emoji spell?` }];
+    if (g.phase === "write" && (!prev || prev.phase !== "write")) return [{ kind: "say", text: EMOJI_LINES.write }];
+    if (fresh) return [{ kind: "say", text: riddleLine(g.round) }];
     if (g.phase === "guess" && prev && prev.round === g.round && g.hints > prev.hints) {
       const line = hintLine(g);
       return line ? [{ kind: "say", text: line }] : [];
     }
-    if (revealed && g.result) return [{ kind: "say", text: `It's ${g.result.answer}!` }];
+    if (revealed && g.result) return [{ kind: "say", text: itsLine(g.result.answer) }];
     return [];
   }
   if (!me || !prev) return [];
