@@ -20,6 +20,7 @@ import { WordChainUi } from "./wordchain";
 import { SimonUi } from "./simon";
 import { AgentGridUi } from "./agentgrid";
 import { HotPotatoUi } from "./hotpotato";
+import { MindDialUi } from "./minddial";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -98,6 +99,7 @@ export const GAME_UIS: GameUis = {
   simon: SimonUi,
   agentgrid: AgentGridUi,
   hotpotato: HotPotatoUi,
+  minddial: MindDialUi,
 };
 
 /** The UI for a server game view, typed to that view. */
