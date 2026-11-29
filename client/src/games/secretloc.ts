@@ -405,10 +405,14 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
     }
     return [];
   }
-  if (!me || !prev) return [];
+  if (!me) return [];
+  // Every phone hears the same "secret" sound when cards are dealt, spy or not.
+  if (entered("peek")) return [{ kind: "phone", cue: "secret" }];
+  if (!prev) return [];
   const out: Cue[] = [];
-  if (g.asker === me.id && prev.asker !== me.id) out.push({ kind: "buzz", pattern: [100, 60, 100, 60, 300] });
-  if (g.phase !== prev.phase && (g.phase === "accuse" || g.phase === "lastVote" || g.phase === "peek")) out.push({ kind: "buzz", pattern: [120, 80, 120] });
+  if (g.asker === me.id && prev.asker !== me.id) out.push({ kind: "phone", cue: "turn" });
+  if (entered("accuse") || entered("lastVote")) out.push({ kind: "phone", cue: "nudge" });
+  if (entered("reveal") && g.reveal) out.push({ kind: "phone", cue: (g.reveal.deltas[me.id] ?? 0) > 0 ? "yay" : "oops" });
   return out;
 };
 
