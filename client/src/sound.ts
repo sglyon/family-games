@@ -1,5 +1,8 @@
 // Tiny host-screen sound effects and phone buzzes. Browsers only allow audio after a
 // gesture, so entry.ts resumes the AudioContext on the first pointerdown.
+import { Effect } from "effect";
+import { hush, say } from "./voice";
+
 let actx: AudioContext | null = null;
 
 export const audio = () => {
@@ -30,15 +33,7 @@ export const buzz = (pattern: number[]) => {
   try { navigator.vibrate?.(pattern); } catch { /* unsupported */ }
 };
 
-/** Read a line aloud on the host screen (the Moonlight Village narrator). */
+/** Read a line aloud now in the TV voice, replacing anything being said ("" just stops it). */
 export const speak = (text: string) => {
-  try {
-    const s = window.speechSynthesis;
-    if (!s) return;
-    s.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.92;
-    u.pitch = 1.05;
-    s.speak(u);
-  } catch { /* unsupported */ }
+  Effect.runFork(text.trim() ? say({ text }) : Effect.sync(hush));
 };

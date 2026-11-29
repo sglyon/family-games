@@ -29,7 +29,8 @@
     "sim:storychain": "node test/sim-storychain.mjs",
     "sim:wordchain": "node test/sim-wordchain.mjs",
     "sim:simon": "node test/sim-simon.mjs",
-    "voices": "node scripts/voices.mjs"
+    "voices": "node scripts/voices.mjs",
+    "voices:warm": "node scripts/warm-voice.mjs"
   },
   "keywords": [],
   "author": "",

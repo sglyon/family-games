@@ -269,6 +269,8 @@ const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
 ];
 
 /** TV reads each new topic and the #1 aloud; phones buzz when a new round lands. */
+export const numberOneLine = (item: string) => `Number one: ${item}!`;
+
 const cues = (prev: V | null, g: V, { onTv, state }: { onTv: boolean; state: P.State }): Cue[] => {
   const fresh = g.phase === "rank" && (!prev || prev.phase !== "rank" || prev.round !== g.round || prev.topic.title !== g.topic.title || prev.ranker !== g.ranker);
   const out: Cue[] = [];
@@ -280,7 +282,7 @@ const cues = (prev: V | null, g: V, { onTv, state }: { onTv: boolean; state: P.S
     if (prev?.phase === "rank" && g.phase === "reveal") {
       out.push({ kind: "beep", freq: 520, dur: 0.12, wave: "triangle", vol: 0.25 }, { kind: "beep", freq: 780, dur: 0.2, wave: "triangle", vol: 0.25 });
       const a = g.result?.answer;
-      if (g.readAloud && a) out.push({ kind: "say", text: `Number one: ${g.items[a[0]].text}!` });
+      if (g.readAloud && a) out.push({ kind: "say", text: numberOneLine(g.items[a[0]].text) });
     }
   } else if (fresh && prev) out.push({ kind: "buzz", pattern: [120, 80, 120] });
   return out;

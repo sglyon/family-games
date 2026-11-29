@@ -75,3 +75,10 @@ export const TV_VOICE = {
     "Never flat or monotone.",
   ].join("\n"),
 } as const;
+
+/** Short tag for the current TV voice settings: a URL made for another voice is refused. */
+export const voiceTag = fnv(JSON.stringify(TV_VOICE));
+
+/** Where the TV voice says `text` live (spoken once, then cached by the Worker). */
+export const liveVoiceUrl = (room: string, text: string) =>
+  `/api/voice/${room}?v=${voiceTag}&t=${encodeURIComponent(text.replace(/\s+/g, " ").trim())}`;

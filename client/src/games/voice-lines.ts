@@ -1,0 +1,50 @@
+// Every line the TV reads aloud during a game that doesn't depend on who is playing or what they
+// typed: deck questions, prompts, categories and fixed announcer lines. `npm run voices -- --warm`
+// asks the Worker for each one, so the TV voice has them ready before the first game night.
+// The builders are the same ones the games' cues use, so this list can't drift from what is said.
+import { DECKS, LETTERS } from "../../../src/games/categories/deck";
+import { RIDDLES } from "../../../src/games/emoji/riddles";
+import { GROWN, KIDS } from "../../../src/games/fictionary/words";
+import { QUESTIONS } from "../../../src/games/hotcold/questions";
+import { TOPICS } from "../../../src/games/rankit/topics";
+import { COLORS } from "../../../src/games/simon/domain";
+import { CATEGORIES } from "../../../src/games/wordchain/words";
+import { DILEMMAS } from "../../../src/games/wouldyou/dilemmas";
+import { letterLine } from "./categories";
+import { EMOJI_LINES, itsLine, riddleLine } from "./emoji";
+import { meansLine, wordLine } from "./fictionary";
+import { answerLine } from "./hotcold";
+import { numberOneLine } from "./rankit";
+import { READY_LINE, callLine, winnersLine } from "./simon";
+import { ANSWER } from "./twentyq";
+import { chainLine } from "./wordchain";
+import { question } from "./wouldyou/view";
+
+const MOONLIGHT = [
+  "Look at your secret card. Don't show anyone!",
+  "Night falls on the village. Everyone, look at your own phone and keep it secret.",
+  "The foxes came in the night, but the guard dog scared them away. Everyone is safe!",
+  "Nobody was caught last night.",
+  "Who do you think is a fox? Talk it over.",
+  "Vote on your phone. Who should be out?",
+  "It's a tie, so nobody is out.",
+  "The village wins! All the foxes are found.",
+  "The foxes win! They were too sneaky.",
+];
+
+export const voiceLines = (): Record<string, string[]> => {
+  const uniq = (xs: Iterable<string>) => [...new Set(xs)];
+  const letters = uniq(Object.values(LETTERS).join(""));
+  return {
+    wouldyou: DILEMMAS.map(question),
+    hotcold: QUESTIONS.flatMap((q) => [q.text, answerLine(q.answer)]),
+    categories: uniq([...letters.map(letterLine), ...Object.values(DECKS).flat().map((c) => c.text)]),
+    twentyq: Object.values(ANSWER).map((a) => a.say),
+    simon: [READY_LINE, winnersLine(1), winnersLine(2), ...COLORS.flatMap((color) => [callLine({ color, simon: true }), callLine({ color, simon: false })])],
+    emoji: uniq([EMOJI_LINES.write, ...Array.from({ length: 12 }, (_, i) => riddleLine(i + 1)), ...RIDDLES.map((r) => itsLine(r.answer))]),
+    fictionary: [...KIDS, ...GROWN].flatMap((w) => [wordLine(w.word, w.kind), meansLine(w.word, w.real)]),
+    rankit: uniq(TOPICS.flatMap((t) => t.pool.map((i) => numberOneLine(i.text)))),
+    wordchain: Object.values(CATEGORIES).flatMap((c) => [..."ABCDEFGHIJKLMNOPRSTW"].map((l) => chainLine(c.label, l))),
+    moonlight: MOONLIGHT,
+  };
+};

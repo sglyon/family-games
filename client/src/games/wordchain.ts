@@ -260,6 +260,8 @@ const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
   seg(h, "Read aloud", [true, false], o.readAloud, set("readAloud"), yesNo),
 ];
 
+export const chainLine = (label: string, letter: string) => `${label}, starting with ${up(letter)}.`;
+
 export const cues = (prev: V | null, g: V, { onTv, me, state }: { onTv: boolean; me: P.PlayerView | null; state: P.State }): Cue[] => {
   const newChain = g.phase === "turn" && g.chainLength === 0 && (!prev || prev.phase !== "turn");
   const added = g.phase === "turn" && prev?.phase === "turn" && g.chainLength === prev.chainLength + 1;
@@ -268,7 +270,7 @@ export const cues = (prev: V | null, g: V, { onTv, me, state }: { onTv: boolean;
     if (added) out.push({ kind: "beep", freq: 660, dur: 0.12, wave: "triangle", vol: 0.15 });
     if (prev?.phase === "turn" && g.phase === "oops") out.push({ kind: "beep", freq: 180, dur: 0.4, wave: "sawtooth", vol: 0.12 });
     if (!g.rules.readAloud) return out;
-    if (newChain) out.push({ kind: "say", text: `${g.category.label}, starting with ${up(g.letter)}.` });
+    if (newChain) out.push({ kind: "say", text: chainLine(g.category.label, g.letter) });
     else if (added) out.push({ kind: "say", text: `${last(g)!.word}! ${up(g.letter)}.` });
     else if (prev?.phase === "turn" && g.phase === "oops") out.push({ kind: "say", text: oopsText(state, g).slice(1).join(" ") });
     else if (prev?.phase !== "gameOver" && g.phase === "gameOver" && g.winner) out.push({ kind: "say", text: `${nameOf(state.room, g.winner)} wins!` });

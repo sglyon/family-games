@@ -15,7 +15,7 @@ type Face = V["a"];
 const face = (g: V, s: Side): Face => (s === "a" ? g.a : g.b);
 const clock = (g: V) => ({ turnMs: g.turnMs, deadline: g.deadline, pausedLeft: null });
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
-const question = (g: V) => `Would you rather ${lower(g.a.text)}, or ${lower(g.b.text)}?`;
+export const question = (g: { readonly a: { readonly text: string }; readonly b: { readonly text: string } }) => `Would you rather ${lower(g.a.text)}, or ${lower(g.b.text)}?`;
 
 /** One side of the dilemma as a big card. */
 const card = (h: H, f: Face, side: Side, cls = "", extra: Html[] = []): Html =>

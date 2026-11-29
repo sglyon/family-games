@@ -243,15 +243,18 @@ const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
 ];
 
 /** The TV reads the word, the ballot and the answer; phones buzz when there's something to do. */
+export const wordLine = (word: string, kind: string) => `The word is: ${word}. It's ${kindLine(kind)}. Make up what it means!`;
+export const meansLine = (word: string, meaning: string) => `${word} really means: ${meaning}.`;
+
 const cues = (prev: V | null, g: V, { onTv }: { onTv: boolean }): Cue[] => {
   const changed = !prev || prev.phase !== g.phase || prev.round !== g.round;
   if (!changed) return [];
   if (!onTv) return g.phase === "write" || g.phase === "vote" ? [{ kind: "buzz", pattern: [120, 80, 120] }] : [];
   if (!g.readAloud) return [];
   switch (g.phase) {
-    case "write": return [{ kind: "say", text: `The word is: ${g.word.word}. It's ${kindLine(g.word.kind)}. Make up what it means!` }];
+    case "write": return [{ kind: "say", text: wordLine(g.word.word, g.word.kind) }];
     case "vote": return [{ kind: "say", text: `${g.word.word}. Is it: ${g.ballot.map((e) => `${e.id}. ${e.text}.`).join(" ")} Which one is real?` }];
-    case "reveal": return g.reveal ? [{ kind: "say", text: `${g.word.word} really means: ${g.reveal.meaning}.` }] : [];
+    case "reveal": return g.reveal ? [{ kind: "say", text: meansLine(g.word.word, g.reveal.meaning) }] : [];
     default: return [];
   }
 };

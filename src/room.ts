@@ -14,7 +14,10 @@ const MAX_GUESTS_PER_PHONE = 8;
 /** pid is the phone's owner; seat is who it is playing as (the owner, or one of their guests). */
 interface Attachment { role: "host" | "player"; pid?: string; seat?: string }
 
-export interface Env { ROOMS: DurableObjectNamespace<Room> }
+export interface Env { ROOMS: DurableObjectNamespace<Room>; VOICE?: R2Bucket; OPENAI_API_KEY?: string }
+
+/** New lines a room may have spoken in the TV voice per hour (cached lines are free). */
+const VOICE_PER_HOUR = 500;
 
 function token() {
   const b = new Uint8Array(16);
@@ -55,6 +58,17 @@ export class Room extends DurableObject<Env> {
 
   async exists(): Promise<boolean> {
     return this.state !== null;
+  }
+
+  private voiceWindow = { start: 0, used: 0 };
+  /** May this room have one more new line spoken? Counts against an hourly cap. */
+  async voiceTicket(): Promise<boolean> {
+    if (!this.state) return false;
+    const now = Date.now(), w = this.voiceWindow;
+    if (now - w.start > 3600_000) { w.start = now; w.used = 0; }
+    if (w.used >= VOICE_PER_HOUR) return false;
+    w.used++;
+    return true;
   }
 
   async fetch(req: Request): Promise<Response> {

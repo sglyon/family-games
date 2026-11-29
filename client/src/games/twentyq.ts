@@ -20,7 +20,7 @@ const CAT: Record<string, { emoji: string; hint: string; short: string }> = {
   place: { emoji: "🗺️", hint: "It's a place", short: "Place" },
 };
 
-const ANSWER: Record<Answer, { label: string; mark: string; say: string }> = {
+export const ANSWER: Record<Answer, { label: string; mark: string; say: string }> = {
   yes: { label: "Yes", mark: "✓", say: "Yes!" },
   no: { label: "No", mark: "✗", say: "No." },
   sortof: { label: "Sort of", mark: "~", say: "Sort of." },
