@@ -7,6 +7,9 @@
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
   },
+  // public/ holds the how-to-play screenshots (public/rules/<id>/*.jpg, made by `npm run shots`).
+  // A request that matches a file is served from there; everything else reaches the worker.
+  "assets": { "directory": "./public" },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/build/*.js"], "fallthrough": true }],
   "observability": { "enabled": true }

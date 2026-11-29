@@ -13,6 +13,9 @@ import * as Pad from "./games/doodle/pad";
 import * as Doodle from "./games/doodle/state";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
+import { narrator } from "./narrator";
+import { rulesFor } from "../../src/games/howto";
+import { teachScript } from "../../src/kit/howto";
 
 // ---------- MODEL ----------
 
@@ -20,6 +23,7 @@ export const Route = defineTaggedUnion({
   Landing: {},
   Host: { code: Schema.String },
   Player: { code: Schema.String },
+  Rules: { id: Schema.String }, // "" = the list of games
 });
 export type Route = typeof Route.Type;
 
@@ -54,6 +58,8 @@ export const Model = Schema.Struct({
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
+  teach: Schema.NullOr(Schema.Struct({ id: Schema.String, line: Schema.Number })), // "Teach me to play": game and spoken line
+  rules: Schema.NullOr(Schema.String), // how-to-play overlay: a game id, "*" for the list, null when shut
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
 });
@@ -101,6 +107,12 @@ export const Message = defineMessageUnion({
   SetOpt: { key: Schema.String, value: P.OptValue },
   OpenedPlayerMenu: { pid: Schema.String },
   ClosedPlayerMenu: {},
+  OpenedRules: { id: Schema.String },
+  ClosedRules: {},
+  ClickedTeach: { id: Schema.String },
+  ClickedTeachLine: { line: Schema.Number }, // back / next
+  HeardTeachLine: { id: Schema.String, line: Schema.Number },
+  StoppedTeach: {},
   ClickedStart: {},
   ClickedStartGame: { id: Schema.String },
   ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
@@ -271,6 +283,25 @@ const Speak = Command.define("Speak", {
   messages: [Message.Completed],
   execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
 });
+const NarrateLine = Command.define("NarrateLine", {
+  args: { id: Schema.String, line: Schema.Number },
+  messages: [Message.HeardTeachLine],
+  execute: ({ id, line }) => {
+    const r = rulesFor(id);
+    const l = r ? teachScript(r)[line] : undefined;
+    return (l ? narrator.say(id, l) : Effect.void).pipe(Effect.as(Message.HeardTeachLine({ id, line })));
+  },
+});
+const teachLines = (id: string) => {
+  const r = rulesFor(id);
+  return r ? teachScript(r).length : 0;
+};
+/** Show line `line` of the lesson and speak it; past the end, the lesson closes. */
+const teachAt = (m: Model, id: string, line: number): Ret =>
+  line < 0 || line >= teachLines(id)
+    ? { model: modifyFields(m, { teach: () => null }), commands: [Speak({ text: "" })] }
+    : { model: modifyFields(m, { teach: () => ({ id, line }), menuPid: () => null }), commands: [NarrateLine({ id, line })] };
+
 let wakeLock: { release(): Promise<void> } | null = null;
 const KeepAwake = Command.define("KeepAwake", {
   messages: [Message.Completed],
@@ -291,6 +322,7 @@ const KeepAwake = Command.define("KeepAwake", {
 const parseRoute = (path: string): Route => {
   const p = path.replace(/\/+$/, "");
   let m: RegExpMatchArray | null;
+  if ((m = p.match(/^\/rules(?:\/([a-z0-9-]+))?$/))) return Route.Rules({ id: m[1] ?? "" });
   if ((m = p.match(/^\/host\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase() });
   if ((m = p.match(/^\/(?:join\/)?([A-Za-z]{4})$/))) return Route.Player({ code: m[1].toUpperCase() });
   return Route.Landing();
@@ -326,7 +358,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, doodle: Doodle.init,
-    pickedGame: "namegame", opts: {}, menuPid: null, armed: null, motion: f.motion,
+    pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, motion: f.motion,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -347,7 +379,7 @@ const withToast = (m: Model, text: string, extra: Ret["commands"] = []): Ret => 
   return { model: modifyFields(m, { toast: () => text, toastId: () => id }), commands: [...(extra ?? []), HideToast({ id })] };
 };
 
-const codeOf = (r: Route) => (r._tag === "Landing" ? "" : r.code);
+const codeOf = (r: Route) => (r._tag === "Host" || r._tag === "Player" ? r.code : "");
 
 const lostSocket = (m: Model): Ret => {
   if (m.conn._tag !== "Connecting" && m.conn._tag !== "Open") return { model: m };
@@ -475,6 +507,14 @@ export const update = (model: Model, message: Message): Ret =>
     SetOpt: ({ key, value }) => ({ model: modifyFields(model, { opts: (o) => ({ ...o, [key]: value }) }) }),
     OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
     ClosedPlayerMenu: () => ({ model: modifyFields(model, { menuPid: () => null }) }),
+    OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null }) }),
+    ClosedRules: () => ({ model: modifyFields(model, { rules: () => null }) }),
+    ClickedTeach: ({ id }) => teachAt(modifyFields(model, { rules: () => null }), id, 0),
+    ClickedTeachLine: ({ line }) => (model.teach ? teachAt(model, model.teach.id, line) : { model }),
+    // a line finished: move on, unless someone already jumped (then this is the old line's end)
+    HeardTeachLine: ({ id, line }) =>
+      model.teach && model.teach.id === id && model.teach.line === line ? teachAt(model, id, line + 1) : { model },
+    StoppedTeach: () => ({ model: modifyFields(model, { teach: () => null }), commands: [Speak({ text: "" })] }),
     ClickedStart: () => {
       const s = model.server;
       if (!s) return { model };

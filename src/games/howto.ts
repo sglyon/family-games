@@ -1,0 +1,39 @@
+// Every game's how-to-play sheet, keyed by id. Typed by the GameView union, so a game whose
+// view is in src/protocol.ts doesn't compile until its sheet is here. Order = the /rules list.
+import type { GameView } from "../protocol";
+import type { Rules } from "../kit/howto";
+import { rules as categories } from "./categories/howto";
+import { rules as charades } from "./charades/howto";
+import { rules as doodle } from "./doodle/howto";
+import { rules as familygame } from "./familygame/howto";
+import { rules as fictionary } from "./fictionary/howto";
+import { rules as hotcold } from "./hotcold/howto";
+import { rules as moonlight } from "./moonlight/howto";
+import { rules as namegame } from "./namegame/howto";
+import { rules as oddoneout } from "./oddoneout/howto";
+import { rules as thinkingcap } from "./thinkingcap/howto";
+import { rules as trivia } from "./trivia/howto";
+import { rules as twentyq } from "./twentyq/howto";
+import { rules as twotruths } from "./twotruths/howto";
+import { rules as wouldyou } from "./wouldyou/howto";
+
+export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
+  namegame,
+  charades,
+  thinkingcap,
+  trivia,
+  moonlight,
+  familygame,
+  doodle,
+  oddoneout,
+  twotruths,
+  wouldyou,
+  twentyq,
+  categories,
+  hotcold,
+  fictionary,
+};
+
+export type RuleId = keyof typeof RULES;
+export const ruleIds = Object.keys(RULES) as RuleId[];
+export const rulesFor = (id: string): Rules | undefined => (RULES as Record<string, Rules>)[id];

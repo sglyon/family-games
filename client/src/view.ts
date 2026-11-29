@@ -5,6 +5,7 @@ import { AVATARS } from "../../src/deck";
 import type * as P from "../../src/protocol";
 import { uiFor, uiForId } from "./games";
 import { Message, R, confirm, roomAct, type Model } from "./main";
+import { rulesBtn, rulesOverlay, rulesPage, teachView } from "./howto";
 import { btn, hat, icon, plural, say, seg, tag, teamOf } from "./ui";
 
 type H = HtmlBuilder<Message>;
@@ -14,6 +15,7 @@ export const view = (m: Model, h: H): Document => {
     if (m.conn._tag === "Fatal") return fatalView(h, m.conn.msg);
     switch (m.route._tag) {
       case "Landing": return landingView(m, h);
+      case "Rules": return rulesPage(h, m.route.id);
       case "Host": return m.server ? tvView(m, h, m.server) : waitingView(h);
       case "Player":
         if (m.server?.me) return phoneView(m, h, m.server, m.server.me);
@@ -22,12 +24,13 @@ export const view = (m: Model, h: H): Document => {
   })();
   const offline = m.server !== null && (m.conn._tag === "Waiting" || m.conn._tag === "Connecting");
   return {
-    title: m.route._tag === "Landing" ? "Game Night" : `Game Night · ${m.route.code}`,
+    title: m.route._tag === "Landing" ? "Game Night" : m.route._tag === "Rules" ? "How to play · Game Night" : `Game Night · ${m.route.code}`,
     body: h.div(
       [h.Class("root")],
       [
         body,
         offline ? h.div([h.Class("conn"), h.Role("status")], [icon(h, "moon"), "Reconnecting…"]) : null,
+        m.teach ? teachView(h, m.teach) : rulesOverlay(h, m.rules),
         m.toast ? h.div([h.Key(`toast-${m.toastId}`), h.Class("toast in"), h.Role("status")], [m.toast]) : null,
       ],
     ),
@@ -68,6 +71,7 @@ const landingView = (m: Model, h: H): Html =>
             ],
           ),
           btn(h, "plain block in2", Message.ClickedHost(), "Host on this screen", "tv"),
+          h.a([h.Class("btn ghost-ink sm block in2"), h.Href("/rules")], [icon(h, "book"), "How to play"]),
         ],
       ),
     ],
@@ -119,7 +123,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const [main, controls, hint] = inGame ? uiFor(g).tv(m, h, s, g) : [tvLobby(m, h, s), [startBtn(m, h, s)], "Tap a player to move them, make them the helper, or remove them."];
+  const [main, controls, hint] = inGame ? uiFor(g).tv(m, h, s, g) : [tvLobby(m, h, s), [...lobbyHowTo(m, h, s), startBtn(m, h, s)], "Tap a player to move them, make them the helper, or remove them."];
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -137,6 +141,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
           h.span([h.Class("hint")], [hint]),
           h.span([h.Class("spacer")], []),
           ...controls,
+          inGame && r.gameId ? rulesBtn(h, r.gameId, "ghost sm", "Rules") : null,
           inGame
             ? h.button(
                 [h.Class("btn ghost sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))],
@@ -148,6 +153,12 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
       menuView(m, h, s),
     ],
   );
+};
+
+/** How to play the picked game: the sheet, or the narrated lesson. */
+const lobbyHowTo = (m: Model, h: H, s: P.State): Html[] => {
+  const game = s.room.games.find((x) => x.id === m.pickedGame) ?? s.room.games[0];
+  return [rulesBtn(h, game.id, "plain sm"), btn(h, "plain sm", Message.ClickedTeach({ id: game.id }), "Teach me", "play")];
 };
 
 const startBtn = (m: Model, h: H, s: P.State): Html => {
@@ -278,7 +289,11 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
       h.div(
         [h.Class("phone")],
         [
-          h.div([h.Class("phone-top")], [tag(h, me, s.room), g && uiFor(g).teamless ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name])]),
+          h.div([h.Class("phone-top")], [
+            tag(h, me, s.room),
+            g && uiFor(g).teamless ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name]),
+            g && s.room.gameId ? h.button([h.Class("btn plain sm rules-q"), h.Type("button"), h.OnClick(Message.OpenedRules({ id: s.room.gameId })), h.AriaLabel("How to play")], ["?"]) : null,
+          ]),
           h.div([h.Class("phone-main")], main),
           h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" ? helperBox(m, h, s, g) : null]),
         ],
@@ -289,7 +304,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
 
 const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html[]] => [
   [h.div([h.Class("big-pic in")], [me.avatar]), say(h, "You're in!", "Look at the big screen.", "h1"), h.p([h.Class("count-note")], [`${plural(s.room.players.length, "player")} here`])],
-  [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap")],
+  [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap"), rulesBtn(h, "*", "ghost-ink sm block")],
 ];
 
 const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
