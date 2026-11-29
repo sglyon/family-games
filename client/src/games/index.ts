@@ -11,6 +11,7 @@ import { OddOneOutUi } from "./oddoneout/view";
 import { TwoTruthsUi } from "./twotruths";
 import { WouldYouUi } from "./wouldyou/view";
 import { HotColdUi } from "./hotcold";
+import { TwentyQUi } from "./twentyq";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -70,6 +71,7 @@ export const GAME_UIS: GameUis = {
   oddoneout: OddOneOutUi,
   twotruths: TwoTruthsUi,
   wouldyou: WouldYouUi,
+  twentyq: TwentyQUi,
   categories: CategoriesUi,
   hotcold: HotColdUi,
   fictionary: FictionaryUi,
