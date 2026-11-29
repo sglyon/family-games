@@ -15,6 +15,7 @@
     "e2e:smoke": "node test/e2e-smoke.mjs",
     "sim:familygame": "node test/sim-familygame.mjs",
     "sim:oddoneout": "node test/sim-oddoneout.mjs",
+    "sim:twotruths": "node test/sim-twotruths.mjs",
     "sim:wouldyou": "node test/sim-wouldyou.mjs",
     "sim:categories": "node test/sim-categories.mjs",
     "sim:hotcold": "node test/sim-hotcold.mjs"

@@ -9,6 +9,7 @@ import { NameGame } from "./namegame";
 import { OddOneOut } from "./oddoneout";
 import { ThinkingCap } from "./thinkingcap";
 import { Trivia } from "./trivia";
+import { TwoTruths } from "./twotruths";
 import { WouldYouRather } from "./wouldyou";
 
 /** Every game the lobby offers, in picker order. */
@@ -21,6 +22,7 @@ export const GAMES: Record<string, GameModule> = {
   [FamilyGame.id]: FamilyGame,
   [DoodleRelay.id]: DoodleRelay,
   [OddOneOut.id]: OddOneOut,
+  [TwoTruths.id]: TwoTruths,
   [WouldYouRather.id]: WouldYouRather,
   [Categories.id]: Categories,
   [HotCold.id]: HotCold,
