@@ -20,6 +20,7 @@ import { WordChain } from "./wordchain";
 import { Simon } from "./simon";
 import { SecretLoc } from "./secretloc";
 import { AgentGrid } from "./agentgrid";
+import { HotPotato } from "./hotpotato";
 import { MindDial } from "./minddial";
 import { PhotoHunt } from "./photohunt";
 
@@ -46,6 +47,7 @@ export const GAMES: Record<string, GameModule> = {
   [EmojiRiddles.id]: EmojiRiddles,
   [SecretLoc.id]: SecretLoc,
   [AgentGrid.id]: AgentGrid,
+  [HotPotato.id]: HotPotato,
   [MindDial.id]: MindDial,
   [PhotoHunt.id]: PhotoHunt,
 };

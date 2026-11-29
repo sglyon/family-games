@@ -38,7 +38,8 @@
     "voices:warm": "node scripts/warm-voice.mjs",
     "push:keys": "node scripts/push-keys.mjs",
     "icons": "node scripts/icons.mjs",
-    "e2e:pwa": "node test/e2e-pwa.mjs"
+    "e2e:pwa": "node test/e2e-pwa.mjs",
+    "sim:hotpotato": "node test/sim-hotpotato.mjs"
   },
   "keywords": [],
   "author": "",

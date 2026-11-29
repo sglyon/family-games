@@ -23,6 +23,7 @@ import { rules as simon } from "./simon/howto";
 import { rules as storychain } from "./storychain/howto";
 import { rules as wordchain } from "./wordchain/howto";
 import { rules as agentgrid } from "./agentgrid/howto";
+import { rules as hotpotato } from "./hotpotato/howto";
 import { rules as minddial } from "./minddial/howto";
 import { rules as photohunt } from "./photohunt/howto";
 
@@ -48,6 +49,7 @@ export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   emoji,
   secretloc,
   agentgrid,
+  hotpotato,
   minddial,
   photohunt,
 };

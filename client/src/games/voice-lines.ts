@@ -8,6 +8,7 @@ import { GROWN, KIDS } from "../../../src/games/fictionary/words";
 import { QUESTIONS } from "../../../src/games/hotcold/questions";
 import { TOPICS } from "../../../src/games/rankit/topics";
 import { COLORS } from "../../../src/games/simon/domain";
+import { PICTURES, SAY, sayLine, tapLine } from "../../../src/games/hotpotato/deck";
 import { CATEGORIES } from "../../../src/games/wordchain/words";
 import { DILEMMAS } from "../../../src/games/wouldyou/dilemmas";
 import { PLACES } from "../../../src/games/secretloc/places";
@@ -17,6 +18,7 @@ import { meansLine, wordLine } from "./fictionary";
 import { answerLine } from "./hotcold";
 import { numberOneLine } from "./rankit";
 import { READY_LINE, callLine, winnersLine } from "./simon";
+import { POP_LINES } from "./hotpotato";
 import { ANSWER } from "./twentyq";
 import { chainLine } from "./wordchain";
 import { AG_LINES, HIT_LINES, foundLine, theirsLine, wonLine } from "./agentgrid";
@@ -56,6 +58,7 @@ export const voiceLines = (): Record<string, string[]> => {
     moonlight: MOONLIGHT,
     secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
     agentgrid: [...Object.values(HIT_LINES), ...Object.values(AG_LINES), ...TEAM_PRESETS.flatMap((t) => [theirsLine(t.name), foundLine(t.name), wonLine(t.name)])],
+    hotpotato: [...PICTURES.map((c) => tapLine(c.a)), ...SAY.map((p) => sayLine(p.a)), ...POP_LINES],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
     photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
   };
