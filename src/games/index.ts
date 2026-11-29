@@ -23,6 +23,7 @@ import { AgentGrid } from "./agentgrid";
 import { HotPotato } from "./hotpotato";
 import { MindDial } from "./minddial";
 import { PhotoHunt } from "./photohunt";
+import { Bingo } from "./bingo";
 
 /** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
@@ -50,4 +51,5 @@ export const GAMES: Record<string, GameModule> = {
   [HotPotato.id]: HotPotato,
   [MindDial.id]: MindDial,
   [PhotoHunt.id]: PhotoHunt,
+  [Bingo.id]: Bingo,
 };
