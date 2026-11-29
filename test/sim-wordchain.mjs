@@ -48,7 +48,7 @@ assert(host.state.game.seats.length === N, `${N} players seated, ${host.state.ga
 
 // everyone turns on picture help; only the player whose turn it is gets cards
 phones.forEach((p) => p.act("wcHelp", { on: true }));
-await Promise.all(phones.map((p) => p.until((s) => s.game.me.help)));
+await Promise.all(phones.map((p) => p.until((s) => s.game?.me.help)));
 const up = host.state.game.turn;
 await phoneOf(up).until((s) => s.game.me.cards.length === 4);
 assert(phones.every((p) => pid(p) === up || p.state.game.me.cards.length === 0) && host.state.game.me.cards.length === 0, "picture cards only on the phone whose turn it is");
