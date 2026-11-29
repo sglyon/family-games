@@ -227,10 +227,11 @@ export class Harness {
   // ---------- secrets ----------
   /** `text` is secret to `owners` (player names, or "tv") until reveal(text). Every frame and the
    *  page text of every other screen is checked from now on. */
-  guard(text, owners, why = "", { when } = {}) {
+  guard(text, owners, why = "", { when, fine } = {}) {
     // `when(gameView)`: the moment it goes public. The first frame where it holds lifts the guard,
     // so a reveal that lands on one screen a beat before another isn't a leak.
-    const g = { text, when, owners: new Set(owners.map((o) => (o === "tv" ? "tv" : this.p(o).pid))), why: why || text,
+    // `fine(gameView)`: a frame where the text is there by design (a multiple-choice list)
+    const g = { text, when, fine, owners: new Set(owners.map((o) => (o === "tv" ? "tv" : this.p(o).pid))), why: why || text,
       wire: JSON.stringify(text).slice(1, -1), re: new RegExp(`(^|[^\\p{L}\\p{N}])${esc(text)}([^\\p{L}\\p{N}]|$)`, "iu") };
     this.guards.push(g);
     for (const s of this.screens) if (s.state) this.checkFrame(s, JSON.stringify(s.state), s.state, [g]);
@@ -243,7 +244,7 @@ export class Harness {
     for (const g of guards) if (g.when && m.game && g.when(m.game)) this.reveal(g.text);
     for (const g of guards)
       if (this.guards.includes(g))
-        if (!this.allowed(screen, g) && raw.includes(g.wire))
+        if (!this.allowed(screen, g) && raw.includes(g.wire) && !(g.fine && m.game && g.fine(m.game)))
         this.failure ??= new PlayError(`LEAK: "${g.why}" reached ${screen === this.tv ? "the TV" : `${screen.label}'s phone (as ${this.nameOf(screen.seat)})`} before the reveal`);
   }
   /** Check the rendered text of every screen against the live guards (the wire check is continuous). */
@@ -251,7 +252,7 @@ export class Harness {
     for (const s of this.screens) {
       const text = await s.page.evaluate(() => document.body.innerText);
       for (const g of this.guards)
-        if (!this.allowed(s, g) && g.re.test(text)) this.fail(`LEAK on screen: "${g.why}" is shown on ${s === this.tv ? "the TV" : `${s.label}'s phone`}`);
+        if (!this.allowed(s, g) && g.re.test(text) && !(g.fine && s.game && g.fine(s.game))) this.fail(`LEAK on screen: "${g.why}" is shown on ${s === this.tv ? "the TV" : `${s.label}'s phone`}`);
     }
     this.checkpoint();
   }
