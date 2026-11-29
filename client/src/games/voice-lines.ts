@@ -19,6 +19,8 @@ import { numberOneLine } from "./rankit";
 import { READY_LINE, callLine, winnersLine } from "./simon";
 import { ANSWER } from "./twentyq";
 import { chainLine } from "./wordchain";
+import { AG_LINES, HIT_LINES, foundLine, theirsLine, wonLine } from "./agentgrid";
+import { TEAM_PRESETS } from "../../../src/types";
 import { question } from "./wouldyou/view";
 import { SL_LINES, placeLine } from "./secretloc";
 import { ALL_CARDS } from "../../../src/games/minddial/cards";
@@ -51,6 +53,7 @@ export const voiceLines = (): Record<string, string[]> => {
     wordchain: Object.values(CATEGORIES).flatMap((c) => [..."ABCDEFGHIJKLMNOPRSTW"].map((l) => chainLine(c.label, l))),
     moonlight: MOONLIGHT,
     secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
+    agentgrid: [...Object.values(HIT_LINES), ...Object.values(AG_LINES), ...TEAM_PRESETS.flatMap((t) => [theirsLine(t.name), foundLine(t.name), wonLine(t.name)])],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
   };
 };

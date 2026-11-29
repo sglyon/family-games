@@ -18,6 +18,7 @@ import { RankItUi } from "./rankit";
 import { StoryChainUi } from "./storychain";
 import { WordChainUi } from "./wordchain";
 import { SimonUi } from "./simon";
+import { AgentGridUi } from "./agentgrid";
 import { MindDialUi } from "./minddial";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
@@ -95,6 +96,7 @@ export const GAME_UIS: GameUis = {
   storychain: StoryChainUi,
   wordchain: WordChainUi,
   simon: SimonUi,
+  agentgrid: AgentGridUi,
   minddial: MindDialUi,
 };
 

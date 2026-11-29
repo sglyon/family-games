@@ -19,6 +19,7 @@ import { StoryChain } from "./storychain";
 import { WordChain } from "./wordchain";
 import { Simon } from "./simon";
 import { SecretLoc } from "./secretloc";
+import { AgentGrid } from "./agentgrid";
 import { MindDial } from "./minddial";
 
 /** Every game the lobby offers, in picker order. */
@@ -43,5 +44,6 @@ export const GAMES: Record<string, GameModule> = {
   [Simon.id]: Simon,
   [EmojiRiddles.id]: EmojiRiddles,
   [SecretLoc.id]: SecretLoc,
+  [AgentGrid.id]: AgentGrid,
   [MindDial.id]: MindDial,
 };
