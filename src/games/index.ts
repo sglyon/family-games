@@ -1,4 +1,5 @@
 import type { GameModule } from "../types";
+import { Categories } from "./categories";
 import { Charades } from "./charades";
 import { DoodleRelay } from "./doodle/module";
 import { Moonlight } from "./moonlight";
@@ -20,4 +21,5 @@ export const GAMES: Record<string, GameModule> = {
   [DoodleRelay.id]: DoodleRelay,
   [OddOneOut.id]: OddOneOut,
   [WouldYouRather.id]: WouldYouRather,
+  [Categories.id]: Categories,
 };
