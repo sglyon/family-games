@@ -364,7 +364,7 @@ const PACE_NAMES: Record<string, string> = { quick: "Quick", normal: "Normal", r
 const doodleCues = (prev: DoodleView | null, g: DoodleView, { onTv }: CueCtx): Cue[] => {
   if (!prev) return [];
   const newStep = g.phase === "play" && (prev.phase !== "play" || prev.step !== g.step);
-  if (!onTv) return newStep && g.task ? [{ kind: "buzz", pattern: [80, 60, 80] }] : [];
+  if (!onTv) return newStep && g.task ? [{ kind: "phone", cue: "nudge" }] : [];
   if (newStep) return [{ kind: "beep", freq: 660, dur: 0.12, wave: "triangle", vol: 0.2 }];
   if (g.phase === "reveal" && prev.phase === "reveal" && (g.book.shown !== prev.book.shown || g.bookIndex !== prev.bookIndex))
     return [{ kind: "beep", freq: 520, dur: 0.08, wave: "sine", vol: 0.2 }, { kind: "beep", freq: 780, dur: 0.12, wave: "sine", vol: 0.2 }];

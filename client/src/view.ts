@@ -162,8 +162,8 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
 const musicToggle = (m: Model, h: H, cls: string): Html => {
   const off = m.music.muted || m.music.level === 0;
   return h.button(
-    [h.Class(`${cls} ${off ? "off" : ""}`), h.Type("button"), h.AriaPressed(String(!off)), h.AriaLabel(off ? "Turn music on" : "Turn music off"), h.OnClick(Message.ClickedMusicToggle())],
-    [icon(h, off ? "mute" : "note"), cls.includes("tv-mute") ? (off ? "Music off" : "Music on") : null],
+    [h.Class(`${cls} ${off ? "off" : ""}`), h.Type("button"), h.AriaPressed(String(!off)), h.AriaLabel(off ? "Turn sound on" : "Turn sound off"), h.OnClick(Message.ClickedMusicToggle())],
+    [icon(h, off ? "mute" : "note"), cls.includes("tv-mute") ? (off ? "Sound off" : "Sound on") : null],
   );
 };
 
@@ -173,6 +173,7 @@ const musicPanel = (m: Model, h: H): Html =>
     [h.Class("tv-music")],
     [
       !m.audioOn && !m.music.muted ? h.span([h.Class("tv-music-hint")], ["Tap anywhere for music"]) : null,
+      // one switch for the TV's music and sound effects (the narrator keeps talking)
       musicToggle(m, h, "tv-music-btn"),
       h.input([
         h.Class("tv-music-vol"), h.Type("range"), h.Min("0"), h.Max("100"), h.Step("5"), h.AriaLabel("Music volume"),
@@ -320,6 +321,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
           h.div([h.Class("phone-top")], [
             tag(h, me, s.room),
             g && uiFor(g).teamless ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name]),
+            musicToggle(m, h, "phone-sound"),
             inGame && s.room.gameId ? h.button([h.Class("btn plain sm rules-q"), h.Type("button"), h.OnClick(Message.OpenedRules({ id: s.room.gameId })), h.AriaLabel("How to play")], ["?"]) : null,
           ]),
           seatBar(h, s),

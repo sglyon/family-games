@@ -276,8 +276,8 @@ const cues = (prev: V | null, g: V, { onTv, me, state }: { onTv: boolean; me: P.
     return out;
   }
   if (!me || !prev) return out;
-  if (newSet(prev, g)) out.push({ kind: "buzz", pattern: g.teller === me.id ? [100, 60, 100, 60, 300] : [120, 80, 120] });
-  if (g.phase === "reveal" && prev.phase === "vote" && g.me.vote !== null && g.me.vote === g.lie) out.push({ kind: "buzz", pattern: [200, 100, 200] });
+  if (newSet(prev, g)) out.push({ kind: "phone", cue: g.teller === me.id ? "turn" : "nudge" });
+  if (g.phase === "reveal" && prev.phase === "vote" && g.me.vote !== null && g.me.vote === g.lie) out.push({ kind: "phone", cue: "yay" });
   return out;
 };
 

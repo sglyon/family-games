@@ -284,7 +284,7 @@ const cues = (prev: V | null, g: V, { onTv, state }: { onTv: boolean; state: P.S
       const a = g.result?.answer;
       if (g.readAloud && a) out.push({ kind: "say", text: numberOneLine(g.items[a[0]].text) });
     }
-  } else if (fresh && prev) out.push({ kind: "buzz", pattern: [120, 80, 120] });
+  } else if (fresh && prev) out.push({ kind: "phone", cue: "nudge" });
   return out;
 };
 

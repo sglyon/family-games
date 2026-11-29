@@ -249,7 +249,7 @@ export const meansLine = (word: string, meaning: string) => `${word} really mean
 const cues = (prev: V | null, g: V, { onTv }: { onTv: boolean }): Cue[] => {
   const changed = !prev || prev.phase !== g.phase || prev.round !== g.round;
   if (!changed) return [];
-  if (!onTv) return g.phase === "write" || g.phase === "vote" ? [{ kind: "buzz", pattern: [120, 80, 120] }] : [];
+  if (!onTv) return g.phase === "write" || g.phase === "vote" ? [{ kind: "phone", cue: "nudge" }] : [];
   if (!g.readAloud) return [];
   switch (g.phase) {
     case "write": return [{ kind: "say", text: wordLine(g.word.word, g.word.kind) }];

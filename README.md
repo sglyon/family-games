@@ -89,6 +89,8 @@ How the next games map onto the kit:
 - **Per game**: a `GameUi` can set `tracks: { think: "wheel" }` for its own theme, `music(g, now)` to choose the bed, `sting(prev, next)` to change or silence stings (null), or emit a `{ kind: "sting" }` cue.
 - **Ducking**: anything said through `voice.ts` (and browser speech) ducks the band; other sounds can call `duckMusic()`.
 - **Adding a track**: write a `Track` in `tracks.ts` (a chord chart and a `step` function per 16th note), add it to a pool, then `npm run e2e:music` renders every loop and sting in Chromium and checks for clipping and background-level loudness.
+- **Phones never play music**, only subtle moments with a haptic: emit `{ kind: "phone", cue }` from `cues` with a cue from `client/src/phone-sound.ts`: `turn`, `nudge`, `lockIn` (played for every game act), `secret` (a role or word was dealt), `yay`, `oops`, `buzzIn`, `tick`. A game with `quietPhone: true` (Simon Says) keeps phones to haptics.
+- **One switch per screen**: the TV lobby has mute and volume, the TV footer a mute, and every phone a sound toggle in its top bar (remembered per device). Muting also silences `beep()` on that screen; the TV voice keeps talking.
 - The TV lobby has mute and volume (remembered per screen); in a game the footer has a mute. Safari keeps sound off until the first tap, so the lobby says "Tap anywhere for music" until then.
 
 ## Develop

@@ -391,6 +391,7 @@ export const helper = (h: H, g: G, armed: string | null): Html[] => {
 export type Cue =
   | { readonly kind: "beep"; readonly freq: number; readonly dur: number; readonly wave: string; readonly vol: number }
   | { readonly kind: "buzz"; readonly pattern: ReadonlyArray<number> }
+  | { readonly kind: "phone"; readonly cue: "turn" | "nudge" | "oops" }
   | { readonly kind: "speak"; readonly lines: ReadonlyArray<{ readonly text: string; readonly at: number }> };
 
 /** What to play when the state changes. `at` is a server-clock time; offset converts it. */
@@ -418,10 +419,10 @@ export const cues = (onTv: boolean, prev: G | null, next: G, s: P.State): Cue[] 
           : { kind: "beep", freq: 220, dur: 0.35, wave: "sawtooth", vol: 0.2 },
       );
     }
-    if (meId && l.target === meId && l.correct) out.push({ kind: "buzz", pattern: [200, 100, 200] });
+    if (meId && l.target === meId && l.correct) out.push({ kind: "phone", cue: "oops" }); // you were found out
   }
   if (meId && next.guesser === meId && next.phase === "guess" && (prev?.guesser !== meId || prev.phase === "read"))
-    out.push({ kind: "buzz", pattern: [100, 60, 100, 60, 300] });
+    out.push({ kind: "phone", cue: "turn" });
   if (onTv && next.phase === "roundOver" && prev?.phase !== "roundOver")
     out.push({ kind: "beep", freq: 523, dur: 0.15, wave: "sine", vol: 0.25 }, { kind: "beep", freq: 784, dur: 0.3, wave: "sine", vol: 0.25 });
   return out;
