@@ -13,7 +13,7 @@ import * as Pad from "./games/doodle/pad";
 import * as Doodle from "./games/doodle/state";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
-import { narrator } from "./narrator";
+import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
 
@@ -54,6 +54,9 @@ export const Model = Schema.Struct({
   joinName: Schema.String,
   joinAvatar: Schema.String,
   inputs: Schema.Record(Schema.String, Schema.String), // text fields in game screens, by key
+  // a phone carrying guests keeps each seat's half-typed fields apart: switching seats stashes
+  // the current seat's inputs here and brings back the new seat's
+  stash: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
@@ -61,6 +64,7 @@ export const Model = Schema.Struct({
   teach: Schema.NullOr(Schema.Struct({ id: Schema.String, line: Schema.Number })), // "Teach me to play": game and spoken line
   rules: Schema.NullOr(Schema.String), // how-to-play overlay: a game id, "*" for the list, null when shut
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
+  arms: Schema.Number, // counts arming taps, so an older tap's timer can't disarm a newer one
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
 });
 export type Model = typeof Model.Type;
@@ -102,7 +106,7 @@ export const Message = defineMessageUnion({
   Tilted: { dir: Schema.Literals(["down", "up"]) },
   AnsweredMotion: { motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]) },
   ClickedConfirm: { key: Schema.String, act: P.ClientMsg },
-  ElapsedConfirm: { key: Schema.String },
+  ElapsedConfirm: { key: Schema.String, n: Schema.Number },
   PickedGame: { id: Schema.String },
   SetOpt: { key: Schema.String, value: P.OptValue },
   OpenedPlayerMenu: { pid: Schema.String },
@@ -259,9 +263,9 @@ const HideToast = Command.define("HideToast", {
   execute: ({ id }) => After("toast")(2600, Message.HidToast({ id })),
 });
 const Disarm = Command.define("Disarm", {
-  args: { key: Schema.String },
+  args: { key: Schema.String, n: Schema.Number },
   messages: [Message.ElapsedConfirm],
-  execute: ({ key }) => After("confirm")(2500, Message.ElapsedConfirm({ key })),
+  execute: ({ key, n }) => After("confirm")(2500, Message.ElapsedConfirm({ key, n })),
 });
 export const Beep = Command.define("Beep", {
   args: { freq: Schema.Number, dur: Schema.Number, wave: Schema.String, vol: Schema.Number },
@@ -283,6 +287,11 @@ const Speak = Command.define("Speak", {
   messages: [Message.Completed],
   execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
 });
+const Hush = Command.define("Hush", {
+  args: {},
+  messages: [Message.Completed],
+  execute: () => Effect.sync(() => (hush(), Message.Completed())),
+});
 const NarrateLine = Command.define("NarrateLine", {
   args: { id: Schema.String, line: Schema.Number },
   messages: [Message.HeardTeachLine],
@@ -299,7 +308,7 @@ const teachLines = (id: string) => {
 /** Show line `line` of the lesson and speak it; past the end, the lesson closes. */
 const teachAt = (m: Model, id: string, line: number): Ret =>
   line < 0 || line >= teachLines(id)
-    ? { model: modifyFields(m, { teach: () => null }), commands: [Speak({ text: "" })] }
+    ? { model: modifyFields(m, { teach: () => null }), commands: [Hush({})] }
     : { model: modifyFields(m, { teach: () => ({ id, line }), menuPid: () => null }), commands: [NarrateLine({ id, line })] };
 
 let wakeLock: { release(): Promise<void> } | null = null;
@@ -357,8 +366,8 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   let model: Model = {
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
-    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, doodle: Doodle.init,
-    pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, motion: f.motion,
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
+    pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -436,7 +445,11 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
     }
     case "state": {
       const menuGone = m.menuPid !== null && !msg.room.players.some((p) => p.id === m.menuPid);
+      const was = m.server?.device?.seat, seat = msg.device?.seat;
+      const swapped = was !== undefined && seat !== undefined && was !== seat;
       const model = modifyFields(m, {
+        inputs: (i) => (swapped ? { ...(m.stash[seat] ?? {}) } : i),
+        stash: (st) => (swapped ? { ...st, [was]: { ...m.inputs } } : st),
         server: () => msg,
         offset: () => msg.now - at,
         now: () => msg.now,
@@ -511,8 +524,8 @@ export const update = (model: Model, message: Message): Ret =>
     ClickedConfirm: ({ key, act }) =>
       model.armed === key
         ? { model: modifyFields(model, { armed: () => null }), commands: [send(act)] }
-        : { model: modifyFields(model, { armed: () => key }), commands: [Disarm({ key })] },
-    ElapsedConfirm: ({ key }) => ({ model: modifyFields(model, { armed: (a) => (a === key ? null : a) }) }),
+        : { model: modifyFields(model, { armed: () => key, arms: (n) => n + 1 }), commands: [Disarm({ key, n: model.arms + 1 })] },
+    ElapsedConfirm: ({ key, n }) => ({ model: modifyFields(model, { armed: (a) => (a === key && n === model.arms ? null : a) }) }),
     PickedGame: ({ id }) => ({ model: modifyFields(model, { pickedGame: () => id, opts: () => ({}) }) }),
     SetOpt: ({ key, value }) => ({ model: modifyFields(model, { opts: (o) => ({ ...o, [key]: value }) }) }),
     OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
@@ -524,7 +537,7 @@ export const update = (model: Model, message: Message): Ret =>
     // a line finished: move on, unless someone already jumped (then this is the old line's end)
     HeardTeachLine: ({ id, line }) =>
       model.teach && model.teach.id === id && model.teach.line === line ? teachAt(model, id, line + 1) : { model },
-    StoppedTeach: () => ({ model: modifyFields(model, { teach: () => null }), commands: [Speak({ text: "" })] }),
+    StoppedTeach: () => ({ model: modifyFields(model, { teach: () => null }), commands: [Hush({})] }),
     ClickedStart: () => {
       const s = model.server;
       if (!s) return { model };
