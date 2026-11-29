@@ -6,7 +6,7 @@ import { shotUrl, teachScript, type Rules } from "../../src/kit/howto";
 import { uiForId } from "./games";
 import { Message } from "./main";
 import { btn, icon } from "./ui";
-import { serverUrl } from "./native";
+import { isNative, serverUrl } from "./native";
 
 type H = HtmlBuilder<Message>;
 
@@ -151,7 +151,14 @@ export const rulesOverlay = (h: H, open: string | null): Html =>
 
 /** The /rules and /rules/<id> pages. */
 export const rulesPage = (h: H, id: string): Html =>
-  h.div([h.Class("rules-page")], [id ? rulesSheet(h, id, null, true) : rulesIndex(h, null)]);
+  h.div([h.Class(`rules-page${isNative() ? " has-nav-bar" : ""}`)], [
+    isNative() ? navBar(h, id ? "/rules" : "/", id ? "Games" : "Game Night") : null,
+    id ? rulesSheet(h, id, null, true) : rulesIndex(h, null),
+  ]);
+
+/** The iOS app's back button: an iPhone-style bar, since the app has no browser chrome to go back with. */
+const navBar = (h: H, to: string, label: string): Html =>
+  h.nav([h.Class("nav-bar")], [h.a([h.Class("nav-back"), h.Href(to)], [icon(h, "back"), label])]);
 
 /** A small "How to play" button. */
 export const rulesBtn = (h: H, id: string, cls = "plain sm", label = "How to play"): Html =>
