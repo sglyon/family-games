@@ -14,7 +14,8 @@
     "e2e:moonlight": "node test/e2e-moonlight.mjs",
     "e2e:smoke": "node test/e2e-smoke.mjs",
     "sim:familygame": "node test/sim-familygame.mjs",
-    "sim:oddoneout": "node test/sim-oddoneout.mjs"
+    "sim:oddoneout": "node test/sim-oddoneout.mjs",
+    "sim:twotruths": "node test/sim-twotruths.mjs"
   },
   "keywords": [],
   "author": "",

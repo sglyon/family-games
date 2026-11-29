@@ -957,3 +957,74 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .ooo-odds.many .ooo-odd .fate { font-size: 18px; margin-top: 2px; }
 .ooo-odds { max-height: 52vh; overflow: hidden; }
 @media (max-width: 1000px) { .ooo-result, .ooo-reveal, .ooo-over { grid-template-columns: 1fr; } }
+
+/* ---------- Two Truths and a Lie (tt-) ---------- */
+.tt-av { display: inline-grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; font-size: 32px; line-height: 1; background: var(--amber); border: 4px solid var(--brown); }
+.tt-av.sm { width: 40px; height: 40px; font-size: 22px; border-width: 3px; }
+.tt-av.xl { width: 116px; height: 116px; font-size: 68px; border-width: 5px; box-shadow: var(--drop); }
+.tt-av.asleep { opacity: .45; }
+.tt-num { display: grid; place-items: center; flex: none; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--c, var(--orange)); color: var(--card); border: 4px solid var(--brown); font-family: var(--display); font-size: 30px; line-height: 1; text-shadow: 2px 2px 0 var(--brown); }
+
+/* a statement card: a stripe of its color across the top, a big number, the words */
+.tt-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 30px 24px 20px; background: var(--card); border: var(--line); border-radius: 22px; box-shadow: var(--drop); overflow: visible; }
+.tt-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px; background: var(--c); border-bottom: 4px solid var(--brown); border-radius: 17px 17px 0 0; }
+.tt-card .tt-text { font-family: var(--display); font-size: clamp(30px, 2.7vw, 54px); line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
+.tt-card.dealt { animation: land .5s var(--ease-settle) both; }
+.tt-card:nth-child(1) { rotate: -1.5deg; } .tt-card:nth-child(2) { rotate: .8deg; } .tt-card:nth-child(3) { rotate: -.6deg; }
+.tt-card.true { opacity: .78; }
+.tt-card.lie { background: #ffe3d6; scale: 1.04; z-index: 1; }
+.tt-stamp { position: absolute; right: 14px; top: -22px; padding: 4px 18px; font-family: var(--display); font-size: clamp(30px, 2.6vw, 50px); line-height: 1.1; color: var(--card); background: var(--teal); border: 4px solid var(--brown); border-radius: 12px; rotate: -6deg; animation: stamp .45s var(--ease-settle) both .3s; }
+.tt-card.lie .tt-stamp { background: var(--red); font-size: clamp(40px, 3.4vw, 66px); }
+.tt-mark { padding: 3px 12px; font-size: 17px; background: var(--mustard); border: 3px solid var(--brown); border-radius: 99px; }
+.tt-voters { display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; }
+.tt-card.small { padding: 24px 16px 14px; gap: 8px; flex-direction: row; flex-wrap: wrap; align-items: center; }
+.tt-card.small .tt-num { font-size: 20px; border-width: 3px; }
+.tt-card.small .tt-text { flex: 1; min-width: 60%; font-size: clamp(22px, 6.4vw, 30px); }
+.tt-card.small .tt-stamp { font-size: 26px; top: -18px; }
+
+.tt-stage { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; }
+.tt-top { display: flex; align-items: center; justify-content: center; gap: 4vw; }
+.tt-top .spinner.big { --size: min(22vh, 16vw); }
+.tt-teller { display: flex; align-items: center; gap: 22px; }
+.tt-teller b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(54px, 5.2vw, 96px); color: var(--orange); text-shadow: 4px 4px 0 var(--brown); }
+.tt-teller small { display: block; font-size: clamp(22px, 1.8vw, 32px); }
+.tt-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4vw; width: min(1600px, 94vw); align-items: stretch; }
+.tt-cards.phone { grid-template-columns: 1fr; gap: 20px; width: 100%; }
+.tt-stage .progress .p { width: 80px; font-size: 15px; } .tt-stage .progress .p .av { width: 56px; height: 56px; font-size: 32px; }
+.tt-result { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr minmax(280px, 24%); gap: 2.4vw; align-items: center; }
+.tt-result .tt-cards { width: 100%; }
+.tt-over { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr minmax(320px, 34%); gap: 3vw; align-items: center; justify-items: center; }
+.tt-scores { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.tt-scores .row { display: grid; grid-template-columns: 1.6em auto 1fr auto 2.4em; align-items: center; gap: 12px; font-size: 24px; }
+.tt-scores .row .tt-av { width: 44px; height: 44px; font-size: 26px; border-width: 3px; }
+.tt-scores .rk { font-family: var(--display); color: var(--brown-soft); text-align: right; }
+.tt-scores .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-scores .plus { padding: 2px 10px; font-size: 18px; background: var(--mustard); border: 3px solid var(--brown); border-radius: 99px; }
+.tt-scores .pts { font-family: var(--display); font-size: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* phone: writing */
+.tt-form { display: flex; flex-direction: column; gap: 14px; }
+.tt-line { display: flex; align-items: center; gap: 10px; }
+.tt-line .tt-num { font-size: 22px; border-width: 3px; }
+.tt-line .field { flex: 1; min-width: 0; min-height: 64px; padding: 8px 14px; font-size: 22px; border-width: 4px; }
+.tt-liebtn { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; width: 66px; min-height: 64px; border-radius: 16px; background: var(--card); border: 4px solid var(--brown); box-shadow: 0 4px 0 var(--brown); transition: transform .1s var(--ease-out); }
+.tt-liebtn .e { font-size: 28px; line-height: 1; }
+.tt-liebtn small { font-size: 15px; }
+.tt-liebtn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--brown); }
+.tt-line.lie .tt-liebtn { background: var(--red); color: var(--card); rotate: -4deg; }
+.tt-line.lie .field { background: #ffe3d6; }
+.tt-ideas { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.tt-ideas small { width: 100%; text-align: center; font-size: 17px; color: var(--brown-soft); }
+.tt-ideas button { padding: 8px 14px; font-size: 18px; background: var(--lid-deep); border: 3px solid var(--brown); border-radius: 99px; }
+.tt-ideas button:active { background: var(--mustard); }
+
+/* phone: voting */
+.tt-vote { display: flex; flex-direction: column; gap: 14px; }
+.tt-vote button { display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 12px 14px; text-align: left; border-radius: 20px; background: var(--card); border: 4px solid var(--brown); box-shadow: 0 5px 0 var(--brown); transition: transform .1s var(--ease-out), box-shadow .1s var(--ease-out); }
+.tt-vote button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--brown); }
+.tt-vote .tt-num { font-size: 22px; border-width: 3px; }
+.tt-vote .tt-text { flex: 1; font-size: 22px; overflow-wrap: anywhere; }
+.tt-vote .e { font-size: 36px; }
+.tt-vote button.on { background: var(--c); color: var(--card); rotate: -1.5deg; }
+.tt-vote button.on .tt-num { background: var(--card); color: var(--brown); text-shadow: none; }
+@media (max-width: 1000px) { .tt-result, .tt-over { grid-template-columns: 1fr; } .tt-cards:not(.phone) { grid-template-columns: 1fr; } }
