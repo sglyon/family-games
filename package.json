@@ -18,6 +18,7 @@
     "sim:twotruths": "node test/sim-twotruths.mjs",
     "sim:wouldyou": "node test/sim-wouldyou.mjs",
     "sim:categories": "node test/sim-categories.mjs",
+    "sim:hotcold": "node test/sim-hotcold.mjs",
     "sim:fictionary": "node test/sim-fictionary.mjs"
   },
   "keywords": [],
