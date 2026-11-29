@@ -6,6 +6,7 @@ import type * as P from "../../src/protocol";
 import { uiFor, uiForId } from "./games";
 import { Message, R, confirm, roomAct, type Model } from "./main";
 import { btn, hat, icon, plural, say, seg, tag, teamOf } from "./ui";
+import { guestPanel, seatBar, seatNudge } from "./guests";
 
 type H = HtmlBuilder<Message>;
 
@@ -257,7 +258,7 @@ const menuView = (m: Model, h: H, s: P.State): Html => {
                   [icon(h, "swap"), `Move to ${t.emoji} ${t.name}`],
                 ),
           ),
-          p.vip ? null : btn(h, "plain sm block", R({ a: "setVip", pid: p.id }), "Make helper", "star"),
+          p.vip || p.guestOf ? null : btn(h, "plain sm block", R({ a: "setVip", pid: p.id }), "Make helper", "star"),
           btn(h, "stop sm block", R({ a: "kick", pid: p.id }), "Remove", "x"),
           btn(h, "ghost-ink sm block", Message.ClosedPlayerMenu(), "Close"),
         ],
@@ -271,7 +272,8 @@ const menuView = (m: Model, h: H, s: P.State): Html => {
 const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const t = teamOf(s.room, me.team);
   const g = s.game;
-  const [main, foot] = !s.room.gameId || !g ? phoneLobby(m, h, s, me) : uiFor(g).phone(m, h, s, me, g);
+  const inGame = !!s.room.gameId && !!g;
+  const [main, foot] = !inGame ? phoneLobby(m, h, s, me) : uiFor(g).phone(m, h, s, me, g);
   return h.div(
     [h.Class("phone-ground"), h.Style({ "--team": t.color })],
     [
@@ -279,8 +281,11 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
         [h.Class("phone")],
         [
           h.div([h.Class("phone-top")], [tag(h, me, s.room), g && uiFor(g).teamless ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name])]),
-          h.div([h.Class("phone-main")], main),
-          h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" ? helperBox(m, h, s, g) : null]),
+          seatBar(h, s),
+          seatNudge(h, s),
+          h.div([h.Class("phone-main")], [...main, s.controller && s.role === "player" && !inGame ? helperBox(m, h, s, g) : null]),
+          // in a game the helper's few buttons stick to the bottom; the lobby's long game list scrolls with the page
+          h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" && inGame ? helperBox(m, h, s, g) : null]),
         ],
       ),
     ],
@@ -288,7 +293,12 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
 };
 
 const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html[]] => [
-  [h.div([h.Class("big-pic in")], [me.avatar]), say(h, "You're in!", "Look at the big screen.", "h1"), h.p([h.Class("count-note")], [`${plural(s.room.players.length, "player")} here`])],
+  [
+    h.div([h.Class("big-pic in")], [me.avatar]),
+    say(h, "You're in!", "Look at the big screen.", "h1"),
+    h.p([h.Class("count-note")], [`${plural(s.room.players.length, "player")} here`]),
+    guestPanel(m, h, s),
+  ],
   [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap")],
 ];
 

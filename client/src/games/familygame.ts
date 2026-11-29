@@ -3,8 +3,9 @@
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../src/protocol";
 import type { FamilyGameAct, FamilyGameView } from "../../../src/games/familygame/schema";
-import { Message, confirm, roomAct } from "../main";
+import { Message, R, confirm, roomAct } from "../main";
 import { avatarOf, btn, icon, nameOf, playerOf, plural } from "../ui";
+import { addGuestThen } from "../guests";
 
 type H = HtmlBuilder<Message>;
 type G = FamilyGameView;
@@ -212,7 +213,52 @@ const revealCard = (h: H, r: P.RoomView, g: G): Html => {
 
 const say = (h: H, big: string, small?: string): Html => h.div([h.Class("say")], [h.h1([], [big]), small ? h.p([], [small]) : null]);
 
-export const phone = (h: H, s: P.State, me: P.PlayerView, g: G, slipInput: string, onInput: (v: string) => Message, onSubmit: Message): [Html[], Html[]] => {
+/** Text fields for answering on behalf of someone without a phone. */
+export interface GuestFields { readonly name: string; readonly answer: string; readonly nameKey: string; readonly answerKey: string }
+
+/** While answering: this phone's other players and whether they've answered, plus a form that
+ *  adds someone without a phone and hands in their answer in one go. */
+const othersHere = (h: H, s: P.State, g: G, f: GuestFields): Html => {
+  const d = s.device;
+  if (!d) return null;
+  const others = d.seats.filter((id) => id !== d.seat).flatMap((id) => playerOf(s.room, id) ?? []);
+  const act = { t: "act", scope: "game", a: "answer", text: f.answer.trim() } as const;
+  const ready = f.name.trim() !== "" && f.answer.trim() !== "";
+  return h.div(
+    [h.Class("fg-guests panel")],
+    [
+      h.h3([], ["Answering for someone without a phone?"]),
+      others.length
+        ? h.div(
+            [h.Class("fg-guest-list")],
+            others.map((p) => {
+              const done = g.answered.includes(p.id);
+              return h.button(
+                [h.Key(p.id), h.Type("button"), h.Class(`fg-guest ${done ? "done" : ""}`), h.OnClick(R({ a: "seat", pid: p.id })), h.AriaLabel(done ? `${p.name} has answered` : `Answer as ${p.name}`)],
+                [h.span([h.Class("av")], [p.avatar]), h.span([h.Class("nm")], [p.name]), done ? icon(h, "check") : h.small([], ["answer"])],
+              );
+            }),
+          )
+        : null,
+      h.form(
+        [h.Class("fg-guest-form"), h.OnSubmit(Message.SubmittedText({ key: f.answerKey, act: addGuestThen(f.name, act), clear: [f.nameKey] }))],
+        [
+          h.input([
+            h.Class("field"), h.Value(f.name), h.OnInput((value) => Message.ChangedText({ key: f.nameKey, value, max: 16 })),
+            h.Placeholder("Their name"), h.Maxlength(16), h.Autocomplete("off"), h.EnterKeyHint("next"), h.AriaLabel("Their name"),
+          ]),
+          h.input([
+            h.Class("field"), h.Value(f.answer), h.OnInput((value) => Message.ChangedText({ key: f.answerKey, value, max: 40 })),
+            h.Placeholder("Their answer"), h.Maxlength(40), h.Autocomplete("off"), h.EnterKeyHint("done"), h.AriaLabel("Their answer"),
+          ]),
+          h.button([h.Class("btn plain block"), h.Type("submit"), h.Disabled(!ready)], [icon(h, "plus"), "Add their answer"]),
+        ],
+      ),
+    ],
+  );
+};
+
+export const phone = (h: H, s: P.State, me: P.PlayerView, g: G, slipInput: string, onInput: (v: string) => Message, onSubmit: Message, guest: GuestFields): [Html[], Html[]] => {
   const r = s.room;
   const fam = familyOf(g, me.id);
   const seated = fam !== null;
@@ -225,6 +271,7 @@ export const phone = (h: H, s: P.State, me: P.PlayerView, g: G, slipInput: strin
             questionCard(h, g, "on-phone"),
             h.div([h.Class("fg-mine")], [h.small([], ["Your secret answer"]), h.div([h.Class("fg-answer big")], [g.myAnswer.emoji ? h.span([h.Class("pic")], [g.myAnswer.emoji]) : null, h.span([h.Class("txt")], [g.myAnswer.text])])]),
             h.p([h.Class("count-note")], ["Shh! Don't tell anyone."]),
+            othersHere(h, s, g, guest),
           ],
           [btn(h, "plain block", F({ a: "unanswer" }), "Change my answer", "undo")],
         ];
@@ -237,8 +284,8 @@ export const phone = (h: H, s: P.State, me: P.PlayerView, g: G, slipInput: strin
                 g.pics.map((p) => h.button([h.Type("button"), h.OnClick(F({ a: "answer", text: p.word, emoji: p.emoji })), h.AriaLabel(p.word)], [h.span([h.Class("pic")], [p.emoji]), h.small([], [p.word])])),
               )
             : null,
-        ],
-        [
+          // the answer box sits in the page, not the sticky footer, so the form for players
+          // without a phone can follow it without covering the question
           h.form(
             [h.Class("slip-form"), h.OnSubmit(onSubmit)],
             [
@@ -246,10 +293,12 @@ export const phone = (h: H, s: P.State, me: P.PlayerView, g: G, slipInput: strin
                 h.Id("fg-answer"), h.Class("field"), h.Value(slipInput), h.OnInput(onInput),
                 h.Placeholder(g.pics.length ? "Or type your answer" : "Type your answer"), h.Maxlength(40), h.Autocomplete("off"), h.EnterKeyHint("done"), h.AriaLabel("Your answer"),
               ]),
-              h.button([h.Class("btn go block"), h.Type("submit"), h.Disabled(!slipInput.trim())], [icon(h, "check"), "That's my answer"]),
+              h.button([h.Class("btn go block"), h.Type("submit"), h.Disabled(!slipInput.trim())], [icon(h, "check"), s.device && s.device.seat !== s.device.owner ? `That's ${me.name}'s answer` : "That's my answer"]),
             ],
           ),
+          othersHere(h, s, g, guest),
         ],
+        [],
       ];
     }
     case "read":

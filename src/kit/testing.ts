@@ -11,12 +11,14 @@ export interface FakeRoom {
   readonly asleep?: ReadonlyArray<string>;
   readonly now?: number;
   readonly teamCount?: number;
+  /** Guest id -> the player whose phone carries them (guests must also be listed in players). */
+  readonly guests?: Readonly<Record<string, string>>;
 }
 
 export const fakeRoom = (r: FakeRoom): RoomCtx => {
   const order = Object.keys(r.players);
   const players: Record<string, Player> = Object.fromEntries(
-    order.map((id) => [id, { id, token: id, name: id, avatar: "🦊", team: r.players[id], joinedAt: 0 }]),
+    order.map((id) => [id, { id, token: id, name: id, avatar: "🦊", team: r.players[id], joinedAt: 0, hostedBy: r.guests?.[id] ?? null }]),
   );
   const teamCount = r.teamCount ?? Math.max(2, ...Object.values(r.players).map((t) => t + 1));
   const vip = r.vip === undefined ? (order[0] ?? null) : r.vip;
@@ -24,13 +26,14 @@ export const fakeRoom = (r: FakeRoom): RoomCtx => {
     code: "TEST", createdAt: 0, lastActivity: 0, hostToken: "host", players, order, vip, teamCount, gameId: null, game: null, lastGameOpts: {},
   };
   const asleep = new Set(r.asleep ?? []);
+  const owner = (pid: string) => r.guests?.[pid] ?? pid;
   return {
     now: r.now ?? 0,
     state,
-    isController: (a) => a.kind === "host" || (a.kind === "player" && a.pid === vip),
+    isController: (a) => a.kind === "host" || (a.kind === "player" && owner(a.pid) === vip),
     playersOnTeam: (t) => order.map((id) => players[id]).filter((p) => p.team === t),
     activeTeams: () => [...Array(teamCount).keys()].filter((t) => order.some((id) => players[id].team === t)),
-    connected: (pid) => !asleep.has(pid),
+    connected: (pid) => !asleep.has(owner(pid)),
   };
 };
 

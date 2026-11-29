@@ -129,4 +129,65 @@ export const PROMPTS: ReadonlyArray<Prompt> = [
   P("treasure", "What's inside the treasure chest?", "thing"),
 ];
 
+/** Categories: everyone names one thing in the category, the way the pencil-and-paper game is
+ *  usually played at the kitchen table. Several people giving the same answer is fine. */
+export const CATEGORIES: ReadonlyArray<Prompt> = [
+  P("c-cereal", "Name a cereal"),
+  P("c-candy", "Name a candy bar"),
+  P("c-s-name", "A name that starts with S"),
+  P("c-m-name", "A name that starts with M"),
+  P("c-j-name", "A name that starts with J"),
+  P("c-b-name", "A name that starts with B"),
+  P("c-state", "Name a US state"),
+  P("c-country", "Name a country"),
+  P("c-city", "Name a city"),
+  P("c-animal", "Name an animal", "animal"),
+  P("c-sea", "Something that lives in the sea", "animal"),
+  P("c-dog", "Name a kind of dog"),
+  P("c-bug", "Name a bug"),
+  P("c-dino", "Name a dinosaur"),
+  P("c-fruit", "Name a fruit"),
+  P("c-veg", "Name a vegetable"),
+  P("c-topping", "Name a pizza topping"),
+  P("c-flavor", "Name an ice cream flavor"),
+  P("c-breakfast", "Name a breakfast food", "food"),
+  P("c-sandwich", "Name a kind of sandwich"),
+  P("c-cookie", "Name a kind of cookie"),
+  P("c-chips", "Name a kind of chips"),
+  P("c-drink", "Name a drink"),
+  P("c-restaurant", "Name a restaurant"),
+  P("c-store", "Name a store"),
+  P("c-sport", "Name a sport", "activity"),
+  P("c-color", "Name a color"),
+  P("c-movie", "Name a kids' movie"),
+  P("c-show", "Name a TV show"),
+  P("c-cartoon", "Name a cartoon character"),
+  P("c-hero", "Name a superhero"),
+  P("c-princess", "Name a princess"),
+  P("c-boardgame", "Name a board game"),
+  P("c-toy", "Name a toy", "thing"),
+  P("c-instrument", "Name a musical instrument"),
+  P("c-job", "Name a job", "character"),
+  P("c-wheels", "Something with wheels"),
+  P("c-kitchen", "Something in the kitchen"),
+  P("c-beach", "Something you take to the beach"),
+  P("c-yellow", "Something that's yellow"),
+  P("c-cold", "Something that's cold"),
+  P("c-party", "Something at a birthday party"),
+  P("c-holiday", "Name a holiday"),
+  P("c-song", "Name a song"),
+  P("c-book", "Name a book"),
+  P("c-flower", "Name a flower"),
+  P("c-body", "Name a body part"),
+  P("c-planet", "Something in space"),
+  P("c-bird", "Name a bird"),
+  P("c-farm", "Something on a farm", "animal"),
+];
+
+export type Deck = "categories" | "questions" | "mix";
+export const DECKS: ReadonlyArray<Deck> = ["categories", "questions", "mix"];
+
+export const deckOf = (deck: Deck): ReadonlyArray<Prompt> =>
+  deck === "categories" ? CATEGORIES : deck === "questions" ? PROMPTS : [...CATEGORIES, ...PROMPTS];
+
 export const ALL_PICS: ReadonlyArray<Pic> = Object.values(PICS).flat();

@@ -15,6 +15,10 @@ export interface Roster {
   readonly members: (team: number) => ReadonlyArray<string>;
   /** Teams that have at least one player, in board order. */
   readonly activeTeams: () => ReadonlyArray<number>;
+  /** The player whose phone this player uses: themselves, or for a guest (no phone of their
+   *  own), the phone's owner. Players with the same device can see each other's screens, so a
+   *  game that deals secrets may want to keep them apart (e.g. never on the same team). */
+  readonly deviceOf: (pid: string) => string;
 }
 
 export const rosterOf = (ctx: RoomCtx): Roster => ({
@@ -25,4 +29,5 @@ export const rosterOf = (ctx: RoomCtx): Roster => ({
   teamOf: (pid) => ctx.state.players[pid]?.team ?? null,
   members: (team) => ctx.playersOnTeam(team).map((p) => p.id),
   activeTeams: () => ctx.activeTeams(),
+  deviceOf: (pid) => ctx.state.players[pid]?.hostedBy ?? pid,
 });
