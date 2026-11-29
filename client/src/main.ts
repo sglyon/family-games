@@ -47,7 +47,7 @@ export const Conn = defineTaggedUnion({
 export type Conn = typeof Conn.Type;
 
 const PushState = Schema.Literals(["unsupported", "install", "off", "on", "blocked"]);
-const PushSub = Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) });
+const PushSub = Schema.Union([Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) }), Schema.Struct({ apns: Schema.String })]);
 
 export const Model = Schema.Struct({
   route: Route,

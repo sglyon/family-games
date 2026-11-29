@@ -1,6 +1,7 @@
 import type { Option } from "effect";
 import type { GameView, Opts } from "./protocol";
 import type { PushSub } from "./push/webpush";
+import type { ApnsSub } from "./push/apns";
 
 export interface Player {
   id: string;
@@ -35,7 +36,7 @@ export interface RoomState {
   game: unknown;
   lastGameOpts: Record<string, Opts>;
   /** Each phone's Web Push subscription, by its owner's pid (absent in rooms made before pushes). */
-  push?: Record<string, PushSub>;
+  push?: Record<string, PushSub | ApnsSub>;
   /** Who the game was last waiting on, and when each phone was last pinged. */
   pushLog?: { waiting: string[]; sent: Record<string, number> };
   /** Ids of the blobs (photos) stored for the running game; see BlobStore. */

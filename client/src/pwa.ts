@@ -10,12 +10,12 @@ export type PushState =
   | "on" // subscribed
   | "blocked"; // the person said no (only Settings can undo that)
 
-export interface PushSubJson {
-  readonly endpoint: string;
-  readonly keys: { readonly p256dh: string; readonly auth: string };
-}
+/** A browser's Web Push subscription, or the iOS app's APNs device token. */
+export type PushSubJson =
+  | { readonly endpoint: string; readonly keys: { readonly p256dh: string; readonly auth: string } }
+  | { readonly apns: string };
 
-import { isNative, serverUrl } from "./native";
+import { isNative, nativePlugin, serverUrl } from "./native";
 
 const nav = () => (typeof navigator === "undefined" ? null : navigator);
 
@@ -39,6 +39,7 @@ const pushApi = () => typeof window !== "undefined" && "serviceWorker" in naviga
 
 /** What the browser alone can tell us, before asking the server or the service worker. */
 export const pushAtStart = (): PushState => {
+  if (isNative()) return nativePlugin("PushNotifications") ? "off" : "unsupported";
   if (isIos() && !isStandalone()) return "install";
   if (!pushApi()) return "unsupported";
   if (Notification.permission === "denied") return "blocked";
@@ -126,8 +127,36 @@ const asJson = (s: PushSubscription): PushSubJson | null => {
 const registration = () =>
   Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
 
+// ---------- the iOS app's pushes (APNs, through @capacitor/push-notifications) ----------
+
+type PushResultJson = { state: PushState; sub: PushSubJson | null };
+
+/** Register with APNs and wait for this device's token. */
+const nativeToken = async (): Promise<PushResultJson> => {
+  const pn = nativePlugin("PushNotifications")!;
+  let done: (t: string | null) => void = () => {};
+  const got = new Promise<string | null>((r) => (done = r));
+  const handles = await Promise.all([pn.addListener("registration", (t) => done(t.value)), pn.addListener("registrationError", () => done(null))]);
+  const timer = setTimeout(() => done(null), 10_000);
+  pn.register().catch(() => done(null));
+  const token = await got;
+  clearTimeout(timer);
+  for (const h of handles) void h.remove();
+  return token ? { state: "on", sub: { apns: token } } : { state: "off", sub: null };
+};
+
+const nativeState = async (ask: boolean): Promise<PushResultJson> => {
+  const pn = nativePlugin("PushNotifications");
+  if (!pn) return { state: "unsupported", sub: null };
+  const { receive } = ask ? await pn.requestPermissions() : await pn.checkPermissions();
+  if (receive === "denied") return { state: "blocked", sub: null };
+  if (receive !== "granted") return { state: "off", sub: null };
+  return nativeToken();
+};
+
 /** Where things stand now: a phone that said yes once is subscribed in every room it joins. */
 export const checkPush = async (): Promise<{ state: PushState; sub: PushSubJson | null }> => {
+  if (isNative()) return nativeState(false).catch(() => ({ state: "unsupported" as const, sub: null }));
   const start = pushAtStart();
   if (start !== "off") return { state: start, sub: null };
   if (!(await serverKey())) return { state: "unsupported", sub: null };
@@ -140,6 +169,7 @@ export const checkPush = async (): Promise<{ state: PushState; sub: PushSubJson 
 
 /** Ask (this must run from a tap), then subscribe. */
 export const enablePush = async (): Promise<{ state: PushState; sub: PushSubJson | null }> => {
+  if (isNative()) return nativeState(true).catch(() => ({ state: "off" as const, sub: null }));
   if (!pushApi()) return { state: pushAtStart(), sub: null };
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return { state: permission === "denied" ? "blocked" : "off", sub: null };
@@ -163,6 +193,7 @@ export const enablePush = async (): Promise<{ state: PushState; sub: PushSubJson
 };
 
 export const disablePush = async (): Promise<void> => {
+  if (isNative()) return void (await nativePlugin("PushNotifications")?.unregister().catch(() => {}));
   const reg = await registration();
   await (await reg?.pushManager.getSubscription())?.unsubscribe().catch(() => {});
 };
