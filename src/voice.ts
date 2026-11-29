@@ -1,8 +1,10 @@
 // The TV voice for anything said during a game: GET /api/voice/<ROOM>?t=<text>&v=<voice tag>.
 // Each line is spoken once by OpenAI (TV_VOICE settings) and kept in R2 under a hash of the
 // voice settings + text, so it never costs twice; the edge cache sits in front of R2.
-// Only rooms that exist may ask for new lines, and each room has an hourly cap on them.
-import { TV_VOICE, voiceTag } from "./kit/howto";
+// Only rooms that exist may ask for new lines, and each room has an hourly cap on them. Without a
+// room (GET /api/voice?…, the /rules pages) only the fixed "Teach me to play" lines are spoken.
+import { RULES } from "./games/howto";
+import { TV_VOICE, teachScript, voiceTag } from "./kit/howto";
 
 export const MAX_VOICE_CHARS = 600;
 
@@ -13,10 +15,17 @@ export interface VoiceEnv {
 
 export interface VoiceDeps {
   /** May this room have a new (not yet cached) line spoken? */
-  readonly ticket: (room: string) => Promise<boolean>;
+  readonly ticket: (room: string, text: string) => Promise<boolean>;
   readonly fetch?: typeof fetch;
   readonly cache?: Cache | null;
 }
+
+let teach: Set<string> | null = null;
+/** Is this one of the "Teach me to play" lines? (spoken without a room, since the set is fixed) */
+export const isTeachLine = (text: string) => {
+  teach ??= new Set(Object.values(RULES).flatMap((r) => teachScript(r).map((l) => normalize(l.say))));
+  return teach.has(normalize(text));
+};
 
 /** Collapse whitespace so the same words always hash the same. */
 export const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -57,7 +66,7 @@ export async function handleVoice(req: Request, env: VoiceEnv, ctx: Pick<Executi
   }
 
   if (!env.OPENAI_API_KEY) return new Response("no voice key", { status: 503 });
-  if (!(await deps.ticket(room))) return new Response("voice budget used up", { status: 429 });
+  if (!(await deps.ticket(room, text))) return new Response("voice budget used up", { status: 429 });
 
   const res = await (deps.fetch ?? fetch)("https://api.openai.com/v1/audio/speech", {
     method: "POST",

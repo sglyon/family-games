@@ -1,5 +1,5 @@
 import { Room, vapidOf, type Env } from "./room";
-import { handleVoice } from "./voice";
+import { handleVoice, isTeachLine } from "./voice";
 import html from "../client/index.html";
 import css from "../client/style.css";
 import js from "../build/app.js";
@@ -54,10 +54,13 @@ export default {
       return Response.json({ code: c, exists });
     }
 
-    const voice = path.match(/^\/api\/voice\/([A-Za-z]{4})$/);
+    const voice = path.match(/^\/api\/voice(?:\/([A-Za-z]{4}))?$/);
     if (voice && req.method === "GET") {
-      const c = voice[1].toUpperCase();
-      return handleVoice(req, env, ctx, c, { ticket: (r) => env.ROOMS.get(env.ROOMS.idFromName(r)).voiceTicket() });
+      const c = voice[1]?.toUpperCase();
+      // in a room: any line, within the room's budget; outside one: only "Teach me to play" lines
+      return handleVoice(req, env, ctx, c ?? "", {
+        ticket: c ? (r) => env.ROOMS.get(env.ROOMS.idFromName(r)).voiceTicket() : async (_r, text) => isTeachLine(text),
+      });
     }
 
     // Photo Hunt's photos: only ones the room's game still uses, by unguessable id

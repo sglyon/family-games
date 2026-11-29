@@ -3,6 +3,8 @@
 // asks the Worker for each one, so the TV voice has them ready before the first game night.
 // The builders are the same ones the games' cues use, so this list can't drift from what is said.
 import { DECKS, LETTERS } from "../../../src/games/categories/deck";
+import { RULES } from "../../../src/games/howto";
+import { teachScript } from "../../../src/kit/howto";
 import { RIDDLES } from "../../../src/games/emoji/riddles";
 import { GROWN, KIDS } from "../../../src/games/fictionary/words";
 import { QUESTIONS } from "../../../src/games/hotcold/questions";
@@ -56,6 +58,7 @@ export const voiceLines = (): Record<string, string[]> => {
     rankit: uniq(TOPICS.flatMap((t) => t.pool.map((i) => numberOneLine(i.text)))),
     wordchain: Object.values(CATEGORIES).flatMap((c) => [..."ABCDEFGHIJKLMNOPRSTW"].map((l) => chainLine(c.label, l))),
     moonlight: MOONLIGHT,
+    teach: uniq(Object.values(RULES).flatMap((r) => teachScript(r).map((l) => l.say))),
     secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
     agentgrid: [...Object.values(HIT_LINES), ...Object.values(AG_LINES), ...TEAM_PRESETS.flatMap((t) => [theirsLine(t.name), foundLine(t.name), wonLine(t.name)])],
     hotpotato: [...PICTURES.map((c) => tapLine(c.a)), ...SAY.map((p) => sayLine(p.a)), ...POP_LINES],
