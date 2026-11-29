@@ -16,6 +16,11 @@ import { rules as trivia } from "./trivia/howto";
 import { rules as twentyq } from "./twentyq/howto";
 import { rules as twotruths } from "./twotruths/howto";
 import { rules as wouldyou } from "./wouldyou/howto";
+import { rules as emoji } from "./emoji/howto";
+import { rules as rankit } from "./rankit/howto";
+import { rules as simon } from "./simon/howto";
+import { rules as storychain } from "./storychain/howto";
+import { rules as wordchain } from "./wordchain/howto";
 
 export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   namegame,
@@ -32,6 +37,11 @@ export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   categories,
   hotcold,
   fictionary,
+  rankit,
+  storychain,
+  wordchain,
+  simon,
+  emoji,
 };
 
 export type RuleId = keyof typeof RULES;

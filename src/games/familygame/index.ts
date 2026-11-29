@@ -1,10 +1,10 @@
 // Who Said It? plugged into the room: translates socket actions into domain commands,
 // applies them to the round, and projects a per-viewer view (who wrote what stays secret).
 import { Schema } from "effect";
-import { askerOf, bool, options, orRefuse, refuse, viewerPid } from "../../kit";
+import { askerOf, bool, oneOf, options, orRefuse, refuse, rosterOf, viewerPid } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
-import { PICS, type PicSet } from "./prompts";
+import { DECKS, PICS, type PicSet } from "./prompts";
 import { FamilyGameAct, type FamilyGameView } from "./schema";
 
 const isAct = Schema.is(FamilyGameAct);
@@ -13,7 +13,7 @@ const env = (ctx: RoomCtx): D.Env => ({ now: ctx.now, random: Math.random });
 /** The room hands us its own mutable copy of the state; swap in the next state in place. */
 const commit = (s: D.RoundState, next: D.RoundState) => void Object.assign(s, next);
 
-export const Options = options({ readAloud: bool(true), pictures: bool(true) });
+export const Options = options({ readAloud: bool(true), pictures: bool(true), deck: oneOf(DECKS, "categories") });
 
 const toCommand = (ctx: RoomCtx, actor: Actor, msg: FamilyGameAct): D.Command => {
   const who = askerOf(ctx, actor);
@@ -64,6 +64,8 @@ export const FamilyGame: GameModule<D.RoundState> = {
   },
 
   nextAlarm: (s) => D.nextDueAt(s),
+
+  waitingOn: (ctx, s) => D.waitingOn(s, rosterOf(ctx).ids()),
 
   onLeave(ctx, s, pid) {
     run(ctx, s, D.Command.RemovePlayer({ pid }));

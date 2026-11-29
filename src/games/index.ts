@@ -2,6 +2,7 @@ import type { GameModule } from "../types";
 import { Categories } from "./categories";
 import { Charades } from "./charades";
 import { DoodleRelay } from "./doodle/module";
+import { EmojiRiddles } from "./emoji";
 import { Moonlight } from "./moonlight";
 import { FamilyGame } from "./familygame";
 import { HotCold } from "./hotcold";
@@ -13,6 +14,10 @@ import { Trivia } from "./trivia";
 import { TwoTruths } from "./twotruths";
 import { WouldYouRather } from "./wouldyou";
 import { TwentyQ } from "./twentyq";
+import { RankIt } from "./rankit";
+import { StoryChain } from "./storychain";
+import { WordChain } from "./wordchain";
+import { Simon } from "./simon";
 
 /** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
@@ -30,4 +35,9 @@ export const GAMES: Record<string, GameModule> = {
   [Categories.id]: Categories,
   [HotCold.id]: HotCold,
   [Fictionary.id]: Fictionary,
+  [RankIt.id]: RankIt,
+  [StoryChain.id]: StoryChain,
+  [WordChain.id]: WordChain,
+  [Simon.id]: Simon,
+  [EmojiRiddles.id]: EmojiRiddles,
 };

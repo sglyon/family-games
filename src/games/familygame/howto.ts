@@ -13,5 +13,6 @@ export const rules = defineRules({
     { text: "When everyone is in one family, that family wins the round." },
   ],
   scoring: ["No points: the last family standing wins."],
-  tips: ["Pick an answer nobody would expect from you.", "When someone joins your family, so does everyone already in theirs."],
+  tips: [
+    "No phone? A grown-up's phone can answer for you: fill in your name and your answer under theirs.","Pick an answer nobody would expect from you.", "When someone joins your family, so does everyone already in theirs."],
 });

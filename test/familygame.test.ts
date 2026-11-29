@@ -23,7 +23,7 @@ const rejected = (s: D.RoundState, cmd: D.Command) => {
 const ANSWERS: Record<string, string> = { ann: "Pizza", ben: "Tacos", cal: "Ice cream", dee: "Pancakes" };
 
 const writeRound = (who = Object.keys(ANSWERS)) => {
-  let s = D.start(env(), { readAloud: true, pictures: true });
+  let s = D.start(env(), { readAloud: true, pictures: true, deck: "mix" });
   for (const pid of who) s = ok(s, D.Command.SubmitAnswer({ pid, text: ANSWERS[pid] }));
   return s;
 };
@@ -131,7 +131,7 @@ describe("guessing", () => {
   });
 
   it("counts a match when two people gave the same answer", () => {
-    let s = D.start(env(), { readAloud: false, pictures: false });
+    let s = D.start(env(), { readAloud: false, pictures: false, deck: "mix" });
     for (const [pid, text] of [["ann", "Pizza"], ["ben", "pizza!"], ["cal", "Soup"]])
       s = ok(s, D.Command.SubmitAnswer({ pid, text }));
     s = { ...ok(ok(s, D.Command.StartReading()), D.Command.StartGuessing()), guesser: "cal" };
@@ -211,7 +211,7 @@ describe("rounds", () => {
   it("plays a whole random round to the end without breaking the rules", () => {
     const random = seeded(42);
     const players = ["a", "b", "c", "d", "e", "f", "g", "h"];
-    let s = D.start(env(0, random), { readAloud: true, pictures: true });
+    let s = D.start(env(0, random), { readAloud: true, pictures: true, deck: "mix" });
     players.forEach((pid, i) => (s = ok(s, D.Command.SubmitAnswer({ pid, text: `answer ${i}` }), env(0, random))));
     s = ok(ok(s, D.Command.StartReading(), env(0, random)), D.Command.StartGuessing(), env(0, random));
     for (let step = 0; step < 500 && s.phase !== "roundOver"; step++) {

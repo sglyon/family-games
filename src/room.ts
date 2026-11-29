@@ -9,8 +9,10 @@ import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types"
 
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
 const MAX_PLAYERS = 40;
+const MAX_GUESTS_PER_PHONE = 8;
 
-interface Attachment { role: "host" | "player"; pid?: string }
+/** pid is the phone's owner; seat is who it is playing as (the owner, or one of their guests). */
+interface Attachment { role: "host" | "player"; pid?: string; seat?: string }
 
 export interface Env { ROOMS: DurableObjectNamespace<Room> }
 
@@ -82,7 +84,7 @@ export class Room extends DurableObject<Env> {
         };
         s.players[p.id] = p;
         s.order.push(p.id);
-        if (!s.vip) s.vip = p.id;
+        if (!s.vip || s.players[s.vip]?.hostedBy) s.vip = p.id;
         const g = this.game();
         g?.onJoin?.(this.roomCtx(), s.game, p.id);
       }
@@ -103,8 +105,8 @@ export class Room extends DurableObject<Env> {
     const s = this.state;
     if (!s) { ws.close(4004, "room gone"); return; }
     const att = ws.deserializeAttachment() as Attachment;
-    const actor: Actor = att.role === "host" ? { kind: "host" } : { kind: "player", pid: att.pid! };
-    if (actor.kind === "player" && !s.players[actor.pid]) { ws.close(4003, "removed"); return; }
+    if (att.role === "player" && !s.players[att.pid!]) { ws.close(4003, "removed"); return; }
+    const actor = this.actorOf(att);
     const json = decodeEnvelope(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
     if (Option.isNone(json) || !isEnvelope(json.value)) return; // not an action: drop it
     const g = this.game();
@@ -118,7 +120,7 @@ export class Room extends DurableObject<Env> {
       } else {
         const act = decodeRoomAct(json.value);
         if (Option.isNone(act)) return;
-        this.roomAction(actor, act.value);
+        this.roomAction(actor, act.value, ws, att);
       }
     } catch (e) {
       if (e instanceof Refusal) ws.send(JSON.stringify({ t: "error", msg: e.message }));
@@ -153,7 +155,7 @@ export class Room extends DurableObject<Env> {
   }
 
   // ---- room-level actions ----
-  roomAction(actor: Actor, msg: RoomAct) {
+  roomAction(actor: Actor, msg: RoomAct, ws?: WebSocket, att?: Attachment) {
     const s = this.state!;
     const ctl = this.isController(actor);
     switch (msg.a) {
@@ -180,17 +182,58 @@ export class Room extends DurableObject<Env> {
         if (!ctl) throw new Refusal("Not allowed");
         const p = s.players[msg.pid];
         if (!p) return;
-        this.game()?.onLeave?.(this.roomCtx(), s.game, p.id);
-        delete s.players[p.id];
-        s.order = s.order.filter((x) => x !== p.id);
-        if (s.vip === p.id) s.vip = s.order[0] ?? null;
+        // a phone leaves with the guests it carries
+        for (const g of this.guestsOf(p.id)) this.removePlayer(g);
+        this.removePlayer(p.id);
         for (const ws of this.ctx.getWebSockets(p.id)) ws.close(4003, "removed");
         return;
       }
       case "setVip":
         if (actor.kind !== "host") throw new Refusal("Only the host screen can do that");
+        if (s.players[msg.pid]?.hostedBy) throw new Refusal("The helper needs their own phone");
         if (s.players[msg.pid]) s.vip = msg.pid;
         return;
+      case "addGuest": {
+        const owner = att?.role === "player" ? att.pid! : null;
+        if (!owner) throw new Refusal("Add players from a phone");
+        const name = msg.name.trim().slice(0, 16);
+        if (!name) throw new Refusal("Type their name first");
+        if (s.order.length >= MAX_PLAYERS) throw new Refusal("The room is full");
+        if (this.guestsOf(owner).length >= MAX_GUESTS_PER_PHONE) throw new Refusal("That's a lot for one phone!");
+        const clash = this.devicePlayers(owner).find((id) => s.players[id].name.toLowerCase() === name.toLowerCase());
+        let gid = clash && s.players[clash].hostedBy ? clash : null;
+        if (clash && !gid) throw new Refusal("That's your name! Pick another");
+        if (!gid) {
+          const avatar = AVATARS.includes(msg.avatar) ? msg.avatar : pickOne(AVATARS);
+          const g = { id: rid(), token: token(), name, avatar, team: this.smallestTeam(), joinedAt: Date.now(), hostedBy: owner };
+          s.players[g.id] = g;
+          s.order.push(g.id);
+          gid = g.id;
+          this.game()?.onJoin?.(this.roomCtx(), s.game, g.id);
+        }
+        // play the first move as them (e.g. their answer). Typing a guest's name again reuses them.
+        if (msg.then) {
+          const game = this.game();
+          if (!game) throw new Refusal("No game running");
+          const act = game.decodeAct(msg.then);
+          if (Option.isSome(act)) game.action(this.roomCtx(), s.game, { kind: "player", pid: gid }, act.value);
+        }
+        return;
+      }
+      case "removeGuest": {
+        const g = s.players[msg.pid];
+        if (!g?.hostedBy) return;
+        const owner = att?.role === "player" ? att.pid : null;
+        if (!ctl && owner !== g.hostedBy) throw new Refusal("Not allowed");
+        this.removePlayer(g.id);
+        return;
+      }
+      case "seat": {
+        if (!ws || att?.role !== "player") return;
+        if (!this.devicePlayers(att.pid!).includes(msg.pid)) throw new Refusal("That's not one of yours");
+        ws.serializeAttachment({ ...att, seat: msg.pid === att.pid ? undefined : msg.pid });
+        return;
+      }
       case "rename": {
         if (actor.kind !== "player") return;
         const p = s.players[actor.pid];
@@ -225,8 +268,38 @@ export class Room extends DurableObject<Env> {
     return s?.gameId ? GAMES[s.gameId] : null;
   }
 
+  /** A guest's phone runs the game if its owner does. */
   isController(a: Actor) {
-    return a.kind === "host" || (a.kind === "player" && a.pid === this.state?.vip);
+    if (a.kind === "host") return true;
+    const s = this.state;
+    if (!s?.vip) return false;
+    return a.pid === s.vip || s.players[a.pid]?.hostedBy === s.vip;
+  }
+
+  /** Who a socket is acting as: the TV, the phone's owner, or the guest it is seated as. */
+  actorOf(att: Attachment): Actor {
+    if (att.role === "host") return { kind: "host" };
+    const seat = att.seat && this.state?.players[att.seat]?.hostedBy === att.pid ? att.seat : att.pid!;
+    return { kind: "player", pid: seat };
+  }
+
+  guestsOf(owner: string): string[] {
+    const s = this.state!;
+    return s.order.filter((id) => s.players[id]?.hostedBy === owner);
+  }
+
+  /** A phone's players: its owner first, then its guests. */
+  devicePlayers(owner: string): string[] {
+    return [owner, ...this.guestsOf(owner)];
+  }
+
+  removePlayer(pid: string) {
+    const s = this.state!;
+    if (!s.players[pid]) return;
+    this.game()?.onLeave?.(this.roomCtx(), s.game, pid);
+    delete s.players[pid];
+    s.order = s.order.filter((x) => x !== pid);
+    if (s.vip === pid) s.vip = s.order.find((id) => !s.players[id].hostedBy) ?? null;
   }
 
   connectedSet(exclude?: WebSocket): Set<string> {
@@ -236,6 +309,8 @@ export class Room extends DurableObject<Env> {
       const a = ws.deserializeAttachment() as Attachment;
       set.add(a.role === "host" ? "@host" : a.pid!);
     }
+    // a guest is awake whenever the phone carrying them is
+    for (const p of Object.values(this.state?.players ?? {})) if (p.hostedBy && set.has(p.hostedBy)) set.add(p.id);
     return set;
   }
 
@@ -298,7 +373,7 @@ export class Room extends DurableObject<Env> {
       teams: TEAM_PRESETS.slice(0, s.teamCount),
       players: s.order.map((id) => {
         const p = s.players[id];
-        return { id, name: p.name, avatar: p.avatar, team: p.team, connected: conn.has(id), vip: s.vip === id };
+        return { id, name: p.name, avatar: p.avatar, team: p.team, connected: conn.has(id), vip: s.vip === id, guestOf: p.hostedBy ?? null };
       }),
       hostConnected: conn.has("@host"),
       vip: s.vip,
@@ -307,14 +382,19 @@ export class Room extends DurableObject<Env> {
       avatars: AVATARS,
     };
     const now = Date.now();
+    const waiting = new Set(g?.waitingOn?.(ctx, s.game) ?? []);
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude || ws.readyState !== 1) continue;
       const a = ws.deserializeAttachment() as Attachment;
-      const viewer: Actor = a.role === "host" ? { kind: "host" } : { kind: "player", pid: a.pid! };
-      if (viewer.kind === "player" && !s.players[viewer.pid]) continue;
+      if (a.role === "player" && !s.players[a.pid!]) continue;
+      const viewer = this.actorOf(a);
       const me = viewer.kind === "player" ? room.players.find((p) => p.id === viewer.pid) : null;
+      const seats = a.role === "player" ? this.devicePlayers(a.pid!) : [];
+      const device = viewer.kind === "player"
+        ? { owner: a.pid!, seat: viewer.pid, seats, waiting: seats.filter((id) => waiting.has(id)) }
+        : null;
       const game = g ? g.view(ctx, s.game, viewer) : null;
-      const out: State = { t: "state", now, role: a.role, me: me ?? null, controller: this.isController(viewer), room, game };
+      const out: State = { t: "state", now, role: a.role, me: me ?? null, device, controller: this.isController(viewer), room, game };
       try {
         ws.send(JSON.stringify(out));
       } catch { /* socket went away */ }

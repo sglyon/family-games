@@ -52,3 +52,26 @@ export const teachScript = (r: Rules): TeachLine[] => [
   ...(r.scoring.length ? [{ key: "points", say: `Points. ${r.scoring.join(" ")}`, show: { kind: "points" } } as const] : []),
   ...(r.tips?.length ? [{ key: "tips", say: `Tips. ${r.tips.join(" ")}`, show: { kind: "tips" } } as const] : []),
 ];
+
+/** Recorded narration lives at /rules/<id>/voice/<key>-<hash of the words>.mp3, so editing a step
+ *  makes its old recording miss (and the browser voice reads the new words) until `npm run voices`. */
+export const voiceUrl = (id: string, line: TeachLine) => `/rules/${id}/voice/${voiceFile(line)}`;
+export const voiceFile = (line: TeachLine) => `${line.key}-${fnv(line.say)}.mp3`;
+
+const fnv = (s: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+};
+
+/** The TV voice (picked Nov 2026): OpenAI gpt-4o-mini-tts, "echo", as a game-show host. */
+export const TV_VOICE = {
+  model: "gpt-4o-mini-tts",
+  voice: "echo",
+  instructions: [
+    "Voice: a big, bubbly TV game-show host on family game night, talking to excited kids and their grandparents.",
+    "Tone: thrilled and theatrical. Every question is a fun mystery; every reveal is a big moment.",
+    "Delivery: lots of pitch movement. Lean into questions with rising curiosity. On exclamation marks, burst with energy and surprise. Pause for suspense before an answer is revealed, then announce it like a prize. Slow down a little so a six-year-old can follow.",
+    "Never flat or monotone.",
+  ].join("\n"),
+} as const;

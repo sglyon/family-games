@@ -3,7 +3,6 @@ export default {
   title: "Who Said It?",
   opts: { "Read answers aloud": "No" },
   async shoot({ tv, phones, phoneWith, tap, tvTap, snap, wait }) {
-    await phones[1].fill("#fg-answer", "Pancakes");
     await snap(phones[1], "answer");
     for (const [i, p] of phones.entries()) {
       await p.fill("#fg-answer", ANSWERS[i]);

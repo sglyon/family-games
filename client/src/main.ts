@@ -117,7 +117,7 @@ export const Message = defineMessageUnion({
   ClickedStartGame: { id: Schema.String },
   ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
   // the view builds the act from the current text; update sends it and clears the field
-  SubmittedText: { key: Schema.String, act: P.ClientMsg },
+  SubmittedText: { key: Schema.String, act: P.ClientMsg, clear: Schema.optional(Schema.Array(Schema.String)) },
   ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
   GotDoodleMessage: { message: Doodle.Message },
   ClickedHome: {},
@@ -401,6 +401,16 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
 const cues = (m: Model, prev: P.State | null, next: P.State, offset: number): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
   if (!g) return [];
+  // a phone carrying guests buzzes when one of them is newly up (the game buzzes for the seat itself)
+  const d = next.device;
+  const was = new Set(prev?.device?.waiting ?? []);
+  const guestUp = d !== null && d.waiting.some((id) => id !== d.seat && !was.has(id)) && g.kind === pg?.kind;
+  if (guestUp) return [Buzz({ pattern: [100, 60, 100] }), ...(gameCues(m, prev, next, offset) ?? [])];
+  return gameCues(m, prev, next, offset);
+};
+
+const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number): Ret["commands"] => {
+  const g = next.game!, pg = prev?.game;
   const onTv = m.route._tag === "Host";
   if (g.kind === "thinkingcap") return pg?.kind === "thinkingcap" ? Cap.cues(onTv, next.me?.id ?? null, pg, g) : [];
   const before = pg && pg.kind === g.kind ? pg : null;
@@ -529,9 +539,12 @@ export const update = (model: Model, message: Message): Ret =>
     },
     ClickedSpeak: ({ text }) => ({ model, commands: [Speak({ text })] }),
     ChangedText: ({ key, value, max }) => ({ model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: value.slice(0, max) }) }) }),
-    SubmittedText: ({ key, act }) =>
+    SubmittedText: ({ key, act, clear }) =>
       (model.inputs[key] ?? "").trim()
-        ? { model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: "" }) }), commands: [send(act), Buzz({ pattern: [20] })] }
+        ? {
+            model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: "", ...Object.fromEntries((clear ?? []).map((k) => [k, ""])) }) }),
+            commands: [send(act), Buzz({ pattern: [20] })],
+          }
         : { model },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     FailedSend: () => withToast(model, "Reconnecting…"),

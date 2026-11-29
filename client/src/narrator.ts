@@ -1,7 +1,7 @@
-// The voice behind "Teach me to play". Pluggable: today the browser's speechSynthesis, later
-// pre-recorded audio per line (public/rules/<id>/voice/<key>.mp3) from a TTS service.
+// The voice behind "Teach me to play". Pluggable: recorded narration per line (made by
+// `npm run voices` in the TV voice), falling back to the browser's speechSynthesis.
 import { Duration, Effect } from "effect";
-import type { TeachLine } from "../../src/kit/howto";
+import { voiceUrl, type TeachLine } from "../../src/kit/howto";
 
 export interface Narrator {
   /** Speaks one line; completes when it has been heard (or would have been). Interrupting stops it. */
@@ -44,7 +44,7 @@ export const browserVoice: Narrator = {
 export const recordedVoice = (fallback: Narrator): Narrator => ({
   say: (id, line) =>
     Effect.callback<boolean>((resume) => {
-      const a = new Audio(`/rules/${id}/voice/${line.key}.mp3`);
+      const a = new Audio(voiceUrl(id, line));
       a.onended = () => resume(Effect.succeed(true));
       a.onerror = () => resume(Effect.succeed(false));
       a.play().catch(() => resume(Effect.succeed(false)));
@@ -52,5 +52,5 @@ export const recordedVoice = (fallback: Narrator): Narrator => ({
     }).pipe(Effect.flatMap((played) => (played ? Effect.void : fallback.say(id, line)))),
 });
 
-/** The voice in use. Swap to `recordedVoice(browserVoice)` once audio files ship. */
-export const narrator: Narrator = browserVoice;
+/** The voice in use. */
+export const narrator: Narrator = recordedVoice(browserVoice);

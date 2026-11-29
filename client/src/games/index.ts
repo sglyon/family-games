@@ -2,6 +2,7 @@ import type * as P from "../../../src/protocol";
 import { CategoriesUi } from "./categories";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
+import { EmojiUi } from "./emoji";
 import * as Family from "./familygame";
 import { FictionaryUi } from "./fictionary";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
@@ -12,6 +13,10 @@ import { TwoTruthsUi } from "./twotruths";
 import { WouldYouUi } from "./wouldyou/view";
 import { HotColdUi } from "./hotcold";
 import { TwentyQUi } from "./twentyq";
+import { RankItUi } from "./rankit";
+import { StoryChainUi } from "./storychain";
+import { WordChainUi } from "./wordchain";
+import { SimonUi } from "./simon";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -47,12 +52,17 @@ const MoonlightUi: GameUi<P.MoonlightView> = {
 const FamilyGameUi: GameUi<P.FamilyGameView> = {
   teamless: true, // families form during play
   piece: emojiPiece("🗣️"),
-  lobbyOpts: (h, o, opt) => [seg(h, "Read answers aloud", [true, false], o.readAloud, opt("readAloud"), yesNo), seg(h, "Picture answers", [true, false], o.pictures, opt("pictures"), yesNo)],
+  lobbyOpts: (h, o, opt) => [
+    seg(h, "Cards", ["categories", "questions", "mix"], o.deck, opt("deck"), (v) => (v === "categories" ? "Categories" : v === "questions" ? "Questions" : "Mix")),
+    seg(h, "Read answers aloud", [true, false], o.readAloud, opt("readAloud"), yesNo),
+    seg(h, "Picture answers", [true, false], o.pictures, opt("pictures"), yesNo),
+  ],
   tv: (m, h, s, g) => Family.tv(h, s, g, m.now, m.armed),
   phone: (m, h, s, me, g) => {
     const text = m.inputs.answer ?? "";
+    const guest = { nameKey: "fg:guestName", answerKey: "fg:guestAnswer", name: m.inputs["fg:guestName"] ?? "", answer: m.inputs["fg:guestAnswer"] ?? "" };
     return Family.phone(h, s, me, g, text, (value) => Message.ChangedText({ key: "answer", value, max: 40 }),
-      Message.SubmittedText({ key: "answer", act: { t: "act", scope: "game", a: "answer", text: text.trim() } }));
+      Message.SubmittedText({ key: "answer", act: { t: "act", scope: "game", a: "answer", text: text.trim() } }), guest);
   },
   helper: (m, h, _s, g) => Family.helper(h, g, m.armed),
   cues: (prev, g, { onTv, state }) =>
@@ -75,6 +85,11 @@ export const GAME_UIS: GameUis = {
   categories: CategoriesUi,
   hotcold: HotColdUi,
   fictionary: FictionaryUi,
+  emoji: EmojiUi,
+  rankit: RankItUi,
+  storychain: StoryChainUi,
+  wordchain: WordChainUi,
+  simon: SimonUi,
 };
 
 /** The UI for a server game view, typed to that view. */

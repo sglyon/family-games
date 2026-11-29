@@ -8,8 +8,9 @@ export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, is
 /** Opens a TV and joins `names` from phones. `errors` collects page errors from every screen. */
 export async function openRoom(base, names = ["Mia", "Leo", "Ava", "Sam"], { phoneScale = 1 } = {}) {
   const errors = [];
-  const browser = await chromium.launch();
-  const tv = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+  // silent: no speech or sound out of the machine running the tests
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  const tv = await (await quiet(await browser.newContext({ viewport: { width: 1600, height: 900 } }))).newPage();
   tv.on("pageerror", (e) => errors.push(`TV: ${e.message}`));
   await tv.goto(base);
   await tv.getByText("Host on this screen").click();
@@ -17,7 +18,7 @@ export async function openRoom(base, names = ["Mia", "Leo", "Ava", "Sam"], { pho
   const code = tv.url().split("/").pop();
   const phones = [];
   for (const n of names) {
-    const p = await (await browser.newContext({ ...PHONE, deviceScaleFactor: phoneScale })).newPage();
+    const p = await (await quiet(await browser.newContext({ ...PHONE, deviceScaleFactor: phoneScale }))).newPage();
     p.on("pageerror", (e) => errors.push(`${n}: ${e.message}`));
     await p.goto(`${base}/${code}`);
     await p.fill("#name", n);
@@ -28,6 +29,12 @@ export async function openRoom(base, names = ["Mia", "Leo", "Ava", "Sam"], { pho
   }
   return { browser, tv, phones, code, errors };
 }
+
+const hush = () => {
+  try { speechSynthesis.speak = (u) => setTimeout(() => u.onend?.(new Event("end")), 50); } catch {}
+  try { HTMLMediaElement.prototype.play = function () { return Promise.reject(new Error("muted in tests")); }; } catch {}
+};
+const quiet = async (ctx) => { await ctx.addInitScript(hush); return ctx; };
 
 export const gamePicker = (tv) => tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio");
 
