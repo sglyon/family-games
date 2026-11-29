@@ -1,7 +1,13 @@
 // Thinking Cap (2 teams, one turn each): the guesser holds the phone to their forehead. Every phone
 // gets the card; the TV never does (the guesser can see it). Tilting down scores, tilting up passes
 // (fake device-orientation events), and a teammate can tap "Got it" too.
-const tilt = (page, beta) => page.evaluate((b) => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 0, beta: b, gamma: 0 })), beta);
+// Desktop WebKit won't construct a DeviceOrientationEvent, so fall back to a plain event carrying the angles
+const tilt = (page, beta) => page.evaluate((b) => {
+  let e;
+  try { e = new DeviceOrientationEvent("deviceorientation", { alpha: 0, beta: b, gamma: 0 }); }
+  catch { e = new Event("deviceorientation"); for (const [k, v] of Object.entries({ alpha: 0, beta: b, gamma: 0, absolute: false })) Object.defineProperty(e, k, { value: v }); }
+  window.dispatchEvent(e);
+}, beta);
 const gesture = async (page, beta) => {
   for (let i = 0; i < 3; i++) await tilt(page, 90); // upright arms the recognizer
   for (let i = 0; i < 4; i++) await tilt(page, beta);

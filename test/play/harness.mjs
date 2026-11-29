@@ -26,10 +26,20 @@ const ctxOpts = (browserName, d) => {
   return o;
 };
 
+/** Every string value in a frame (not the keys), so "Ant" doesn't match "elephant" or a field name. */
+const stringsIn = (v, out = []) => {
+  if (typeof v === "string") out.push(v);
+  else if (v && typeof v === "object") for (const x of Object.values(v)) stringsIn(x, out);
+  return out;
+};
+
 // Track every socket a page opens, so a "phone sleep" can drop them the way iOS does. And keep
 // test browsers quiet: no read-aloud voice, no beeps (they ran on someone's Mac once).
 const SOCKET_SPY = () => {
-  try { if (window.speechSynthesis) window.speechSynthesis.speak = () => {}; } catch {}
+  // WebKit on macOS speaks through the system voice even headless, so stub speak everywhere it lives
+  const hush = () => {};
+  try { if (window.SpeechSynthesis) Object.defineProperty(SpeechSynthesis.prototype, "speak", { value: hush, configurable: true }); } catch {}
+  try { if (window.speechSynthesis) Object.defineProperty(window.speechSynthesis, "speak", { value: hush, configurable: true }); } catch {}
   try { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; } catch {}
   const AC = window.AudioContext || window.webkitAudioContext;
   if (AC) {
@@ -235,6 +245,10 @@ export class Harness {
     // `fine(gameView)`: a frame where the text is there by design (a multiple-choice list)
     const g = { text, when, fine, owners: new Set(owners.map((o) => (o === "tv" ? "tv" : this.p(o).pid))), why: why || text,
       wire: JSON.stringify(text).slice(1, -1), re: new RegExp(`(^|[^\\p{L}\\p{N}])${esc(text)}([^\\p{L}\\p{N}]|$)`, "iu") };
+    // A one-word secret ("Phone") turns up in ordinary copy ("on your phone"), so it only counts
+    // when a whole string or label is that word. Longer secrets count anywhere, as whole words.
+    const oneWord = !/\s/.test(text.trim()), norm = (v) => v.replace(/\s+/g, " ").trim().toLowerCase();
+    g.hit = oneWord ? (v) => norm(v) === norm(text) : (v) => g.re.test(v);
     this.guards.push(g);
     for (const s of this.screens) if (s.state) this.checkFrame(s, JSON.stringify(s.state), s.state, [g]);
     return g;
@@ -246,15 +260,22 @@ export class Harness {
     for (const g of guards) if (g.when && m.game && g.when(m.game)) this.reveal(g.text);
     for (const g of guards)
       if (this.guards.includes(g))
-        if (!this.allowed(screen, g) && raw.includes(g.wire) && !(g.fine && m.game && g.fine(m.game)))
-        this.failure ??= new PlayError(`LEAK: "${g.why}" reached ${screen === this.tv ? "the TV" : `${screen.label}'s phone (as ${this.nameOf(screen.seat)})`} before the reveal`);
+        if (!this.allowed(screen, g) && raw.toLowerCase().includes(g.wire.toLowerCase()) && !(g.fine && m.game && g.fine(m.game))) {
+          // the raw check is a cheap filter; a leak is the secret as a whole word in some string value
+          const hit = stringsIn(m).find(g.hit);
+          if (!hit) continue;
+          const at = Math.max(0, hit.search(g.re)), snip = hit.slice(Math.max(0, at - 40), at + g.text.length + 40);
+          this.failure ??= new PlayError(`LEAK: "${g.why}" (${JSON.stringify(g.text)}) reached ${screen === this.tv ? "the TV" : `${screen.label}'s phone (as ${this.nameOf(screen.seat)})`} before the reveal, in phase ${m.game?.phase}: …${snip}…`);
+        }
   }
   /** Check the rendered text of every screen against the live guards (the wire check is continuous). */
   async checkScreens() {
     for (const s of this.screens) {
-      const text = await s.page.evaluate(() => document.body.innerText);
+      // the page text, plus each element's own text, so a one-word secret is checked against whole labels
+      const [text, leaves] = await s.page.evaluate(() => [document.body.innerText,
+        [...document.body.querySelectorAll("*")].filter((e) => !e.children.length).map((e) => e.innerText ?? e.textContent ?? "")]);
       for (const g of this.guards)
-        if (!this.allowed(s, g) && g.re.test(text) && !(g.fine && s.game && g.fine(s.game))) this.fail(`LEAK on screen: "${g.why}" is shown on ${s === this.tv ? "the TV" : `${s.label}'s phone`}`);
+        if (!this.allowed(s, g) && (g.hit(text) || leaves.some(g.hit)) && !(g.fine && s.game && g.fine(s.game))) this.fail(`LEAK on screen: "${g.why}" is shown on ${s === this.tv ? "the TV" : `${s.label}'s phone`}`);
     }
     this.checkpoint();
   }

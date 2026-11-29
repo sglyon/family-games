@@ -2,14 +2,15 @@
 // the words, guess the drawing, draw the guess... Words travel only to the next phone in the book
 // until the sketchbooks are shown on the TV. On Sam's phone, Sam's half-drawn sketch must not
 // turn up on Kit's pad when the phone is handed over.
-const draw = async (page, k) => {
-  const box = await page.locator(".doodle-pad-sheet").boundingBox();
-  const at = (fx, fy) => [box.x + box.width * fx, box.y + box.height * fy];
-  await page.mouse.move(...at(0.2, 0.2 + 0.1 * (k % 5)));
-  await page.mouse.down();
-  for (let i = 1; i <= 6; i++) await page.mouse.move(...at(0.2 + i * 0.1, 0.3 + 0.05 * i), { steps: 2 });
-  await page.mouse.up();
-};
+// Strokes go in as touch pointer events on the canvas, like a finger on a phone. (WebKit with touch
+// emulation sends no pointer events for page.mouse, so the pad stayed blank there.)
+const draw = (page, k) => page.locator(".doodle-pad-canvas").evaluate((c, k) => {
+  const r = c.getBoundingClientRect();
+  const fire = (type, fx, fy) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "touch", isPrimary: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy }));
+  fire("pointerdown", 0.2, 0.2 + 0.1 * (k % 5));
+  for (let i = 1; i <= 12; i++) fire("pointermove", 0.2 + i * 0.05, 0.3 + 0.025 * i);
+  fire("pointerup", 0.8, 0.6);
+}, k);
 const pad = (page) => page.getByRole("button", { name: "Done!" });
 export default {
   id: "doodle",
@@ -25,6 +26,8 @@ export default {
       } else await page.locator(".choices .choice").nth(h.players.indexOf(pl) % 3).click();
       await h.until(() => pl.screen.game.picked || pl.screen.game.phase !== "pick", 8000, `${pl.name}'s pick`);
     }
+    // the TV can still be on the pick screen for a beat after the last pick lands
+    await h.untilTv((x) => x.phase !== "pick", 12_000, "for drawing to start");
     let step = -1, sharedChecked = false;
     for (;;) {
       const g = await h.untilTv((x) => x.phase !== "play" || x.step > step, 20_000, "for the next step");

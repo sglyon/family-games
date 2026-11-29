@@ -32,6 +32,7 @@ export default {
         h.ok(v.reveal === null, `word ${r}: ${pl.name}'s phone doesn't get the real meaning early`);
         if (!v.me.canVote) continue;
         const choices = pl.screen.page.locator(".fic-votes button:not([disabled])");
+        await choices.first().waitFor({ timeout: 8000 }); // the ballot can paint a beat after the frame
         await choices.nth(h.players.indexOf(pl) % (await choices.count())).click();
         await h.until(() => pl.screen.game.me.vote !== null || pl.screen.game.phase !== "vote", 8000, `${pl.name}'s vote`);
       }
