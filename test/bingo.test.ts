@@ -128,6 +128,7 @@ test("auto dots daub every called square (you still tap BINGO)", () => {
   const view = viewFor(fakeRoom({ players: { a: 0, b: 0, c: 0 } }), g, { kind: "player", pid: "c" });
   assert.equal(view.cards[0].ready, true);
   assert.equal(view.cards[0].auto, true);
+  assert.deepEqual(Bingo.waitingOn!(fakeRoom({ players: { a: 0, b: 0, c: 0 } }), { game: g }), ["c"], "a BINGO waiting to be shouted");
 });
 
 test("automatic calls on a clock; when everything's called nobody wins and the round ends", () => {

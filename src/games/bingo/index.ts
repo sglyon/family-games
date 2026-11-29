@@ -116,6 +116,11 @@ export const Bingo: GameModule<BingoState, BingoAct> = {
     s.game = D.tick(s.game, players(ctx), envOf(ctx));
   },
   nextAlarm: (s) => D.nextAlarm(s.game),
+  // Whoever has a BINGO they haven't shouted yet (a guest's card filling itself on auto dots, say).
+  waitingOn: (ctx, s) =>
+    s.game.phase === "calling" || s.game.phase === "bingo"
+      ? players(ctx).filter((pid) => !s.game.winners.includes(pid) && D.bingoOf(s.game, pid) !== null)
+      : [],
   onJoin: (ctx, s, pid) => {
     s.game = D.join(s.game, pid, envOf(ctx));
   },
