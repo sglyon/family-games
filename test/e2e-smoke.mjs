@@ -29,7 +29,7 @@ for (const n of ["Mia", "Leo", "Ava", "Sam"]) {
 assert(true, `room ${code}, 4 phones in`);
 
 const titles = await tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio").allInnerTexts();
-assert(titles.length >= 10, `lobby offers ${titles.length} games`);
+assert(titles.length >= 11, `lobby offers ${titles.length} games`);
 const text = (page) => page.evaluate(() => document.body.innerText);
 for (let i = 0; i < titles.length; i++) {
   const pick = tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio").nth(i);

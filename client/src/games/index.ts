@@ -8,6 +8,7 @@ import { NameGameUi } from "./namegame";
 import { TriviaUi } from "./trivia/view";
 import { OddOneOutUi } from "./oddoneout/view";
 import { WouldYouUi } from "./wouldyou/view";
+import { HotColdUi } from "./hotcold";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -67,6 +68,7 @@ export const GAME_UIS: GameUis = {
   oddoneout: OddOneOutUi,
   wouldyou: WouldYouUi,
   categories: CategoriesUi,
+  hotcold: HotColdUi,
 };
 
 /** The UI for a server game view, typed to that view. */
