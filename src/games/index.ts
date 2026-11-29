@@ -2,6 +2,7 @@ import type { GameModule } from "../types";
 import { Categories } from "./categories";
 import { Charades } from "./charades";
 import { DoodleRelay } from "./doodle/module";
+import { EmojiRiddles } from "./emoji";
 import { Moonlight } from "./moonlight";
 import { FamilyGame } from "./familygame";
 import { HotCold } from "./hotcold";
@@ -38,4 +39,5 @@ export const GAMES: Record<string, GameModule> = {
   [StoryChain.id]: StoryChain,
   [WordChain.id]: WordChain,
   [Simon.id]: Simon,
+  [EmojiRiddles.id]: EmojiRiddles,
 };
