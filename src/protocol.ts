@@ -29,6 +29,8 @@ export const PlayerView = Schema.Struct({
   team: Schema.NullOr(Schema.Number),
   connected: Schema.Boolean,
   vip: Schema.Boolean,
+  /** Set for a guest (a player without a phone): the id of the player whose phone carries them. */
+  guestOf: Schema.NullOr(Schema.String),
 });
 export type PlayerView = typeof PlayerView.Type;
 
@@ -66,11 +68,22 @@ export type { NameGamePhase } from "./games/namegame/protocol";
 export type { CharadesCat, CharadesOpts, CharadesPhase } from "./games/charades/protocol";
 
 export const Welcome = Schema.Struct({ t: Schema.Literal("welcome"), pid: Schema.String, token: Schema.String });
+/** A phone and the players it carries: its owner plus any guests (players without a phone).
+ *  `seat` is who the phone is playing as right now; `me` and the game view are for that seat. */
+export const Device = Schema.Struct({
+  owner: Schema.String,
+  seat: Schema.String,
+  seats: Schema.Array(Schema.String), // owner first, then guests in join order
+  waiting: Schema.Array(Schema.String), // seats the game is waiting on right now
+});
+export type Device = typeof Device.Type;
+
 export const State = Schema.Struct({
   t: Schema.Literal("state"),
   now: Schema.Number,
   role: Schema.Literals(["host", "player"]),
   me: Schema.NullOr(PlayerView),
+  device: Schema.NullOr(Device),
   controller: Schema.Boolean,
   room: RoomView,
   game: Schema.NullOr(GameView),
@@ -88,6 +101,12 @@ export type ServerMsg = typeof ServerMsg.Type;
 const act = <S extends "room" | "game", A extends string, F extends Schema.Struct.Fields = {}>(scope: S, a: A, fields?: F) =>
   Schema.Struct({ t: Schema.Literal("act"), scope: Schema.Literal(scope), a: Schema.Literal(a), ...(fields ?? ({} as F)) });
 
+
+/** Every in-game action any game understands. A game refuses the ones that aren't its own. */
+export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct]);
+export type GameAct = typeof GameAct.Type;
+export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct };
+
 export const RoomAct = Schema.Union([
   act("room", "setTeams", { n: Schema.Number }),
   act("room", "shuffleTeams"),
@@ -97,13 +116,14 @@ export const RoomAct = Schema.Union([
   act("room", "rename", { name: Schema.String, avatar: Schema.String }),
   act("room", "startGame", { game: Schema.String, opts: Opts }),
   act("room", "endGame"),
+  // Players without a phone ("guests"), carried by the sending phone. `then` is an in-game act
+  // to play as the new guest right away (e.g. their answer), so one tap adds and answers.
+  act("room", "addGuest", { name: Schema.String, avatar: Schema.String, then: Schema.optional(GameAct) }),
+  act("room", "removeGuest", { pid: Schema.String }),
+  /** Play as this seat (the phone's owner or one of its guests) until switched back. */
+  act("room", "seat", { pid: Schema.String }),
 ]);
 export type RoomAct = typeof RoomAct.Type;
-
-/** Every in-game action any game understands. A game refuses the ones that aren't its own. */
-export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct]);
-export type GameAct = typeof GameAct.Type;
-export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct };
 
 export const ClientMsg = Schema.Union([RoomAct, GameAct]);
 export type ClientMsg = typeof ClientMsg.Type;

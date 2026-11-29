@@ -8,15 +8,17 @@ export interface Player {
   avatar: string;
   team: number | null;
   joinedAt: number;
+  /** A guest: a player without a phone, carried by this player's device. Absent or null for phone players. */
+  hostedBy?: string | null;
 }
 
 export interface Team { name: string; emoji: string; color: string }
 
 export const TEAM_PRESETS: Team[] = [
-  { name: "Tigers", emoji: "🐯", color: "#e2572b" },
-  { name: "Sharks", emoji: "🦈", color: "#2f8f83" },
-  { name: "Frogs", emoji: "🐸", color: "#7a9a2a" },
   { name: "Unicorns", emoji: "🦄", color: "#a14a8c" },
+  { name: "Sharks", emoji: "🦈", color: "#2f8f83" },
+  { name: "Tigers", emoji: "🐯", color: "#e2572b" },
+  { name: "Frogs", emoji: "🐸", color: "#7a9a2a" },
 ];
 
 export interface RoomState {
@@ -63,7 +65,10 @@ export interface GameModule<S = any, A extends { a: string } = any> {
   tick(ctx: RoomCtx, s: S): void;
   /** Next wall-clock ms the game needs tick() called, or null. */
   nextAlarm(s: S): number | null;
-  /** A player joined (possibly mid-game). */
+  /** Players who need to do something right now (answer, take their turn). Optional: phones that
+   *  carry guests badge the guests listed here, so the grown-up knows whose turn it is. */
+  waitingOn?(ctx: RoomCtx, s: S): ReadonlyArray<string>;
+  /** A player joined (possibly mid-game). Guests added from a phone arrive here too. */
   onJoin?(ctx: RoomCtx, s: S, pid: string): void;
   onLeave?(ctx: RoomCtx, s: S, pid: string): void;
   view(ctx: RoomCtx, s: S, viewer: Viewer): GameView;

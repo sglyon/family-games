@@ -1398,3 +1398,30 @@ button.ctg-chip:active { transform: translateY(4px); }
 .fic-result .fic-meaning { animation: land .5s var(--ease-settle) both; animation-delay: calc(var(--n) * 700ms - 300ms); }
 .fic-result .fic-ballot { width: 100%; }
 .fic-result, .fic-left { min-width: 0; }
+
+/* ---------- players without a phone (guests), carried by one phone ---------- */
+.seat-bar { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; margin: -8px 0 0; scrollbar-width: none; }
+.seat-bar::-webkit-scrollbar { display: none; }
+.seat-bar .seat { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: 999px; background: var(--card); border: 3px solid var(--lid-deep); font-size: 18px; line-height: 1; white-space: nowrap; }
+.seat-bar .seat .av { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--lid-deep); font-size: 22px; }
+.seat-bar .seat.on { border-color: var(--brown); background: var(--mustard); }
+.seat-bar .seat.wait::after { content: ""; position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 50%; background: var(--orange); border: 3px solid var(--brown); animation: seat-pulse 1.2s ease-in-out infinite; }
+@keyframes seat-pulse { 50% { scale: 1.3; } }
+.seat-nudge { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 8px; border-radius: 999px; background: var(--orange); color: var(--card); border: 4px solid var(--brown); box-shadow: var(--drop); font-family: var(--display); font-size: 22px; text-align: left; }
+.seat-nudge .av { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--card); border: 3px solid var(--brown); font-size: 28px; }
+.seat-nudge > span:nth-child(2) { flex: 1; }
+.guest-panel, .fg-guests { display: flex; flex-direction: column; gap: 12px; padding: 16px; text-align: left; }
+.guest-panel h3, .fg-guests h3 { font-size: 22px; }
+.guest-list, .fg-guest-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.guest-list .guest, .fg-guest { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; border-radius: 999px; background: var(--card); border: 3px solid var(--brown); font-size: 18px; line-height: 1; }
+.guest-list .av, .fg-guest .av { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--lid-deep); font-size: 20px; }
+.guest-list .x { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--red); font-size: 18px; }
+.fg-guest { padding-right: 14px; }
+.fg-guest small { color: var(--orange); font-size: 15px; }
+.fg-guest.done { border-color: var(--teal-deep); background: #e6f3ec; }
+.fg-guest.done svg { color: var(--teal-deep); }
+.guest-form { display: flex; gap: 10px; }
+.guest-form .field, .fg-guest-form .field { min-height: 60px; font-size: 22px; }
+.guest-form .field { flex: 1; min-width: 0; }
+.fg-guest-form { display: flex; flex-direction: column; gap: 10px; }
+.guest-form .btn { flex: none; width: auto; padding-inline: 18px; }

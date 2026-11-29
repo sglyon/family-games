@@ -19,7 +19,7 @@
 // event, so `evolve` is deterministic and tests can replay a whole round.
 import * as Kit from "../../kit";
 import { Data, Result, Schema } from "effect";
-import { ALL_PICS, PROMPTS, type Prompt } from "./prompts";
+import { ALL_PICS, DECKS, deckOf, type Prompt } from "./prompts";
 
 // ---------- state ----------
 
@@ -29,7 +29,7 @@ export type Phase = typeof Phase.Type;
 export const Answer = Schema.Struct({ id: Schema.String, text: Schema.String, emoji: Schema.optional(Schema.String) });
 export type Answer = typeof Answer.Type;
 
-export const Options = Schema.Struct({ readAloud: Schema.Boolean, pictures: Schema.Boolean });
+export const Options = Schema.Struct({ readAloud: Schema.Boolean, pictures: Schema.Boolean, deck: Schema.Literals(DECKS) });
 export type Options = typeof Options.Type;
 
 export const Guess = Schema.Struct({
@@ -137,15 +137,16 @@ export const authorOf = (s: RoundState, answerId: string): string | null =>
 export const openAnswers = (s: RoundState) => s.order.filter((id) => !s.crossed.includes(id));
 export const readingEndsAt = (s: RoundState) => (s.readAt === null ? null : s.readAt + s.order.length * READ_STEP_MS + 1200);
 
-const freshPrompt = (env: Env, used: ReadonlyArray<string>, current?: string): Prompt => {
-  const fresh = PROMPTS.filter((p) => !used.includes(p.id) && p.id !== current);
-  return pickOne(env, fresh.length ? fresh : PROMPTS.filter((p) => p.id !== current));
+const freshPrompt = (env: Env, opts: Options, used: ReadonlyArray<string>, current?: string): Prompt => {
+  const deck = deckOf(opts.deck);
+  const fresh = deck.filter((p) => !used.includes(p.id) && p.id !== current);
+  return pickOne(env, fresh.length ? fresh : deck.filter((p) => p.id !== current));
 };
 
 // ---------- factory ----------
 
 export const start = (env: Env, opts: Options): RoundState => {
-  const prompt = freshPrompt(env, []);
+  const prompt = freshPrompt(env, opts, []);
   return {
     phase: "write", opts, round: 0, prompt, usedPrompts: [prompt.id],
     answers: {}, order: [], families: {}, crossed: [], guesser: null, pick: null, last: null,
@@ -173,7 +174,7 @@ export const decide = (s: RoundState, cmd: Command, env: Env): Result.Result<Eve
     },
     NewQuestion: () => {
       if (s.phase !== "write") return no("Too late to change the question");
-      return ok(Event.QuestionChanged({ prompt: freshPrompt(env, s.usedPrompts, s.prompt.id) }));
+      return ok(Event.QuestionChanged({ prompt: freshPrompt(env, s.opts, s.usedPrompts, s.prompt.id) }));
     },
     StartReading: () => {
       if (s.phase !== "write") return no("Not now");
@@ -220,7 +221,7 @@ export const decide = (s: RoundState, cmd: Command, env: Env): Result.Result<Eve
     },
     NextRound: () => {
       if (s.phase !== "roundOver") return no("Finish this round first");
-      return ok(Event.RoundStarted({ prompt: freshPrompt(env, s.usedPrompts, s.prompt.id), at: env.now }));
+      return ok(Event.RoundStarted({ prompt: freshPrompt(env, s.opts, s.usedPrompts, s.prompt.id), at: env.now }));
     },
     RemovePlayer: ({ pid }) => {
       if (s.phase === "write" || !seated(s, pid)) return s.answers[pid] && s.phase === "write" ? ok(Event.AnswerWithdrawn({ pid })) : ok();
@@ -242,6 +243,10 @@ export const due = (s: RoundState, env: Env): Event[] => {
   if (s.phase === "reveal" && s.revealUntil !== null && env.now >= s.revealUntil) return [Event.RevealEnded()];
   return [];
 };
+
+/** Who the table is waiting on: anyone who hasn't answered yet, then whoever has the turn. */
+export const waitingOn = (s: RoundState, players: ReadonlyArray<string>): string[] =>
+  s.phase === "write" ? players.filter((p) => !s.answers[p]) : s.phase === "guess" && s.guesser ? [s.guesser] : [];
 
 export const nextDueAt = (s: RoundState): number | null =>
   s.phase === "read" ? readingEndsAt(s) : s.phase === "reveal" ? s.revealUntil : null;

@@ -16,7 +16,7 @@ const AnswerCard = Schema.Struct({
 export const FamilyGameView = Schema.Struct({
   kind: Schema.Literal("familygame"),
   phase: Schema.Literals(["write", "read", "guess", "reveal", "roundOver"]),
-  opts: Schema.Struct({ readAloud: Schema.Boolean, pictures: Schema.Boolean }),
+  opts: Schema.Struct({ readAloud: Schema.Boolean, pictures: Schema.Boolean, deck: Schema.Literals(["categories", "questions", "mix"]) }),
   round: Schema.Number,
   question: Schema.String,
   pics: Schema.Array(Pic), // picture answers for this question (empty if pictures are off)

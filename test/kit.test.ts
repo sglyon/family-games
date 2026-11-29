@@ -123,3 +123,18 @@ describe("small pieces", () => {
     expect([r.ids(), r.connected("leo"), r.teamOf("leo"), r.members(0), r.activeTeams()]).toEqual([["mia", "leo"], false, 1, ["mia"], [0, 1]]);
   });
 });
+
+describe("players without a phone", () => {
+  const ctx = fakeRoom({ players: { mom: 0, ava: 1, dad: 0 }, vip: "mom", asleep: ["dad"], guests: { ava: "mom" } });
+  const roster = fakeRoster({ players: { mom: 0, ava: 1, dad: 0 }, vip: "mom", asleep: ["mom"], guests: { ava: "mom" } });
+  it("knows which phone a player uses", () => {
+    expect(roster.deviceOf("ava")).toBe("mom");
+    expect(roster.deviceOf("mom")).toBe("mom");
+  });
+  it("wakes and sleeps with the phone carrying them, and shares its helper powers", () => {
+    expect(roster.connected("ava")).toBe(false);
+    expect(ctx.connected("ava")).toBe(true);
+    expect(ctx.isController({ kind: "player", pid: "ava" })).toBe(true);
+    expect(ctx.isController({ kind: "player", pid: "dad" })).toBe(false);
+  });
+});
