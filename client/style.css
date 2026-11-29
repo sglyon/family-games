@@ -1168,3 +1168,96 @@ button.ctg-chip:active { transform: translateY(4px); }
 .ctg-scores .plus { color: var(--teal-deep); }
 .ctg-scores .pts { font-family: var(--display); font-size: 30px; text-align: right; }
 @media (max-width: 1000px) { .ctg-write { grid-template-columns: 1fr; } .ctg-list, .ctg-scores { grid-template-columns: 1fr; } }
+/* ================= HOT OR COLD ================= */
+:root { --hc-fire: var(--red); --hc-hot: var(--orange); --hc-warm: var(--mustard); --hc-cool: #8cc9bf; --hc-cold: #74aed6; --hc-bust: #9c8a76; }
+.hc-q { display: flex; align-items: center; gap: 22px; padding: 22px 30px 22px 22px; text-align: left; rotate: -1deg; }
+.hc-q .pic { display: grid; place-items: center; flex: none; width: 1.6em; height: 1.6em; font-size: clamp(60px, 6vw, 110px); line-height: 1; background: var(--mustard); border: var(--line); border-radius: 50%; }
+.hc-q h2 { font-size: clamp(38px, 3.6vw, 68px); }
+.hc-q.small { padding: 12px 20px 12px 12px; gap: 14px; rotate: 0deg; }
+.hc-q.small .pic { font-size: clamp(36px, 3vw, 54px); border-width: 4px; }
+.hc-q.small h2 { font-size: clamp(24px, 2vw, 36px); }
+.hc-q.hc-mobile { flex: 1; padding: 10px 14px 10px 10px; gap: 12px; rotate: 0deg; }
+.hc-q.hc-mobile .pic { font-size: 34px; border-width: 3px; }
+.hc-q.hc-mobile h2 { font-size: clamp(20px, 5.6vw, 26px); }
+.hc-hints { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.hc-range { padding: 6px 18px; font-family: var(--display); font-size: clamp(20px, 1.8vw, 30px); background: var(--card); border: 4px solid var(--brown); border-radius: 99px; }
+.hc-range.under { background: var(--orange); color: var(--card); }
+.hc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px; font-size: 18px; white-space: nowrap; background: var(--heat, var(--card)); border: 3px solid var(--brown); border-radius: 99px; }
+.hc-chip.plain { background: var(--card); }
+
+/* TV: asking */
+.hc-ask { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; }
+.hc-ask-top { display: flex; align-items: center; justify-content: center; gap: 3vw; max-width: min(1500px, 94vw); }
+.hc-ask .hc-q { max-width: 60vw; }
+.hc-ask .spinner.big { --size: min(30vh, 22vw); }
+
+/* TV: the reveal */
+.hc-reveal { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 2.4vh; }
+.hc-reveal-head { display: flex; align-items: center; justify-content: space-between; gap: 3vw; }
+.hc-answer { display: flex; flex-direction: column; align-items: flex-end; text-align: right; animation-delay: 1.1s !important; }
+.hc-answer small { font-size: clamp(20px, 1.6vw, 28px); color: var(--brown-soft); }
+.hc-answer b { font-family: var(--display); font-weight: 400; font-size: clamp(64px, 7vw, 130px); line-height: 1; color: var(--hc-fire); text-shadow: 5px 5px 0 var(--brown); font-variant-numeric: tabular-nums; }
+.hc-answer p { font-size: clamp(18px, 1.4vw, 24px); max-width: 30ch; }
+.hc-track { --pawn: 58px; --step: 30px; position: relative; padding: calc(var(--pawn) + (var(--lanes) - 1) * var(--step) + 12px) 0 44px; margin: 0 calc(var(--pawn) / 2); }
+.hc-track.many { --pawn: 44px; --step: 22px; }
+.hc-track .strip { position: relative; height: 54px; border: var(--line); border-radius: 999px; box-shadow: var(--drop); overflow: hidden; }
+.hc-track .strip .cover { position: absolute; inset: 0; background: var(--card); animation: hc-uncover .7s var(--ease-out) 1.3s both; }
+.hc-track .pawns { position: absolute; left: 0; right: 0; bottom: 98px; height: 0; }
+.hc-pawn { position: absolute; bottom: calc(var(--lane) * var(--step)); translate: -50% 0; display: grid; place-items: center; width: var(--pawn); height: var(--pawn); font-size: calc(var(--pawn) * .58); line-height: 1; background: var(--card); border: 4px solid var(--brown); border-radius: 50% 50% 50% 0; rotate: -45deg; box-shadow: 3px 3px 0 rgba(59, 35, 20, .25); animation: hc-drop .5s var(--ease-settle) calc(var(--i) * 70ms) both; }
+.hc-pawn { z-index: calc(10 - var(--lane)); }
+.hc-pawn span { rotate: 45deg; }
+.hc-pawn.best { background: var(--mustard); }
+.hc-pawn.off { border-style: dashed; }
+.hc-track .flag { position: absolute; bottom: 0; top: 0; width: 0; animation: hc-plant .6s var(--ease-settle) 1.1s both; }
+.hc-track .flag .pole { position: absolute; left: -3px; top: 0; bottom: 44px; width: 6px; background: var(--brown); border-radius: 3px; }
+.hc-track .flag b { position: absolute; left: 0; bottom: 0; translate: -50% 0; padding: 2px 14px; font-family: var(--display); font-weight: 400; font-size: 26px; white-space: nowrap; color: var(--card); background: var(--hc-fire); border: 4px solid var(--brown); border-radius: 12px; }
+.hc-track .ends { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: space-between; font-size: 20px; color: var(--brown-soft); pointer-events: none; }
+.hc-track .ends span:first-child { translate: -50% 0; } .hc-track .ends span:last-child { translate: 50% 0; }
+.hc-reveal-foot { display: flex; align-items: flex-start; justify-content: center; gap: 2vw; }
+.hc-rows { flex: 1; max-width: 900px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 22px; padding: 12px 18px; }
+.hc-rows .row { display: grid; grid-template-columns: auto 1fr auto auto 2.2em; align-items: center; gap: 10px; font-size: 22px; animation: rise .4s var(--ease-out) calc(1.7s + var(--i) * 90ms) both; }
+.hc-rows .row.best .nm { color: var(--orange); }
+.hc-rows .av, .hc-scores .av { display: grid; place-items: center; width: 40px; height: 40px; font-size: 24px; background: var(--amber); border: 3px solid var(--brown); border-radius: 50%; }
+.hc-rows .nm, .hc-scores .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-rows .num { font-family: var(--display); font-variant-numeric: tabular-nums; }
+.hc-rows .pts { font-family: var(--display); text-align: right; }
+.hc-rows .more { grid-column: 1 / -1; text-align: center; font-size: 18px; color: var(--brown-soft); }
+.hc-best { display: flex; align-items: center; gap: 14px; padding: 12px 22px 12px 14px; background: var(--mustard); rotate: 2deg; animation-delay: 1.9s !important; }
+.hc-best .pic { font-size: 52px; line-height: 1; }
+.hc-best b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(26px, 2.2vw, 40px); }
+.hc-best small { display: block; font-size: 20px; }
+.hc-over { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr minmax(320px, 34%); gap: 3vw; align-items: center; justify-items: center; }
+.hc-scores { width: 100%; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.hc-scores .row { display: grid; grid-template-columns: 1.6em auto 1fr auto; align-items: center; gap: 12px; font-size: 24px; }
+.hc-scores .rk { font-family: var(--display); color: var(--brown-soft); text-align: right; }
+.hc-scores .pts { font-family: var(--display); font-size: 32px; font-variant-numeric: tabular-nums; }
+@keyframes hc-drop { from { opacity: 0; transform: translateY(-60px); } to { opacity: 1; transform: none; } }
+@keyframes hc-plant { from { opacity: 0; transform: translateY(-40px); } to { opacity: 1; transform: none; } }
+@keyframes hc-uncover { to { opacity: 0; } }
+@media (max-width: 1000px) { .hc-over, .hc-rows { grid-template-columns: 1fr; } .hc-reveal-head, .hc-ask-top { flex-direction: column; } .hc-answer { align-items: center; text-align: center; } }
+
+/* the thermometer: a tube and bulb, filled to the guess's heat */
+.hc-therm { --level: .05; --heat: var(--hc-cold); --w: 64px; position: relative; align-self: center; width: var(--w); height: clamp(190px, 30vh, 260px); flex: none; }
+.hc-therm .tube { position: absolute; left: 50%; translate: -50% 0; top: 0; bottom: calc(var(--w) * .7); width: calc(var(--w) * .5); background: var(--card); border: var(--line); border-bottom: 0; border-radius: 99px 99px 0 0; overflow: hidden; }
+.hc-therm .mercury { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--level) * 100%); background: var(--heat); transition: height 1.2s var(--ease-settle); animation: hc-fill 1.4s var(--ease-settle) .2s both; }
+.hc-therm .bulb { position: absolute; left: 0; bottom: 0; width: var(--w); height: var(--w); background: var(--heat); border: var(--line); border-radius: 50%; box-shadow: var(--drop); }
+.hc-therm.big { --w: min(18vh, 140px); height: min(44vh, 340px); }
+.hc-therm.big .bulb { background: var(--hc-hot); }
+.hc-therm.bullseye .bulb, .hc-therm.fire .bulb { animation: thump 1s steps(1) infinite; }
+@keyframes hc-fill { from { height: 0; } }
+
+/* phone */
+.hc-bar .spinner { --size: 72px; }
+.hc-display { padding: 6px 14px; text-align: center; font-family: var(--display); font-size: clamp(52px, 15vw, 72px); line-height: 1.1; font-variant-numeric: tabular-nums; background: var(--card); border: var(--line); border-radius: 20px; box-shadow: inset 0 4px 0 rgba(59, 35, 20, .12); }
+.hc-display.empty { color: #b9a17f; }
+.hc-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.hc-pad .k { min-height: 58px; font-family: var(--display); font-size: 34px; line-height: 1; background: var(--card); border: 4px solid var(--brown); border-radius: 18px; box-shadow: 0 5px 0 var(--brown); transition: transform .08s var(--ease-out), box-shadow .08s var(--ease-out); }
+.hc-pad .k:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--brown); }
+.hc-pad .k.clear, .hc-pad .k.back { background: var(--lid-deep); font-size: 28px; }
+.hc-locked { display: flex; flex-direction: column; align-items: center; padding: 18px; background: var(--card); border: var(--line); border-radius: 22px; box-shadow: var(--drop); rotate: -1.5deg; }
+.hc-locked small { font-size: 20px; color: var(--brown-soft); }
+.hc-locked b { font-family: var(--display); font-weight: 400; font-size: clamp(60px, 18vw, 90px); line-height: 1.05; color: var(--orange); text-shadow: 3px 3px 0 var(--brown); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.hc-say h1 { color: var(--heat); }
+.hc-mine { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.hc-mine .hc-chip { font-size: 22px; padding: 6px 16px; }
+@media (max-height: 700px) { .hc-pad .k { min-height: 52px; font-size: 28px; } .hc-display { font-size: 48px; } }
