@@ -1932,6 +1932,114 @@ button.ctg-chip:active { transform: translateY(4px); }
 @keyframes sim-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes sim-wobble { 0%, 100% { rotate: 0deg; } 25% { rotate: -12deg; } 75% { rotate: 12deg; } }
 
+/* ---------- Hot Potato ---------- */
+.hp-potato { position: relative; display: inline-grid; place-items: center; font-size: 64px; line-height: 1; }
+.hp-potato .spud { display: block; filter: drop-shadow(3px 4px 0 var(--brown)); }
+.hp-potato .fizz { position: absolute; top: -.25em; right: -.2em; font-size: .5em; animation: hp-fizz .5s steps(2) infinite; }
+.hp-potato.heat-1 .spud { animation: hp-jiggle 1.1s ease-in-out infinite; }
+.hp-potato.heat-2 .spud { animation: hp-jiggle .55s ease-in-out infinite; filter: drop-shadow(3px 4px 0 var(--brown)) saturate(1.6) hue-rotate(-12deg); }
+.hp-potato.heat-3 .spud { animation: hp-jiggle .22s linear infinite; filter: drop-shadow(3px 4px 0 var(--brown)) drop-shadow(0 0 14px var(--orange)) saturate(2) hue-rotate(-22deg); }
+.hp-potato.small { font-size: 44px; }
+.hp-heat { display: inline-flex; align-items: center; gap: 4px; font-size: 30px; }
+.hp-heat .off { filter: grayscale(1); opacity: .3; }
+.hp-heat b { margin-left: 10px; font-family: var(--display); font-weight: 400; color: var(--orange); }
+.hp-heat.heat-3 b { animation: thump .5s steps(1) infinite; }
+.hp-pops { font-size: 15px; line-height: 1; white-space: nowrap; }
+.hp-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 30px 18px; background: var(--card); border: var(--line); border-radius: 28px; box-shadow: var(--drop); text-align: center; }
+.hp-card small { font-size: 18px; color: var(--brown-soft); text-transform: uppercase; letter-spacing: .08em; }
+.hp-card .pic { font-size: clamp(40px, 6vh, 72px); line-height: 1.1; }
+.hp-card b { font-family: var(--display); font-weight: 400; font-size: clamp(26px, 3vw, 54px); line-height: 1.1; color: var(--orange); text-shadow: 3px 3px 0 var(--brown); }
+.hp-card.say { border-style: dashed; }
+.hp-card.small { flex-direction: row; gap: 14px; padding: 8px 22px; }
+.hp-card.small small { display: none; }
+.hp-card.small .pic { font-size: 44px; }
+.hp-card.small b { font-size: clamp(26px, 2.6vw, 44px); }
+.hp-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hp-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 10px; background: var(--card); border: 5px solid var(--brown); border-radius: 22px; box-shadow: 0 6px 0 var(--brown); font-size: 20px; touch-action: manipulation; transition: transform .06s, box-shadow .06s, opacity .2s; }
+.hp-tile .pic { font-size: 64px; line-height: 1.1; }
+.hp-tile .word { font-weight: 800; }
+.hp-tile.wrong { opacity: .35; filter: grayscale(1); background: var(--lid-deep); text-decoration: line-through; }
+.hp-tiles.live .hp-tile:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--brown); }
+.hp-tiles.locked .hp-tile:not(.wrong) { opacity: .6; }
+
+/* TV */
+.hp-tv { position: relative; width: 100%; height: 100%; min-height: 70vh; }
+.hp-ring { position: absolute; inset: 1vh 3vw; }
+.hp-seat { position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 120px; font-size: 18px; text-align: center; transition: scale .2s var(--ease-settle); }
+.hp-seat .av { display: grid; place-items: center; width: 74px; height: 74px; font-size: 42px; background: var(--amber); border: 4px solid var(--brown); border-radius: 50%; }
+.hp-seat .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-seat .hp-potato.on-seat { position: absolute; top: -34px; right: 6px; font-size: 54px; animation: hp-land .3s var(--ease-settle) both; }
+.hp-seat.holds { z-index: 2; scale: 1.18; }
+.hp-seat.holds .av { background: var(--orange); }
+.hp-seat.popped { z-index: 2; scale: 1.25; }
+.hp-seat.popped .av { background: var(--red); animation: sim-wobble .5s ease-in-out both; }
+.hp-seat .hp-burst { position: absolute; top: -30px; font-size: 64px; animation: hp-bang .6s var(--ease-settle) both; }
+.hp-seat.out .av { filter: grayscale(1); opacity: .55; }
+.hp-seat.asleep .av { opacity: .5; }
+.hp-ring.some .hp-seat { width: 96px; font-size: 15px; }
+.hp-ring.some .hp-seat .av { width: 56px; height: 56px; font-size: 32px; }
+.hp-ring.many .hp-seat { width: 80px; font-size: 13px; }
+.hp-ring.many .hp-seat .av { width: 46px; height: 46px; font-size: 26px; border-width: 3px; }
+.hp-ring.many .hp-seat .hp-potato.on-seat { font-size: 40px; top: -26px; }
+.hp-middle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(56%, 780px); max-height: 66%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh; text-align: center; }
+.hp-title { font-size: clamp(40px, 4.4vw, 80px); color: var(--orange); text-shadow: 5px 5px 0 var(--brown); rotate: -2deg; }
+.hp-middle .spinner.big { --size: min(16vh, 12vw); }
+.hp-middle .spinner { --size: min(11vh, 8vw); }
+.hp-holder { display: flex; align-items: center; gap: 14px; font-family: var(--display); font-size: clamp(30px, 3.2vw, 56px); }
+.hp-holder .av { display: grid; place-items: center; width: 1.6em; height: 1.6em; font-size: 1em; background: var(--orange); border: 4px solid var(--brown); border-radius: 50%; }
+.hp-holder b { font-weight: 400; }
+.hp-middle .hp-tiles { grid-template-columns: repeat(4, 1fr); width: 100%; }
+.hp-middle .hp-tile { font-size: 18px; box-shadow: var(--drop); }
+.hp-middle .hp-tile .pic { font-size: clamp(40px, 4vw, 70px); }
+.hp-throwing { font-family: var(--display); font-size: clamp(30px, 3vw, 52px); color: var(--teal-deep); }
+.hp-tv.heat-3 .hp-middle { animation: hp-jiggle .3s linear infinite; }
+.hp-pop { position: relative; display: grid; place-items: center; }
+.hp-pop .bang { font-family: var(--display); font-size: clamp(70px, 8vw, 150px); color: var(--mustard); -webkit-text-stroke: 6px var(--brown); paint-order: stroke fill; rotate: -6deg; animation: hp-bang .5s var(--ease-settle) both; }
+.hp-pop .av { position: absolute; right: -12%; bottom: -10%; display: grid; place-items: center; width: 1.6em; height: 1.6em; font-size: clamp(40px, 4vw, 70px); background: var(--red); border: 5px solid var(--brown); border-radius: 50%; }
+.boom .headline { font-size: clamp(36px, 3.8vw, 68px); max-width: 22ch; }
+.hp-over { display: flex; align-items: center; justify-content: center; gap: 4vw; }
+.hp-board { min-width: 360px; padding: 12px 18px; display: flex; flex-direction: column; gap: 6px; }
+.hp-board .row { display: grid; grid-template-columns: 1.6em auto 1fr auto; align-items: center; gap: 12px; font-size: 24px; }
+.hp-board .rk { font-family: var(--display); color: var(--brown-soft); text-align: right; }
+.hp-board .av { display: grid; place-items: center; width: 40px; height: 40px; font-size: 24px; background: var(--amber); border: 3px solid var(--brown); border-radius: 50%; }
+.hp-board .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Phone */
+.hp-hot { display: flex; flex-direction: column; gap: 14px; }
+.hp-hot.shake { animation: hp-shake .35s linear both; }
+.hp-hot-head { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--orange); color: var(--card); border: 5px solid var(--brown); border-radius: 26px; box-shadow: var(--drop); }
+.hp-hot-head.heat-3 { background: var(--red); }
+.hp-hot-head b { display: block; font-family: var(--display); font-weight: 400; font-size: 30px; line-height: 1.1; text-shadow: 2px 2px 0 var(--brown); }
+.hp-hot-head small { font-size: 20px; font-weight: 800; }
+.hp-hot .hp-tiles { flex: 1; min-height: min(52vh, 460px); }
+.hp-hot .hp-tile .pic { font-size: 76px; }
+.hp-hot .hp-tile .word { font-size: 22px; }
+.hp-say { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px; background: var(--card); border: 5px dashed var(--brown); border-radius: 26px; text-align: center; }
+.hp-say .pic { font-size: 84px; line-height: 1.1; }
+.hp-say b { font-family: var(--display); font-weight: 400; font-size: 36px; line-height: 1.1; }
+.hp-say small { font-size: 18px; color: var(--brown-soft); }
+.hp-said { min-height: 110px; font-size: 34px; }
+.hp-throw-title { font-size: 32px; text-align: center; }
+.hp-surprise { min-height: 76px; font-size: 28px; }
+.hp-targets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.hp-targets.many { grid-template-columns: repeat(4, 1fr); }
+.hp-target { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; background: var(--card); border: 4px solid var(--brown); border-radius: 20px; box-shadow: 0 5px 0 var(--brown); font-size: 17px; touch-action: manipulation; }
+.hp-target:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--brown); }
+.hp-target .av { font-size: 40px; line-height: 1.1; }
+.hp-target .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.hp-targets.many .hp-target .av { font-size: 30px; }
+.hp-watch { position: relative; align-self: center; display: grid; place-items: center; width: 150px; height: 150px; font-size: 84px; background: var(--amber); border: 6px solid var(--brown); border-radius: 50%; }
+.hp-watch .hp-potato { position: absolute; top: -18px; right: -18px; }
+.phone .hp-heat { align-self: center; }
+.phone .hp-card { align-self: center; }
+.hp-boom-me { background: var(--red); animation: sim-wobble .5s ease-in-out both; }
+@keyframes hp-jiggle { 0%, 100% { rotate: 0deg; translate: 0 0; } 25% { rotate: -8deg; translate: -1px 1px; } 75% { rotate: 8deg; translate: 1px -1px; } }
+@keyframes hp-fizz { 50% { opacity: .2; scale: .7; } }
+@keyframes hp-land { from { opacity: 0; translate: -60px 40px; scale: .4; } to { opacity: 1; translate: 0 0; scale: 1; } }
+@keyframes hp-bang { from { opacity: 0; scale: .3; } 60% { scale: 1.15; } to { opacity: 1; scale: 1; } }
+@keyframes hp-shake { 20%, 60% { translate: -8px 0; } 40%, 80% { translate: 8px 0; } }
+@media (prefers-reduced-motion: reduce) { .hp-potato .spud, .hp-tv.heat-3 .hp-middle, .hp-hot.shake { animation: none !important; } }
+
 
 /* ---------- players without a phone (guests), carried by one phone ---------- */
 .seat-bar { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; margin: -8px 0 0; scrollbar-width: none; }
