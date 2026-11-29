@@ -25,6 +25,7 @@ import { teachScript } from "../../src/kit/howto";
 import * as Pwa from "./pwa";
 import * as FoldkitFile from "foldkit/file";
 import { PHOTO_BUSY, shrinkPhoto } from "./games/photohunt/camera";
+import { nativePlugin, serverUrl } from "./native";
 
 // ---------- MODEL ----------
 
@@ -291,7 +292,7 @@ const Navigate = Command.define("Navigate", {
 const CreateRoom = Command.define("CreateRoom", {
   messages: [Message.CreatedRoom, Message.FailedCreateRoom],
   execute: Effect.tryPromise(async () => {
-    const r = await fetch("/api/rooms", { method: "POST" });
+    const r = await fetch(serverUrl("/api/rooms"), { method: "POST" });
     if (!r.ok) throw new Error(String(r.status));
     const { code, hostToken } = (await r.json()) as { code: string; hostToken: string };
     storage.set(`fg:host:${code}`, { hostToken });
@@ -416,6 +417,8 @@ const KeepAwake = Command.define("KeepAwake", {
   messages: [Message.Completed],
   execute: Effect.promise(async () => {
     try {
+      const native = nativePlugin("KeepAwake");
+      if (native) return (await native.keepAwake(), Message.Completed());
       const nav = navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<any> } };
       if (nav.wakeLock && !wakeLock && document.visibilityState === "visible") {
         wakeLock = await nav.wakeLock.request("screen");

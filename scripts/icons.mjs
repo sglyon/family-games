@@ -48,7 +48,9 @@ const files = [
   ["apple-touch-icon.png", icon(0.6), 180], // iOS rounds the corners itself and wants no transparency
   ["favicon-32.png", icon(0.8, { round: true }), 32],
   ["badge-96.png", badge(), 96], // Android status bar: white on transparent
+  ["AppIcon-512@2x.png", icon(0.6), 1024], // the iOS app (ios/): square, opaque, iOS rounds it
 ];
+const dest = (name) => (name.startsWith("AppIcon") ? `ios/App/App/Assets.xcassets/AppIcon.appiconset/${name}` : `${OUT}/${name}`);
 
 await mkdir(OUT, { recursive: true });
 await writeFile(`${OUT}/icon.svg`, icon(0.8, { round: true }));
@@ -57,7 +59,7 @@ const page = await browser.newPage();
 for (const [name, svg, px] of files) {
   await page.setViewportSize({ width: px, height: px });
   await page.setContent(`<style>html,body{margin:0;background:transparent}svg{width:${px}px;height:${px}px;display:block}</style>${svg}`);
-  await writeFile(`${OUT}/${name}`, await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: px, height: px } }));
-  console.log("wrote", `${OUT}/${name}`);
+  await writeFile(dest(name), await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: px, height: px } }));
+  console.log("wrote", dest(name));
 }
 await browser.close();

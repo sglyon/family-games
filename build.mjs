@@ -20,6 +20,22 @@ const sw = (await readFile("client/sw.js", "utf8")).replace(`"__BUILD__"`, JSON.
 await writeFile("build/sw.js", (await transform(sw, { loader: "js", minify: true, charset: "utf8", legalComments: "none" })).code);
 if (process.argv.includes("--client")) process.exit(0);
 
+// `node build.mjs --ios`: the client as files for the iOS app (Capacitor webDir build/ios), pointed
+// at the live Worker (FG_SERVER overrides, e.g. a `wrangler dev` URL). Rules screenshots and voice
+// stay on the server; the app needs the network to play anyway.
+if (process.argv.includes("--ios")) {
+  const server = process.env.FG_SERVER ?? "https://family-games.sglyon.workers.dev";
+  await mkdir("build/ios/icons", { recursive: true });
+  const html = (await readFile("client/index.html", "utf8"))
+    .replace(`<meta charset="utf-8">`, `<meta charset="utf-8">\n  <meta name="fg-server" content="${server}">`)
+    .replace(/\s*<link rel="manifest"[^>]*>/, "");
+  await writeFile("build/ios/index.html", html);
+  await writeFile("build/ios/app.js", await readFile("build/app.js"));
+  await writeFile("build/ios/style.css", await readFile("client/style.css"));
+  for (const f of ["icon.svg", "favicon-32.png", "apple-touch-icon.png"]) await writeFile(`build/ios/icons/${f}`, await readFile(`public/icons/${f}`));
+  process.exit(0);
+}
+
 await mkdir("dist", { recursive: true });
 const names = { "app.js": "app.txt", "sw.js": "sw.txt", "style.css": "style.txt", "index.html": "index.txt" };
 for (const [src, out] of Object.entries(names)) {

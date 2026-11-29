@@ -1,0 +1,6 @@
+{
+  "appId": "com.lyoncubs.gamenight",
+  "appName": "Game Night",
+  "webDir": "build/ios",
+  "ios": { "contentInset": "never", "backgroundColor": "#f4e7c8" }
+}
