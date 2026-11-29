@@ -3,6 +3,7 @@ import { CategoriesUi } from "./categories";
 import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
 import * as Family from "./familygame";
+import { FictionaryUi } from "./fictionary";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
 import { NameGameUi } from "./namegame";
 import { TriviaUi } from "./trivia/view";
@@ -71,6 +72,7 @@ export const GAME_UIS: GameUis = {
   wouldyou: WouldYouUi,
   categories: CategoriesUi,
   hotcold: HotColdUi,
+  fictionary: FictionaryUi,
 };
 
 /** The UI for a server game view, typed to that view. */
