@@ -14,6 +14,7 @@ import { TwoTruths } from "./twotruths";
 import { WouldYouRather } from "./wouldyou";
 import { TwentyQ } from "./twentyq";
 import { RankIt } from "./rankit";
+import { StoryChain } from "./storychain";
 
 /** Every game the lobby offers, in picker order. */
 export const GAMES: Record<string, GameModule> = {
@@ -32,4 +33,5 @@ export const GAMES: Record<string, GameModule> = {
   [HotCold.id]: HotCold,
   [Fictionary.id]: Fictionary,
   [RankIt.id]: RankIt,
+  [StoryChain.id]: StoryChain,
 };
