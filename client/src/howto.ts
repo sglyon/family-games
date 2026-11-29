@@ -6,6 +6,7 @@ import { shotUrl, teachScript, type Rules } from "../../src/kit/howto";
 import { uiForId } from "./games";
 import { Message } from "./main";
 import { btn, icon } from "./ui";
+import { serverUrl } from "./native";
 
 type H = HtmlBuilder<Message>;
 
@@ -43,7 +44,7 @@ export const rulesSheet = (h: H, id: string, close: Message | null, standalone =
               s.shot
                 ? h.figure(
                     [h.Class("rules-shot")],
-                    [h.img([h.Src(shotUrl(id, s.shot)), h.Alt(`A phone during step ${i + 1}`), h.Loading("lazy"), h.Width("390"), h.Height("844")])],
+                    [h.img([h.Src(serverUrl(shotUrl(id, s.shot))), h.Alt(`A phone during step ${i + 1}`), h.Loading("lazy"), h.Width("390"), h.Height("844")])],
                   )
                 : null,
             ],
@@ -108,7 +109,7 @@ export const teachView = (h: H, teach: { id: string; line: number }): Html => {
       : step && show.kind === "step"
         ? h.div([h.Class(`teach-card teach-step ${step.shot ? "has-shot" : ""}`)], [
             h.div([h.Class("teach-words")], [h.span([h.Class("rules-n")], [String(show.index + 1)]), h.p([], [step.text])]),
-            step.shot ? h.figure([h.Key(`${teach.id}-${step.shot}`), h.Class("rules-shot teach-shot in")], [h.img([h.Src(shotUrl(teach.id, step.shot)), h.Alt("What your phone shows")])]) : null,
+            step.shot ? h.figure([h.Key(`${teach.id}-${step.shot}`), h.Class("rules-shot teach-shot in")], [h.img([h.Src(serverUrl(shotUrl(teach.id, step.shot))), h.Alt("What your phone shows")])]) : null,
           ])
         : h.div([h.Class(`teach-card teach-list rules-box ${show.kind === "points" ? "rules-score" : "rules-tips"}`)], [
             h.h2([], [show.kind === "points" ? "Points" : "Tips"]),
