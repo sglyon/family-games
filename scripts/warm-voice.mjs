@@ -10,14 +10,14 @@ const base = baseAt >= 0 ? args[baseAt + 1] : "https://family-games.sglyon.worke
 const only = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--base");
 
 const out = await build({
-  stdin: { contents: 'export { voiceLines } from "./client/src/games/voice-lines"; export { liveVoiceUrl } from "./src/kit/howto";', resolveDir: process.cwd(), loader: "ts" },
+  stdin: { contents: 'export { voiceLines, VOICE_OF } from "./client/src/games/voice-lines"; export { liveVoiceUrl } from "./src/kit/howto";', resolveDir: process.cwd(), loader: "ts" },
   bundle: true, format: "esm", write: false, platform: "node", logLevel: "error",
 });
-const { voiceLines, liveVoiceUrl } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
+const { voiceLines, VOICE_OF, liveVoiceUrl } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
 
 const all = Object.entries(voiceLines()).filter(([id]) => !only.length || only.includes(id));
-const lines = [...new Set(all.flatMap(([, ls]) => ls))];
-const words = lines.reduce((n, l) => n + l.split(/\s+/).length, 0);
+const lines = [...new Map(all.flatMap(([id, ls]) => ls.map((text) => [`${VOICE_OF[id] ?? "host"}|${text}`, { text, voice: VOICE_OF[id] ?? "host" }]))).values()];
+const words = lines.reduce((n, l) => n + l.text.split(/\s+/).length, 0);
 // gpt-4o-mini-tts is about $0.015 per minute of speech; the host voice runs ~130 words a minute
 const minutes = words / 130;
 for (const [id, ls] of all) console.log(`${id.padEnd(12)} ${ls.length} lines`);
@@ -42,13 +42,13 @@ const worker = async () => {
     used++;
     let ok = false;
     for (let attempt = 0; attempt < 3 && !ok; attempt++) {
-      const r = await fetch(base + liveVoiceUrl(room, line)).catch((e) => ({ ok: false, status: String(e) }));
+      const r = await fetch(base + liveVoiceUrl(room, line.text, line.voice)).catch((e) => ({ ok: false, status: String(e) }));
       if (r.ok) {
         await r.arrayBuffer();
         seen[r.headers.get("x-voice") ?? "new"]++;
         ok = true;
       } else {
-        if (attempt === 2) console.error(`failed (${r.status}): ${line}`);
+        if (attempt === 2) console.error(`failed (${r.status}): ${line.text}`);
         await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
       }
     }

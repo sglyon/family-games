@@ -2,6 +2,7 @@
 // player menu) and hands the in-game area to the module whose `kind` matches the server view.
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../src/protocol";
+import type { VoiceId } from "../../../src/kit/howto";
 import type { Message, Model } from "../main";
 import type { Music, StingKind } from "../music";
 import type { PhoneCue } from "../phone-sound";
@@ -13,7 +14,7 @@ export type SetOpt = (key: string) => (v: P.Opts[string]) => Message;
 export type Cue =
   | { readonly kind: "beep"; readonly freq: number; readonly dur: number; readonly wave: OscillatorType; readonly vol: number }
   | { readonly kind: "buzz"; readonly pattern: ReadonlyArray<number> }
-  | { readonly kind: "say"; readonly text: string } // read one line aloud now
+  | { readonly kind: "say"; readonly text: string; readonly voice?: VoiceId } // read one line aloud now (host voice unless named)
   | { readonly kind: "speak"; readonly lines: ReadonlyArray<{ readonly text: string; readonly at: number }> } // lines at server-clock times
   | { readonly kind: "sting"; readonly sting: StingKind } // a musical one-shot on the TV
   | { readonly kind: "phone"; readonly cue: PhoneCue }; // a subtle sound + haptic on phones (see phone-sound.ts)

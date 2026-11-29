@@ -339,9 +339,9 @@ const ShrinkPhoto = Command.define("ShrinkPhoto", {
     ),
 });
 const Speak = Command.define("Speak", {
-  args: { text: Schema.String },
+  args: { text: Schema.String, voice: Schema.optional(Schema.Literals(["host", "moonlight"])) },
   messages: [Message.Completed],
-  execute: ({ text }) => Effect.sync(() => (speak(text), Message.Completed())),
+  execute: ({ text, voice }) => Effect.sync(() => (speak(text, voice), Message.Completed())),
 });
 const PlaySting = Command.define("PlaySting", {
   args: { sting: Schema.Literals(["reveal", "fanfare"]) },
@@ -552,7 +552,7 @@ const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number)
     switch (c.kind) {
       case "beep": return [Beep({ freq: c.freq, dur: c.dur, wave: c.wave, vol: c.vol })];
       case "buzz": return [Buzz({ pattern: c.pattern })];
-      case "say": return [Speak({ text: c.text })];
+      case "say": return [Speak({ text: c.text, voice: c.voice })];
       case "speak": return [SpeakScript({ lines: c.lines, offset })];
       case "sting": return onTv ? [PlaySting({ sting: c.sting })] : [];
       case "phone": return onTv ? [] : [PhoneSound({ cue: c.cue, quiet: ui?.quietPhone === true })];

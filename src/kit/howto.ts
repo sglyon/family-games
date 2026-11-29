@@ -76,10 +76,27 @@ export const TV_VOICE = {
   ].join("\n"),
 } as const;
 
-/** Short tag for the current TV voice settings: a URL made for another voice is refused. */
-export const voiceTag = fnv(JSON.stringify(TV_VOICE));
+/** Moonlight Village's narrator: spooky, but a 6-year-old still sleeps tonight. */
+export const MOONLIGHT_VOICE = {
+  model: "gpt-4o-mini-tts",
+  voice: "onyx",
+  instructions: [
+    "Voice: a hushed campfire storyteller telling a spooky story to children.",
+    "Tone: mysterious and a little eerie, but warm and safe, never scary.",
+    "Delivery: low and slow, close to a whisper on the quiet parts, long suspenseful pauses, then a relieved, cozy lift on good news.",
+  ].join("\n"),
+} as const;
+
+/** Every voice the TV can speak in. "host" is the default for everything. */
+export const VOICES = { host: TV_VOICE, moonlight: MOONLIGHT_VOICE } as const;
+export type VoiceId = keyof typeof VOICES;
+export const isVoiceId = (x: unknown): x is VoiceId => typeof x === "string" && Object.hasOwn(VOICES, x);
+
+/** Short tag for a voice's settings: a URL made for other settings is refused. */
+export const voiceTagOf = (v: VoiceId) => fnv(JSON.stringify(VOICES[v]));
+export const voiceTag = voiceTagOf("host");
 
 /** Where the TV voice says `text` live (spoken once, then cached by the Worker). Outside a room
  *  (the /rules pages) only "Teach me to play" lines are spoken. */
-export const liveVoiceUrl = (room: string | null, text: string) =>
-  `/api/voice${room ? `/${room}` : ""}?v=${voiceTag}&t=${encodeURIComponent(text.replace(/\s+/g, " ").trim())}`;
+export const liveVoiceUrl = (room: string | null, text: string, voice: VoiceId = "host") =>
+  `/api/voice${room ? `/${room}` : ""}?${voice === "host" ? "" : `p=${voice}&`}v=${voiceTagOf(voice)}&t=${encodeURIComponent(text.replace(/\s+/g, " ").trim())}`;

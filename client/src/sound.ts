@@ -2,6 +2,7 @@
 // gesture, so entry.ts resumes the AudioContext on the first pointerdown.
 import { Effect } from "effect";
 import { hush, say } from "./voice";
+import type { VoiceId } from "../../src/kit/howto";
 
 let actx: AudioContext | null = null;
 
@@ -38,6 +39,6 @@ export const buzz = (pattern: number[]) => {
 };
 
 /** Read a line aloud now in the TV voice, replacing anything being said ("" just stops it). */
-export const speak = (text: string) => {
-  Effect.runFork(text.trim() ? say({ text }) : Effect.sync(hush));
+export const speak = (text: string, voice?: VoiceId) => {
+  Effect.runFork(text.trim() ? say({ text, voice }) : Effect.sync(hush));
 };

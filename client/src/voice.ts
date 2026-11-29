@@ -5,12 +5,14 @@
 // spoken live by the Worker (cached there, so each line is only ever made once), and last the
 // browser's own speech. Other audio (background music) can listen with `onSpeaking` to duck.
 import { Duration, Effect } from "effect";
-import { liveVoiceUrl } from "../../src/kit/howto";
+import { liveVoiceUrl, type VoiceId } from "../../src/kit/howto";
 
 export interface Line {
   readonly text: string;
   /** A recording of exactly these words, if there is one. */
   readonly recorded?: string;
+  /** Which voice says it (default: the game-show host). */
+  readonly voice?: VoiceId;
 }
 
 // ---- who is speaking (for ducking) ----
@@ -95,7 +97,7 @@ const sources = (line: Line): string[] => {
   if (line.recorded) out.push(line.recorded);
   const room = roomCode();
   // outside a room only Teach me lines (which carry a recording path) can be spoken live
-  if (line.text.trim() && (room || line.recorded)) out.push(liveVoiceUrl(room, line.text));
+  if (line.text.trim() && (room || line.recorded)) out.push(liveVoiceUrl(room, line.text, line.voice));
   return out;
 };
 
@@ -140,7 +142,7 @@ const playUrl = (a: HTMLAudioElement, src: string, mine: () => boolean) =>
     return Effect.sync(() => { if (!done) { done = true; clearTimeout(guard); a.pause(); } });
   });
 
-const browserSay = (text: string, mine: () => boolean) =>
+const browserSay = (text: string, mine: () => boolean, voice?: VoiceId) =>
   Effect.callback<void>((resume) => {
     let done = false;
     const finish = () => { if (!done) { done = true; clearTimeout(guard); resume(Effect.void); } };
@@ -149,8 +151,9 @@ const browserSay = (text: string, mine: () => boolean) =>
     if (!s || !text.trim()) { clearTimeout(guard); setTimeout(finish, s ? 0 : readingTime(text)); return; }
     s.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.95;
-    u.pitch = 1.05;
+    // without the real voice, at least make the spooky one low and slow
+    u.rate = voice === "moonlight" ? 0.82 : 0.95;
+    u.pitch = voice === "moonlight" ? 0.7 : 1.05;
     const started = Date.now();
     u.onstart = () => mine() && setSpeaking(true);
     u.onend = finish;
@@ -184,7 +187,7 @@ const sayLine = (line: Line, gen: number) =>
     if (!mine()) return;
     if (a && src && (yield* playUrl(a, src, mine))) return;
     if (!mine()) return;
-    yield* browserSay(line.text, mine);
+    yield* browserSay(line.text, mine, line.voice);
   });
 
 /** Say these lines in order, each no earlier than its `at` (this device's clock, ms), replacing
