@@ -77,6 +77,12 @@ const WHY: Record<NonNullable<V["winner"]>["how"], string> = {
 const byId = (s: P.State, id: string | null | undefined) => playerOf(s.room, id);
 const nm = (s: P.State, id: string | null | undefined) => nameOf(s.room, id);
 const alive = (g: V) => g.seated.filter((p) => !(p in g.out));
+/** No votes in a row, counting the one on screen: the server only adds a failed vote to the pot
+ *  once the result has been shown, so while it's up the pot is one bubble behind. */
+const chaosNow = (g: V): number => (g.phase === "voteResult" && g.lastVote && !g.lastVote.passed ? g.chaos + 1 : g.chaos);
+/** What a failed vote means for the pot. */
+const failedLine = (g: V): string =>
+  chaosNow(g) >= 3 ? "That's three No votes in a row: kitchen chaos!" : chaosNow(g) === 2 ? "One more No and it's kitchen chaos!" : "The pot bubbles. Next Head Chef!";
 
 // ---------- pieces ----------
 
@@ -108,9 +114,9 @@ const track = (h: H, g: V, kind: RkCard): Html => {
 
 /** Kitchen chaos: three bubbles, one per "no" vote in a row. */
 const pot = (h: H, g: V): Html =>
-  h.div([h.Class(`rk-pot ${g.chaos >= 2 ? "hot" : ""}`), h.AriaLabel(`${g.chaos} no votes in a row`)], [
+  h.div([h.Class(`rk-pot ${chaosNow(g) >= 2 ? "hot" : ""}`), h.AriaLabel(`${chaosNow(g)} no votes in a row`)], [
     h.span([h.Class("e")], ["🍲"]),
-    h.div([h.Class("bubbles")], [0, 1, 2].map((i) => h.span([h.Key(String(i)), h.Class(i < g.chaos ? "on" : "")], []))),
+    h.div([h.Class("bubbles")], [0, 1, 2].map((i) => h.span([h.Key(String(i)), h.Class(i < chaosNow(g) ? "on" : "")], []))),
     h.small([], ["Chaos"]),
   ]);
 
@@ -120,7 +126,8 @@ const tags = (g: V, id: string): string[] => {
   if (id === g.head && g.phase !== "deal" && g.phase !== "over") t.push("Head Chef");
   if (id === g.sous && g.phase !== "over") t.push("Sous Chef");
   if (g.notKing.includes(id) && !g.out[id]) t.push("✓ not the King");
-  if (g.phase === "nominate" && (id === g.lastHead || id === g.lastSous) && id !== g.head) t.push("just cooked");
+  // the last Head Chef may cook again at a table of 5 or fewer (the server's sousChoices rule)
+  if (g.phase === "nominate" && (id === g.lastSous || (id === g.lastHead && alive(g).length > 5)) && id !== g.head) t.push("just cooked");
   return t;
 };
 
@@ -166,7 +173,7 @@ const tvHead = (s: P.State, g: V): [string, string] => {
       const no = Object.values(v.ballots).length - yes;
       return v.passed
         ? [`Yes wins, ${yes} to ${no}!`, `${nm(s, v.head)} and ${nm(s, v.sous)} go into the kitchen.`]
-        : [`No wins, ${no} to ${yes}`, g.chaos >= 2 ? "One more No and it's kitchen chaos!" : "The pot bubbles. Next Head Chef!"];
+        : [`No wins, ${no} to ${yes}`, failedLine(g)];
     }
     case "chefDraw": return ["Shh! Cooking time", `${head} is looking at 3 cards. No talking!`];
     case "sousPick": return ["Shh! Cooking time", `${sous} is picking which card to serve. No talking!`];
@@ -456,7 +463,7 @@ export const tvLines = (s: P.State, prev: V | null, g: V): string[] => {
   if (entered("vote")) return [RK_LINES.vote];
   if (entered("voteResult") && g.lastVote) {
     const v = g.lastVote;
-    if (!v.passed) return [g.chaos >= 2 ? `${RK_LINES.failed} One more No and it's kitchen chaos!` : RK_LINES.failed];
+    if (!v.passed) return [chaosNow(g) === 2 ? `${RK_LINES.failed} One more No and it's kitchen chaos!` : RK_LINES.failed];
     return [RK_LINES.passed];
   }
   if (entered("chefDraw") && g.notKing.includes(g.sous ?? "") && !prev?.notKing.includes(g.sous ?? "")) return [notKingLine(nm(s, g.sous))];
