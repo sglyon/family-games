@@ -14,6 +14,8 @@ import * as Doodle from "./games/doodle/state";
 import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
 import * as Music from "./music";
+import { playPhoneCue, setPhoneSound, type PhoneCue } from "./phone-sound";
+import { setEffectsMuted } from "./sound";
 import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
@@ -319,6 +321,17 @@ const PlaySting = Command.define("PlaySting", {
   messages: [Message.Completed],
   execute: ({ sting }) => Effect.sync(() => (Music.playSting(sting), Message.Completed())),
 });
+export const PhoneSound = Command.define("PhoneSound", {
+  args: { cue: Schema.String, quiet: Schema.Boolean },
+  messages: [Message.Completed],
+  execute: ({ cue, quiet }) => Effect.sync(() => (playPhoneCue(cue as PhoneCue, quiet), Message.Completed())),
+});
+/** A phone moment, silenced in games that keep phones quiet. Nothing on the TV. */
+const phoneCue = (m: Model, cue: PhoneCue) => {
+  if (m.route._tag !== "Player") return [];
+  const g = m.server?.game;
+  return [PhoneSound({ cue, quiet: !!(g && uiForId(g.kind)?.quietPhone) })];
+};
 const SaveMusic = Command.define("SaveMusic", {
   args: { level: Schema.Number, muted: Schema.Boolean },
   messages: [Message.Completed],
@@ -494,7 +507,7 @@ const cues = (m: Model, prev: P.State | null, next: P.State, offset: number): Re
   const d = next.device;
   const was = new Set(prev?.device?.waiting ?? []);
   const guestUp = d !== null && d.waiting.some((id) => id !== d.seat && !was.has(id)) && g.kind === pg?.kind;
-  if (guestUp) return [Buzz({ pattern: [100, 60, 100] }), ...(gameCues(m, prev, next, offset) ?? [])];
+  if (guestUp) return [...phoneCue(m, "turn"), ...(gameCues(m, prev, next, offset) ?? [])];
   return gameCues(m, prev, next, offset);
 };
 
@@ -515,6 +528,7 @@ const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number)
       case "say": return [Speak({ text: c.text })];
       case "speak": return [SpeakScript({ lines: c.lines, offset })];
       case "sting": return onTv ? [PlaySting({ sting: c.sting })] : [];
+      case "phone": return onTv ? [] : [PhoneSound({ cue: c.cue, quiet: ui?.quietPhone === true })];
     }
   });
   return sting ? [...commands, PlaySting({ sting })] : commands;
@@ -626,7 +640,7 @@ export const update = (model: Model, message: Message): Ret =>
     ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
     ClickedGameAct: ({ act }) => ({
       model,
-      commands: [send(act), Buzz({ pattern: [20] })],
+      commands: [send(act), ...phoneCue(model, "lockIn")],
     }),
     ClickedConfirm: ({ key, act }) =>
       model.armed === key
@@ -663,7 +677,7 @@ export const update = (model: Model, message: Message): Ret =>
       (model.inputs[key] ?? "").trim()
         ? {
             model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: "", ...Object.fromEntries((clear ?? []).map((k) => [k, ""])) }) }),
-            commands: [send(act), Buzz({ pattern: [20] })],
+            commands: [send(act), ...phoneCue(model, "lockIn")],
           }
         : { model },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
@@ -780,10 +794,11 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
       },
       dependenciesToStream: ({ tv, bed, track, step, level, muted }) =>
         !tv
-          ? Stream.empty
+          ? Stream.fromEffect(Effect.sync(() => (setPhoneSound(level, muted), setEffectsMuted(muted)))).pipe(Stream.drain)
           : Stream.fromEffect(
               Effect.sync(() => {
                 Music.warmUp();
+                setEffectsMuted(muted);
                 Music.setVolume(level, muted);
                 Music.setBed({ bed: bed as Music.Bed, intensity: step / 10, track: track || undefined });
               }),

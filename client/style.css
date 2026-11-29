@@ -256,6 +256,10 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .tv-music-hint { font-size: 18px; color: var(--orange); white-space: nowrap; animation: tv-music-nudge 2.4s ease-in-out infinite; }
 @keyframes tv-music-nudge { 50% { opacity: .55; } }
 .tv-mute.off { color: var(--brown-soft); }
+/* phones: one small sound switch in the top bar */
+.phone-top .phone-sound { display: grid; place-items: center; width: 44px; height: 44px; flex: none; margin-left: auto; border-radius: 50%; background: var(--card); border: 3px solid var(--brown); font-size: 22px; }
+.phone-top .phone-sound.off { background: var(--lid-deep); color: var(--brown-soft); }
+.phone-top .phone-sound + .rules-q { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) { .tv-music-hint { animation: none; } }
 .tv-foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; min-height: 72px; }
 .tv-foot .spacer { flex: 1; }

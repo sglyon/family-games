@@ -311,11 +311,11 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
     return [];
   }
   if (!me || !prev) return [];
-  if (fresh) return [{ kind: "buzz", pattern: [120, 80, 120] }];
+  if (fresh) return [{ kind: "phone", cue: "nudge" }];
   if (revealed) {
     const mine = g.result?.rows.find((r) => r.pid === me.id);
-    if (mine && (mine.heat === "bullseye" || mine.heat === "fire" || mine.heat === "hot")) return [{ kind: "buzz", pattern: [400] }];
-    if (mine) return [{ kind: "buzz", pattern: [40, 60, 40, 60, 40] }];
+    if (mine && (mine.heat === "bullseye" || mine.heat === "fire" || mine.heat === "hot")) return [{ kind: "phone", cue: "yay" }];
+    if (mine) return [{ kind: "phone", cue: "oops" }];
   }
   return [];
 };

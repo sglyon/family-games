@@ -45,7 +45,8 @@ const MoonlightUi: GameUi<P.MoonlightView> = {
     const out: Cue[] = [];
     const line = onTv ? narration(state.room, prev, g) : null;
     if (line) out.push({ kind: "say", text: line });
-    if (!onTv && prev && prev.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push({ kind: "buzz", pattern: [120, 80, 120] });
+    if (!onTv && g.phase === "deal" && prev?.phase !== "deal") out.push({ kind: "phone", cue: "secret" }); // your role card
+    if (!onTv && prev && prev.phase !== g.phase && (g.phase === "night" || g.phase === "vote")) out.push({ kind: "phone", cue: "nudge" });
     return out;
   },
 };

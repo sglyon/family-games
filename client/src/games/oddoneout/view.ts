@@ -314,11 +314,14 @@ const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
 
 /** Buzz a phone when it's that player's turn to speak, and when voting or guessing starts. */
 const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerView | null }): Cue[] => {
-  if (onTv || !me || !prev) return [];
+  if (onTv || !me) return [];
+  // a new round deals the secret words: look, don't show
+  if (g.phase === "reveal" && prev?.phase !== "reveal") return [{ kind: "phone", cue: "secret" }];
+  if (!prev) return [];
   const out: Cue[] = [];
-  if (g.speaker === me.id && prev.speaker !== me.id) out.push({ kind: "buzz", pattern: [100, 60, 100, 60, 300] });
-  if (g.phase !== prev.phase && (g.phase === "vote" || g.phase === "reveal")) out.push({ kind: "buzz", pattern: [120, 80, 120] });
-  if (g.me.choices.length && !prev.me.choices.length) out.push({ kind: "buzz", pattern: [300] });
+  if (g.speaker === me.id && prev.speaker !== me.id) out.push({ kind: "phone", cue: "turn" });
+  if (g.phase !== prev.phase && g.phase === "vote") out.push({ kind: "phone", cue: "nudge" });
+  if (g.me.choices.length && !prev.me.choices.length) out.push({ kind: "phone", cue: "turn" });
   return out;
 };
 

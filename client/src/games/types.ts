@@ -4,6 +4,7 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../../src/protocol";
 import type { Message, Model } from "../main";
 import type { Music, StingKind } from "../music";
+import type { PhoneCue } from "../phone-sound";
 
 export type H = HtmlBuilder<Message>;
 export type SetOpt = (key: string) => (v: P.Opts[string]) => Message;
@@ -14,7 +15,8 @@ export type Cue =
   | { readonly kind: "buzz"; readonly pattern: ReadonlyArray<number> }
   | { readonly kind: "say"; readonly text: string } // read one line aloud now
   | { readonly kind: "speak"; readonly lines: ReadonlyArray<{ readonly text: string; readonly at: number }> } // lines at server-clock times
-  | { readonly kind: "sting"; readonly sting: StingKind }; // a musical one-shot on the TV
+  | { readonly kind: "sting"; readonly sting: StingKind } // a musical one-shot on the TV
+  | { readonly kind: "phone"; readonly cue: PhoneCue }; // a subtle sound + haptic on phones (see phone-sound.ts)
 export interface CueCtx { onTv: boolean; me: P.PlayerView | null; state: P.State }
 
 export interface GameUi<V extends P.GameView> {
@@ -28,6 +30,8 @@ export interface GameUi<V extends P.GameView> {
   tracks?: Partial<Record<"lobby" | "think" | "tense" | "night", string>>;
   /** The sting when the state changes: null for none, undefined for the default (reveal / game over). */
   sting?(prev: V | null, next: V): StingKind | null | undefined;
+  /** Phones stay silent in this game (haptics only): Simon Says, where a sound would give the game away. */
+  quietPhone?: boolean;
   /** Everyone plays alone: the lobby shows one list instead of team sheets. */
   teamless?: boolean;
   /** The game's board-game piece, drawn for the lobby picker. */

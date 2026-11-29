@@ -373,8 +373,8 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
     return [];
   }
   if (!me || !prev) return [];
-  if (fresh) return [{ kind: "buzz", pattern: [120, 80, 120] }];
-  if (g.phase === "guess" && !prev.me.outcome && g.me.outcome) return [{ kind: "buzz", pattern: g.me.outcome.right ? [400] : [40, 60, 40] }];
+  if (fresh) return [{ kind: "phone", cue: "nudge" }];
+  if (g.phase === "guess" && !prev.me.outcome && g.me.outcome) return [{ kind: "phone", cue: g.me.outcome.right ? "yay" : "oops" }];
   if (g.phase === "guess" && g.me.tries.length > prev.me.tries.length) return [{ kind: "buzz", pattern: g.me.tries.at(-1)?.verdict === "close" ? [60, 40, 60] : [30] }];
   return [];
 };

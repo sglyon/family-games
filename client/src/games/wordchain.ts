@@ -277,8 +277,8 @@ export const cues = (prev: V | null, g: V, { onTv, me, state }: { onTv: boolean;
     return out;
   }
   if (!me || !prev) return [];
-  if (g.phase === "turn" && g.turn === me.id && (prev.turn !== me.id || prev.phase !== "turn")) return [{ kind: "buzz", pattern: [100, 60, 100, 60, 300] }];
-  if (g.phase === "oops" && prev.phase === "turn" && g.oops?.pid === me.id) return [{ kind: "buzz", pattern: [400] }];
+  if (g.phase === "turn" && g.turn === me.id && (prev.turn !== me.id || prev.phase !== "turn")) return [{ kind: "phone", cue: "turn" }];
+  if (g.phase === "oops" && prev.phase === "turn" && g.oops?.pid === me.id) return [{ kind: "phone", cue: "oops" }];
   return [];
 };
 

@@ -14,9 +14,13 @@ export const audio = () => {
   }
 };
 
+let effectsOff = false;
+/** The screen's sound toggle: silences beeps (the TV voice is content and keeps talking). */
+export const setEffectsMuted = (off: boolean) => void (effectsOff = off);
+
 export function beep(freq: number, dur: number, wave: OscillatorType, vol: number) {
   const a = audio();
-  if (!a) return;
+  if (!a || effectsOff) return;
   const o = a.createOscillator(), g = a.createGain();
   o.type = wave;
   o.frequency.value = freq;

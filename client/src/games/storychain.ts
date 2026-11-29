@@ -277,7 +277,7 @@ const cues = (prev: V | null, g: V, { onTv }: { onTv: boolean }): Cue[] => {
   if (!onTv) {
     const myTurn = g.me.writing !== null && (prev?.me.writing?.line !== g.me.writing.line || prev?.me.writing?.story !== g.me.writing.story);
     const voting = g.phase === "vote" && prev?.phase !== "vote";
-    return myTurn || voting ? [{ kind: "buzz", pattern: [120, 80, 120] }] : [];
+    return myTurn || voting ? [{ kind: "phone", cue: "nudge" }] : [];
   }
   if (!g.readAloud || g.phase !== "read" || !g.show) return [];
   if (prev?.show && prev.show.id === g.show.id && prev.show.at === g.show.at) return [];

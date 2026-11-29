@@ -1,6 +1,6 @@
 // Thinking Cap's part of the client update: turning tilts into marks, and its sounds.
 import type * as P from "../../../../src/protocol";
-import { Beep, Buzz, send, type Model, type Ret } from "../../main";
+import { Beep, Buzz, PhoneSound, send, type Model, type Ret } from "../../main";
 import type { Tilt } from "./tilt";
 
 type Cmds = Array<NonNullable<Ret["commands"]>[number]>;
@@ -45,6 +45,6 @@ export const cues = (onTv: boolean, me: string | null, prev: P.ThinkingCapView, 
     out.push(Buzz({ pattern: [200, 100, 200] }));
   }
   if (next.phase === "turn" && prev.phase !== "turn") out.push(Buzz({ pattern: [60] }));
-  if (me && next.guesser === me && prev.guesser !== me && next.phase === "ready") out.push(Buzz({ pattern: [100, 60, 100, 60, 300] }));
+  if (me && next.guesser === me && prev.guesser !== me && next.phase === "ready") out.push(PhoneSound({ cue: "turn", quiet: false }));
   return out;
 };

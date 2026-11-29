@@ -310,7 +310,7 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
     if (g.opts.readAloud) out.push({ kind: "say", text: ANSWER[a.answer].say });
   }
   if (onTv && g.phase === "reveal" && prev.phase === "ask" && g.outcome?.kind === "stumped") out.push(beep(180, 0.6, "sawtooth", 0.3));
-  if (me && g.phase === "pick" && g.answerer === me.id && (prev.answerer !== me.id || prev.phase !== "pick")) out.push({ kind: "buzz", pattern: [100, 60, 100, 60, 300] });
+  if (me && g.phase === "pick" && g.answerer === me.id && (prev.answerer !== me.id || prev.phase !== "pick")) out.push({ kind: "phone", cue: "turn" });
   if (me && g.phase === "ask" && g.askingTeam === me.team && !g.isAnswerer && (prev.askingTeam !== me.team || prev.phase !== "ask")) out.push({ kind: "buzz", pattern: [50] });
   return out;
 };
