@@ -263,7 +263,7 @@ const cues = (prev: V | null, g: V, { onTv }: { onTv: boolean }): Cue[] => {
     const c = g.cats[g.review];
     if (c) out.push({ kind: "say", text: c.text });
   }
-  if (entered("write")) out.push(onTv ? { kind: "beep", freq: 660, dur: 0.25, wave: "triangle", vol: 0.25 } : { kind: "buzz", pattern: [80, 60, 80] });
+  if (entered("write")) out.push(onTv ? { kind: "beep", freq: 660, dur: 0.25, wave: "triangle", vol: 0.25 } : { kind: "phone", cue: "nudge" });
   if (prev.phase === "write" && g.phase === "review") {
     if (onTv) out.push({ kind: "beep", freq: 180, dur: 0.6, wave: "sawtooth", vol: 0.3 });
     else out.push({ kind: "buzz", pattern: [200, 100, 200] });

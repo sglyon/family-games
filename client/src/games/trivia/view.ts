@@ -445,10 +445,12 @@ const cues = (prev: TriviaView | null, g: TriviaView, ctx: { onTv: boolean; me: 
     if (ctx.onTv) out.push(beep(660, 0.1, "square", 0.18), beep(880, 0.16, "square", 0.18));
     out.push({ kind: "buzz", pattern: [60] });
   }
+  const me = ctx.me?.id;
+  if (!ctx.onTv && me && g.phase === "question" && g.answered.includes(me) && !prev.answered.includes(me)) out.push({ kind: "phone", cue: "buzzIn" });
   if (g.phase === "reveal" && prev.phase === "question") {
     if (ctx.onTv) out.push(beep(523, 0.12, "sine", 0.25), beep(784, 0.22, "sine", 0.25));
     const o = ctx.me ? g.outcomes[ctx.me.id] : undefined;
-    if (o) out.push({ kind: "buzz", pattern: o.correct ? [40, 60, 40] : [300] });
+    if (o) out.push({ kind: "phone", cue: o.correct ? "yay" : "oops" });
   }
   return out;
 };

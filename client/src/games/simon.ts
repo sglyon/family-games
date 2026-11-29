@@ -241,6 +241,7 @@ export const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.
 
 export const SimonUi: GameUi<V> = {
   teamless: true,
+  quietPhone: true, // a sound on one phone would tip off the next
   piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["🙋"]),
   lobbyOpts,
   tv,
