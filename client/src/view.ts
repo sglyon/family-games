@@ -31,6 +31,9 @@ export const view = (m: Model, h: H): Document => {
       [
         body,
         offline ? h.div([h.Class("conn"), h.Role("status")], [icon(h, "moon"), "Reconnecting…"]) : null,
+        m.pwa.update && !offline
+          ? h.button([h.Class("update-pill"), h.Type("button"), h.OnClick(Message.ClickedUpdate())], [icon(h, "star"), "New version! Tap to refresh"])
+          : null,
         m.teach ? teachView(h, m.teach) : rulesOverlay(h, m.rules),
         m.toast ? h.div([h.Key(`toast-${m.toastId}`), h.Class("toast in"), h.Role("status")], [m.toast]) : null,
       ],
@@ -72,6 +75,7 @@ const landingView = (m: Model, h: H): Html =>
             ],
           ),
           btn(h, "plain block in2", Message.ClickedHost(), "Host on this screen", "tv"),
+          installHint(m, h),
           h.a([h.Class("btn ghost-ink sm block in2"), h.Href("/rules")], [icon(h, "book"), "How to play"]),
         ],
       ),
@@ -339,6 +343,7 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
     say(h, "You're in!", "Look at the big screen.", "h1"),
     h.p([h.Class("count-note")], [`${plural(s.room.players.length, "player")} here`]),
     guestPanel(m, h, s),
+    turnAlerts(m, h),
   ],
   [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap"), rulesBtn(h, "*", "ghost-ink sm block")],
 ];
@@ -353,3 +358,41 @@ const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
   return h.div([h.Class("helper")], [h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper"]), ...shown]);
 };
 
+
+// ---------- installed app ----------
+
+/** iPhone Safari only: pushes need the Home Screen app, so say how to get it. */
+const installHint = (m: Model, h: H): Html =>
+  m.pwa.installHint
+    ? h.div(
+        [h.Class("panel install-hint in2"), h.Role("note")],
+        [
+          h.img([h.Src("/icons/apple-touch-icon.png"), h.Alt(""), h.Width("56"), h.Height("56")]),
+          h.div([], [
+            h.b([], ["Get a buzz on your turn"]),
+            h.p([], ["Tap ", icon(h, "share"), " Share, then ", h.b([], ["Add to Home Screen"]), ". Open Game Night from there and join with the same name."]),
+          ]),
+          h.button([h.Class("x"), h.Type("button"), h.AriaLabel("Hide this tip"), h.OnClick(Message.DismissedInstallHint())], [icon(h, "x")]),
+        ],
+      )
+    : null;
+
+/** The lobby's turn-alert switch: only shown where pushes can work. */
+const turnAlerts = (m: Model, h: H): Html => {
+  switch (m.pwa.push) {
+    case "off":
+      return h.div([h.Class("alerts")], [
+        btn(h, "plain sm block", Message.ClickedTurnAlerts(), "Buzz me on my turn", "bell"),
+        h.small([], ["Only when your phone is asleep."]),
+      ]);
+    case "on":
+      return h.div([h.Class("alerts on")], [
+        h.span([], [icon(h, "bell"), "Turn alerts are on"]),
+        h.button([h.Class("link"), h.Type("button"), h.OnClick(Message.ClickedTurnAlertsOff())], ["Turn off"]),
+      ]);
+    case "install":
+      return installHint(m, h);
+    default:
+      return null;
+  }
+};

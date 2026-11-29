@@ -127,6 +127,10 @@ export const RoomAct = Schema.Union([
   act("room", "removeGuest", { pid: Schema.String }),
   /** Play as this seat (the phone's owner or one of its guests) until switched back. */
   act("room", "seat", { pid: Schema.String }),
+  /** This phone's Web Push subscription (null: stop). The server checks it before keeping it. */
+  act("room", "pushSub", { sub: Schema.NullOr(Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) })) }),
+  /** The page went to the background (or came back): only then do turn pushes go out. */
+  act("room", "presence", { hidden: Schema.Boolean }),
 ]);
 export type RoomAct = typeof RoomAct.Type;
 

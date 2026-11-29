@@ -82,6 +82,7 @@ export const TwentyQ: GameModule<TwentyQState> = {
     s.game = D.tick(s.game, env(ctx));
   },
 
+  waitingOn: (_ctx, s) => (s.game.phase === "pick" && s.game.turn.giver ? [s.game.turn.giver] : []),
   nextAlarm(s) {
     return D.nextAlarm(s.game);
   },

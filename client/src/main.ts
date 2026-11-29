@@ -17,6 +17,7 @@ import * as Music from "./music";
 import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
+import * as Pwa from "./pwa";
 
 // ---------- MODEL ----------
 
@@ -36,6 +37,9 @@ export const Conn = defineTaggedUnion({
   Fatal: { msg: Schema.String },
 });
 export type Conn = typeof Conn.Type;
+
+const PushState = Schema.Literals(["unsupported", "install", "off", "on", "blocked"]);
+const PushSub = Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) });
 
 export const Model = Schema.Struct({
   route: Route,
@@ -69,6 +73,12 @@ export const Model = Schema.Struct({
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
   music: Schema.Struct({ level: Schema.Number, muted: Schema.Boolean }), // TV background music, remembered per screen
   audioOn: Schema.Boolean, // the browser has let sound out (Safari waits for a tap)
+  pwa: Schema.Struct({
+    update: Schema.Boolean, // a new version is installed and waiting for "Refresh"
+    push: PushState, // turn alerts on this phone
+    sub: Schema.NullOr(PushSub), // this phone's push subscription, sent to every room it joins
+    installHint: Schema.Boolean, // iPhone Safari: "Add to Home Screen" card
+  }),
 });
 export type Model = typeof Model.Type;
 
@@ -82,6 +92,8 @@ export const Flags = Schema.Struct({
   avatar: Schema.String,
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]),
   music: Schema.Struct({ level: Schema.Number, muted: Schema.Boolean }),
+  push: PushState,
+  installHint: Schema.Boolean,
 });
 export type Flags = typeof Flags.Type;
 
@@ -103,6 +115,14 @@ export const Message = defineMessageUnion({
   ReceivedServerMsg: { msg: P.ServerMsg, at: Schema.Number },
   ElapsedRetry: {},
   BecameVisible: {},
+  BecameHidden: {},
+  ReadiedUpdate: {},
+  ClickedUpdate: {},
+  ClickedTurnAlerts: {},
+  ClickedTurnAlertsOff: {},
+  GotPush: { state: PushState, sub: Schema.NullOr(PushSub) },
+  AnsweredPush: { state: PushState, sub: Schema.NullOr(PushSub) },
+  DismissedInstallHint: {},
   DuePing: {},
   Ticked: { at: Schema.Number },
   ClickedRoomAct: { act: P.RoomAct },
@@ -343,6 +363,45 @@ const KeepAwake = Command.define("KeepAwake", {
   }),
 });
 
+/** For background chatter (presence): a dropped socket is not worth a toast. */
+const SendQuiet = Command.define("SendQuiet", {
+  args: { json: Schema.String },
+  messages: [Message.Completed],
+  execute: ({ json }) =>
+    Socket.get.pipe(
+      Effect.map((pipe) => {
+        if (pipe.ws.readyState === WebSocket.OPEN) pipe.ws.send(json);
+        return Message.Completed();
+      }),
+      Effect.catchTag("ResourceNotAvailable", () => Effect.succeed(Message.Completed())),
+    ),
+});
+const sendQuiet = (m: P.ClientMsg) => SendQuiet({ json: JSON.stringify(m) });
+const ApplyUpdate = Command.define("ApplyUpdate", {
+  messages: [Message.Completed],
+  execute: Effect.sync(() => (Pwa.applyUpdate(), Message.Completed())),
+});
+const CheckPush = Command.define("CheckPush", {
+  messages: [Message.GotPush],
+  execute: Effect.promise(() => Pwa.checkPush()).pipe(Effect.map((r) => Message.GotPush(r))),
+});
+const EnablePush = Command.define("EnablePush", {
+  messages: [Message.AnsweredPush],
+  execute: Effect.promise(() => Pwa.enablePush()).pipe(Effect.map((r) => Message.AnsweredPush(r))),
+});
+const DisablePush = Command.define("DisablePush", {
+  messages: [Message.Completed],
+  execute: Effect.promise(() => Pwa.disablePush()).pipe(Effect.as(Message.Completed())),
+});
+const HideInstallHint = Command.define("HideInstallHint", {
+  messages: [Message.Completed],
+  execute: Effect.sync(() => (Pwa.dismissInstallHint(), Message.Completed())),
+});
+
+/** Tell the room this phone's push subscription, if it has one and the socket is up. */
+const shareSub = (m: Model): Ret["commands"] =>
+  m.route._tag === "Player" && m.conn._tag === "Open" && m.pwa.sub ? [sendQuiet(roomAct({ a: "pushSub", sub: m.pwa.sub }))] : [];
+
 // ---------- INIT ----------
 
 const parseRoute = (path: string): Route => {
@@ -386,7 +445,10 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false,
+    pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
   };
+  // only phones get turn alerts; look up whether this one already said yes
+  const pushCheck = route._tag === "Player" && f.push === "off" ? [CheckPush()] : [];
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
     model = connect(model, wsUrl(model, route.code, { role: "host", token: f.hostToken }));
@@ -394,9 +456,9 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   }
   if (route._tag === "Player" && f.playerToken) {
     model = connect(model, wsUrl(model, route.code, { role: "player", token: f.playerToken }));
-    return { model, commands: [KeepAwake()] };
+    return { model, commands: [KeepAwake(), ...pushCheck] };
   }
-  return { model };
+  return { model, commands: pushCheck };
 };
 
 // ---------- UPDATE ----------
@@ -464,7 +526,7 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
       const code = codeOf(m.route);
       return {
         model: modifyFields(m, { connectUrl: () => wsUrl(m, code, { role: "player", token: msg.token }) }),
-        commands: [SaveToken({ key: `fg:player:${code}`, value: { pid: msg.pid, token: msg.token } })],
+        commands: [SaveToken({ key: `fg:player:${code}`, value: { pid: msg.pid, token: msg.token } }), ...(shareSub(m) ?? [])],
       };
     }
     case "state": {
@@ -520,11 +582,32 @@ export const update = (model: Model, message: Message): Ret =>
     ElapsedRetry: () =>
       model.conn._tag === "Waiting" ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }) }) } : { model },
     BecameVisible: () => {
-      const commands = model.route._tag === "Landing" ? [] : [KeepAwake()];
+      const back = model.route._tag === "Player" && model.conn._tag === "Open" ? [sendQuiet(roomAct({ a: "presence", hidden: false }))] : [];
+      const commands = model.route._tag === "Landing" ? back : [KeepAwake(), ...back];
       return model.conn._tag === "Waiting"
         ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }), retry: () => 0 }), commands }
         : { model, commands };
     },
+    BecameHidden: () =>
+      model.route._tag === "Player" && model.conn._tag === "Open" ? { model, commands: [sendQuiet(roomAct({ a: "presence", hidden: true }))] } : { model },
+    ReadiedUpdate: () => ({ model: modifyFields(model, { pwa: (p) => ({ ...p, update: true }) }) }),
+    ClickedUpdate: () => ({ model, commands: [ApplyUpdate()] }),
+    ClickedTurnAlerts: () => ({ model, commands: [EnablePush()] }),
+    ClickedTurnAlertsOff: () => {
+      const next = modifyFields(model, { pwa: (p) => ({ ...p, push: "off" as const, sub: null }) });
+      const off = model.conn._tag === "Open" ? [sendQuiet(roomAct({ a: "pushSub", sub: null }))] : [];
+      return { model: next, commands: [DisablePush(), ...off] };
+    },
+    GotPush: ({ state, sub }) => {
+      const next = modifyFields(model, { pwa: (p) => ({ ...p, push: state, sub }) });
+      return { model: next, commands: shareSub(next) };
+    },
+    AnsweredPush: ({ state, sub }) => {
+      const next = modifyFields(model, { pwa: (p) => ({ ...p, push: state, sub }) });
+      const text = state === "on" ? "We'll buzz you on your turn!" : state === "blocked" ? "Turn alerts are blocked in this phone's settings" : "No turn alerts, then";
+      return withToast(next, text, shareSub(next));
+    },
+    DismissedInstallHint: () => ({ model: modifyFields(model, { pwa: (p) => ({ ...p, installHint: false }) }), commands: [HideInstallHint()] }),
     DuePing: () => ({ model, commands: [SendJson({ json: '{"t":"ping"}' })] }),
     Ticked: ({ at }) => {
       const now = at + model.offset;
@@ -731,6 +814,25 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
           Stream.fromEventListener(document, "visibilitychange").pipe(Stream.filter(() => document.visibilityState === "visible")),
           Stream.fromEventListener(window, "online"),
         ).pipe(Stream.map(() => Message.BecameVisible())),
+    },
+  ),
+  sleep: entry(
+    { on: Schema.Boolean },
+    {
+      modelToDependencies: () => ({ on: true }),
+      dependenciesToStream: () =>
+        Stream.fromEventListener(document, "visibilitychange").pipe(
+          Stream.filter(() => document.visibilityState === "hidden"),
+          Stream.map(() => Message.BecameHidden()),
+        ),
+    },
+  ),
+  // the service worker found a new deploy (client/src/pwa.ts raises fg:sw-update)
+  update: entry(
+    { on: Schema.Boolean },
+    {
+      modelToDependencies: () => ({ on: true }),
+      dependenciesToStream: () => Stream.fromEventListener(window, "fg:sw-update").pipe(Stream.map(() => Message.ReadiedUpdate())),
     },
   ),
 }));

@@ -80,6 +80,14 @@ export const MIN_NIGHT_MS = 12_000;
 export const isIn = (v: Village, pid: string) => v.seats[pid] !== undefined && v.seats[pid].out === null;
 export const stillIn = (v: Village) => v.order.filter((id) => isIn(v, id));
 export const roleOf = (v: Village, pid: string): Role | null => v.seats[pid]?.role ?? null;
+/** Who has to tap something now: say they've seen their card, or vote. Never the night, since
+ *  only some roles act then and a buzzing phone would give them away. */
+export const waitingOn = (v: Village): string[] => {
+  const ph = v.phase;
+  if (ph._tag === "Deal") return v.order.filter((id) => v.seats[id] && !ph.ready.includes(id));
+  if (ph._tag === "Vote") return stillIn(v).filter((id) => ph.ballots[id] === undefined);
+  return [];
+};
 export const foxesIn = (v: Village) => stillIn(v).filter((id) => v.seats[id].role === "fox");
 
 /** Who `pid` may point at tonight, given their card. */

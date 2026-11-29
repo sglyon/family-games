@@ -2,7 +2,7 @@
 // and who's here, and projects the per-screen view (the answer, other people's guesses and the
 // choices stay on the server until they should be seen).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, Scores, viewerPid } from "../../kit";
+import { askerOf, bool, oneOf, options, rosterOf, Scores, viewerPid, Collect } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { EmojiAct, type EmojiView } from "./protocol";
@@ -152,6 +152,7 @@ export const EmojiRiddles: GameModule<EmojiState, EmojiAct> = {
   tick: (ctx, s) => {
     s.game = D.tick(s.game, envOf(ctx));
   },
+  waitingOn: (_ctx, s) => (s.game.phase === "write" && s.game.writing ? Collect.waiting(s.game.writing.window) : s.game.phase === "guess" && s.game.round ? Collect.waiting(s.game.round.window) : []),
   nextAlarm: (s) => D.nextAlarm(s.game),
   onLeave: (ctx, s, pid) => {
     s.game = D.playerLeft(s.game, pid, envOf(ctx));

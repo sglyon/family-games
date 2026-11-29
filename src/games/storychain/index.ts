@@ -99,6 +99,7 @@ export const StoryChain: GameModule<StoryChainState, StoryChainAct> = {
   start: (ctx, opts) => ({ game: D.newGame(rulesFrom(opts), env(ctx)) }),
   action: (ctx, s, actor, msg) => void (s.game = decide(ctx, s.game, actor, msg)),
   tick: (ctx, s) => void (s.game = D.settle(s.game, env(ctx))),
+  waitingOn: (_ctx, s) => (s.game.phase === "write" ? s.game.stories.flatMap((x) => (x.turn ? [x.turn] : [])) : s.game.phase === "vote" ? Collect.waiting(s.game.vote) : []),
   nextAlarm: (s) => D.nextAlarm(s.game),
   onJoin: (_ctx, s, pid) => void (s.game = D.playerJoined(s.game, pid)),
   onLeave: (ctx, s, pid) => void (s.game = D.playerLeft(s.game, pid, env(ctx))),

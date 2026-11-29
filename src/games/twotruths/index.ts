@@ -2,7 +2,7 @@
 // domain its Env (clock, randomness, who's here and awake), and projects the state per viewer so
 // the lie and the votes only show up once a set is revealed.
 import { Schema } from "effect";
-import { askerOf, bool, Clock, oneOf, options, rosterOf, viewerPid } from "../../kit";
+import { askerOf, bool, Clock, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { TwoTruthsAct, type TwoTruthsView } from "./protocol";
@@ -81,6 +81,7 @@ export const TwoTruths: GameModule<TwoTruthsState, TwoTruthsAct> = {
     }
   },
   tick: (ctx, s) => void (s.game = D.tick(s.game, env(ctx))),
+  waitingOn: (_ctx, s) => (s.game.phase === "write" ? Collect.waiting(s.game.writing) : s.game.phase === "vote" ? Collect.waiting(s.game.ballots) : []),
   nextAlarm: (s) => D.nextAlarm(s.game),
   onJoin: (_ctx, s, pid) => void (s.game = D.join(s.game, pid)),
   onLeave: (ctx, s, pid) => void (s.game = D.leave(s.game, pid, env(ctx))),

@@ -75,6 +75,7 @@ export const Moonlight: GameModule<MoonlightState> = {
     s.village = run(V.tick(s.village, ctx.now));
   },
 
+  waitingOn: (_ctx, s) => V.waitingOn(s.village),
   nextAlarm(s) {
     return V.nextAlarm(s.village);
   },

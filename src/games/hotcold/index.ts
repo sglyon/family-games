@@ -2,7 +2,7 @@
 // and who's here, and projects the per-screen view (other people's guesses stay hidden until the
 // answer is out).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, Scores, viewerPid } from "../../kit";
+import { askerOf, bool, oneOf, options, rosterOf, Scores, viewerPid, Collect } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { HotColdAct, type HotColdView } from "./protocol";
@@ -84,6 +84,7 @@ export const HotCold: GameModule<HotColdState, HotColdAct> = {
   tick: (ctx, s) => {
     s.game = D.tick(s.game, ctx.now, present(ctx));
   },
+  waitingOn: (_ctx, s) => (s.game.phase === "guess" ? Collect.waiting(s.game.round.window) : []),
   nextAlarm: (s) => D.nextAlarm(s.game),
   onLeave: (ctx, s, pid) => {
     s.game = D.playerLeft(s.game, pid, ctx.now, present(ctx));
