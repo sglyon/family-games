@@ -22,8 +22,26 @@ function code() {
 const asset = (body: string, type: string) =>
   new Response(body, { headers: { "content-type": type, "cache-control": "no-cache" } });
 
+// The iOS app (ios/) serves the client from this origin and calls the API cross-origin.
+const APP_ORIGINS = new Set(["capacitor://localhost"]);
+
+/** CORS for the app: its fetches (rooms, push key, voice) are simple GETs/POSTs, so no preflight. */
+const withAppCors = (req: Request, res: Response): Response => {
+  const origin = req.headers.get("origin");
+  if (!origin || !APP_ORIGINS.has(origin) || res.status === 101) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("access-control-allow-origin", origin);
+  out.headers.append("vary", "origin");
+  return out;
+};
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return withAppCors(req, await route(req, env, ctx));
+  },
+} satisfies ExportedHandler<Env>;
+
+async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
 
@@ -84,5 +102,4 @@ export default {
     if (/\.(jpg|png|svg|mp3|webmanifest)$/.test(path)) return new Response("not found", { status: 404 });
     if (req.method === "GET") return asset(html, "text/html; charset=utf-8");
     return new Response("not found", { status: 404 });
-  },
-} satisfies ExportedHandler<Env>;
+}

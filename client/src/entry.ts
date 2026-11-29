@@ -7,6 +7,7 @@ import { unlockVoice } from "./voice";
 import { installMotionPermissionHook, motionAtStart } from "./games/thinkingcap/tilt";
 import { view } from "./view";
 import { installHintAtStart, pushAtStart, registerServiceWorker } from "./pwa";
+import { SERVER } from "./native";
 
 const read = (k: string): any => {
   try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; }
@@ -19,9 +20,9 @@ const code = location.pathname.replace(/\/+$/, "").split("/").pop()?.toUpperCase
 
 const flags: Effect.Effect<Flags> = Effect.sync(() => ({
   path: location.pathname,
-  wsBase: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`,
-  origin: location.origin,
-  host: location.host,
+  wsBase: SERVER.replace(/^http/, "ws"),
+  origin: SERVER,
+  host: new URL(SERVER).host,
   hostToken: read(`fg:host:${code}`)?.hostToken ?? null,
   playerToken: read(`fg:player:${code}`)?.token ?? null,
   avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],

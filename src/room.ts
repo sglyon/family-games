@@ -4,10 +4,12 @@ import { GAMES } from "./games";
 import { Option } from "effect";
 import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } from "./protocol";
 import { Refusal } from "./kit/refusal";
+import { syncReply } from "./kit/timesync";
 import { pickOne, rid, shuffleInPlace } from "./kit/rng";
 import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 import { cleanSub, send as sendPush, type VapidKeys } from "./push/webpush";
 import { turnPings } from "./push/turns";
+import { cleanApns, sendApns, type ApnsKeys } from "./push/apns";
 
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
 const MAX_PLAYERS = 40;
@@ -25,11 +27,20 @@ export interface Env {
   /** Web Push sender keys (`npm run push:keys` makes and stores them). No keys, no pushes. */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  /** APNs auth key for the iOS app: the .p8 file's contents, its key id, and the team id. */
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
 }
 
 export const vapidOf = (env: Pick<Env, "VAPID_PUBLIC_KEY" | "VAPID_PRIVATE_KEY">): VapidKeys | null =>
   env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
     ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: "https://family-games.sglyon.workers.dev" }
+    : null;
+
+export const apnsOf = (env: Pick<Env, "APNS_KEY" | "APNS_KEY_ID" | "APNS_TEAM_ID">): ApnsKeys | null =>
+  env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID
+    ? { privateKey: env.APNS_KEY, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: "com.lyoncubs.gamenight" }
     : null;
 
 /** New lines a room may have spoken in the TV voice per hour (cached lines are free). */
@@ -137,10 +148,13 @@ export class Room extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     const s = this.state;
     if (!s) { ws.close(4004, "room gone"); return; }
+    const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    const time = syncReply(text, Date.now()); // clock sync: answer this socket alone, nothing changes
+    if (time) { ws.send(time); return; }
     const att = ws.deserializeAttachment() as Attachment;
     if (att.role === "player" && !s.players[att.pid!]) { ws.close(4003, "removed"); return; }
     const actor = this.actorOf(att);
-    const json = decodeEnvelope(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    const json = decodeEnvelope(text);
     if (Option.isNone(json) || !isEnvelope(json.value)) return; // not an action: drop it
     const g = this.game();
     try {
@@ -263,10 +277,10 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "pushSub": {
-        // a phone's own push subscription; its guests' turns go to it too
+        // a phone's own push subscription (web, or the iOS app's APNs token); its guests' turns go to it too
         const owner = att?.role === "player" ? att.pid! : null;
         if (!owner) return;
-        const sub = msg.sub === null ? null : cleanSub(msg.sub);
+        const sub = msg.sub === null ? null : (cleanSub(msg.sub) ?? cleanApns(msg.sub));
         if (msg.sub !== null && !sub) throw new Refusal("That phone can't get turn alerts");
         s.push ??= {};
         if (sub) s.push[owner] = sub;
@@ -453,13 +467,15 @@ export class Room extends DurableObject<Env> {
     const s = this.state!;
     const g = this.game();
     const keys = vapidOf(this.env);
+    const apns = apnsOf(this.env);
     const log = (s.pushLog ??= { waiting: [], sent: {} });
     const prev = new Set(log.waiting);
     const changed = waiting.size !== prev.size || [...waiting].some((p) => !prev.has(p));
     if (!changed) return;
     log.waiting = [...waiting];
-    const subs = s.push ?? {};
-    if (!keys || !g || !Object.keys(subs).length) return;
+    // only phones we hold sender keys for
+    const subs = Object.fromEntries(Object.entries(s.push ?? {}).filter(([, x]) => ("apns" in x ? apns : keys)));
+    if (!g || !Object.keys(subs).length) return;
     const awake = new Set<string>();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude || ws.readyState !== 1) continue;
@@ -478,7 +494,7 @@ export class Room extends DurableObject<Env> {
       log.sent[ping.device] = now;
       const payload = { title: ping.title, body: ping.body, url: `/${s.code}`, tag: `turn-${s.code}` };
       this.ctx.waitUntil(
-        sendPush(sub, payload, keys, { ttl: 90, topic: `turn-${s.code}` })
+        ("apns" in sub ? sendApns(sub, payload, apns!, { ttl: 90 }) : sendPush(sub, payload, keys!, { ttl: 90, topic: `turn-${s.code}` }))
           .then((r) => {
             if (!r.ok && r.gone && s.push?.[ping.device] === sub) delete s.push[ping.device];
             if (!r.ok) console.warn(`push: ${r.status} for ${ping.device}`);

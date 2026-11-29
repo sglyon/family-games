@@ -16,12 +16,16 @@ import { speakScript } from "./speech";
 import * as Music from "./music";
 import { playPhoneCue, setPhoneSound, type PhoneCue } from "./phone-sound";
 import { setEffectsMuted } from "./sound";
+import * as Clock from "./clock";
+import * as Floor from "./music/floor";
+import { stampAct } from "../../src/kit/timesync";
 import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
 import * as Pwa from "./pwa";
 import * as FoldkitFile from "foldkit/file";
 import { PHOTO_BUSY, shrinkPhoto } from "./games/photohunt/camera";
+import { nativePlugin, serverUrl } from "./native";
 
 // ---------- MODEL ----------
 
@@ -43,7 +47,7 @@ export const Conn = defineTaggedUnion({
 export type Conn = typeof Conn.Type;
 
 const PushState = Schema.Literals(["unsupported", "install", "off", "on", "blocked"]);
-const PushSub = Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) });
+const PushSub = Schema.Union([Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) }), Schema.Struct({ apns: Schema.String })]);
 
 export const Model = Schema.Struct({
   route: Route,
@@ -66,6 +70,7 @@ export const Model = Schema.Struct({
   // a phone carrying guests keeps each seat's half-typed fields apart: switching seats stashes
   // the current seat's inputs here and brings back the new seat's
   stash: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+  doodles: Schema.Record(Schema.String, Doodle.Model), // the same for Doodle Relay's pad and guess
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
@@ -193,11 +198,30 @@ class Pipe {
   private sink: ((e: SocketEvent) => void) | null = null;
   private backlog: SocketEvent[] = [];
   constructor(readonly ws: WebSocket) {
+    let stopSync = () => {};
+    let closed = false;
+    const close = (code: number, reason: string) => {
+      if (closed) return;
+      closed = true;
+      stopSync();
+      window.removeEventListener("online", stale);
+      document.removeEventListener("visibilitychange", stale);
+      this.emit({ kind: "close", code, reason });
+    };
+    // A phone that slept can wake holding a socket stuck closing, whose close event never comes.
+    // On waking, a socket that isn't open any more counts as lost, so we reconnect.
+    const stale = () => {
+      if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) close(1006, "stale");
+    };
+    window.addEventListener("online", stale);
+    document.addEventListener("visibilitychange", stale);
+    ws.addEventListener("open", () => { stopSync = Clock.startSync(ws); });
     ws.addEventListener("message", (e) => {
+      if (Clock.serverClock.take(String(e.data), Date.now())) return; // a clock sync reply
       const m = P.decodeServerMsg(String(e.data));
       if (Option.isSome(m)) this.emit({ kind: "msg", msg: m.value, at: Date.now() });
     });
-    ws.addEventListener("close", (e) => this.emit({ kind: "close", code: e.code, reason: e.reason }));
+    ws.addEventListener("close", (e) => close(e.code, e.reason));
   }
   private emit(e: SocketEvent) {
     if (this.sink) this.sink(e);
@@ -253,7 +277,7 @@ const SendJson = Command.define("SendJson", {
       Effect.flatMap((pipe) =>
         Effect.sync(() => {
           if (pipe.ws.readyState !== WebSocket.OPEN) return Message.FailedSend();
-          pipe.ws.send(json);
+          pipe.ws.send(stampAct(json, Clock.serverNow()));
           return Message.Completed();
         }),
       ),
@@ -285,7 +309,7 @@ const Navigate = Command.define("Navigate", {
 const CreateRoom = Command.define("CreateRoom", {
   messages: [Message.CreatedRoom, Message.FailedCreateRoom],
   execute: Effect.tryPromise(async () => {
-    const r = await fetch("/api/rooms", { method: "POST" });
+    const r = await fetch(serverUrl("/api/rooms"), { method: "POST" });
     if (!r.ok) throw new Error(String(r.status));
     const { code, hostToken } = (await r.json()) as { code: string; hostToken: string };
     storage.set(`fg:host:${code}`, { hostToken });
@@ -343,6 +367,23 @@ const Speak = Command.define("Speak", {
   messages: [Message.Completed],
   execute: ({ text, voice }) => Effect.sync(() => (speak(text, voice), Message.Completed())),
 });
+const DanceFloor = Command.define("DanceFloor", {
+  args: {
+    song: Schema.NullOr(Schema.Struct({ key: Schema.String, track: Schema.Number, tempo: Schema.Number, startAt: Schema.Number, stopAt: Schema.Number })),
+    warm: Schema.Boolean, // with no song: render the dance songs ahead of time too
+    offset: Schema.Number,
+  },
+  messages: [Message.Completed],
+  execute: ({ song, warm, offset }) =>
+    Effect.sync(() => {
+      if (song) void Floor.dance({ ...song, startAt: song.startAt - offset, stopAt: song.stopAt - offset });
+      else {
+        Floor.silence();
+        if (warm) Floor.warmFloor();
+      }
+      return Message.Completed();
+    }),
+});
 const PlaySting = Command.define("PlaySting", {
   args: { sting: Schema.Literals(["reveal", "fanfare"]) },
   messages: [Message.Completed],
@@ -393,6 +434,8 @@ const KeepAwake = Command.define("KeepAwake", {
   messages: [Message.Completed],
   execute: Effect.promise(async () => {
     try {
+      const native = nativePlugin("KeepAwake");
+      if (native) return (await native.keepAwake(), Message.Completed());
       const nav = navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<any> } };
       if (nav.wakeLock && !wakeLock && document.visibilityState === "visible") {
         wakeLock = await nav.wakeLock.request("screen");
@@ -482,7 +525,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   let model: Model = {
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
-    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodles: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
@@ -529,7 +572,7 @@ const fatal = (m: Model, code: number, msg: string): Ret => {
  *  offset converts server-clock times to this device's clock. */
 const cues = (m: Model, prev: P.State | null, next: P.State, offset: number): Ret["commands"] => {
   const g = next.game, pg = prev?.game;
-  if (!g) return [];
+  if (!g) return pg && m.route._tag === "Host" ? [DanceFloor({ song: null, warm: false, offset: 0 })] : []; // game over: stop any dance floor
   // a phone carrying guests buzzes when one of them is newly up (the game buzzes for the seat itself)
   const d = next.device;
   const was = new Set(prev?.device?.waiting ?? []);
@@ -556,6 +599,7 @@ const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number)
       case "speak": return [SpeakScript({ lines: c.lines, offset })];
       case "sting": return onTv ? [PlaySting({ sting: c.sting })] : [];
       case "phone": return onTv ? [] : [PhoneSound({ cue: c.cue, quiet: ui?.quietPhone === true })];
+      case "floor": return onTv ? [DanceFloor({ song: c.song, warm: !c.song, offset })] : [];
     }
   });
   return sting ? [...commands, PlaySting({ sting })] : commands;
@@ -577,12 +621,14 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
       const model = modifyFields(m, {
         inputs: (i) => (swapped ? { ...(m.stash[seat] ?? {}) } : i),
         stash: (st) => (swapped ? { ...st, [was]: { ...m.inputs } } : st),
+        doodle: (d) => (swapped ? (m.doodles[seat] ?? Doodle.init) : d),
+        doodles: (st) => (swapped ? { ...st, [was]: m.doodle } : st),
         server: () => msg,
-        offset: () => msg.now - at,
+        offset: () => Clock.offsetOr(msg.now - at),
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
       });
-      return { model, commands: cues(m, m.server, msg, msg.now - at) };
+      return { model, commands: cues(m, m.server, msg, Clock.offsetOr(msg.now - at)) };
     }
     case "error":
       return withToast(m, msg.msg, [Buzz({ pattern: [80] })]);

@@ -1,4 +1,4 @@
-// Browser smoke test of every game: a TV and 4 phones join, then the TV starts each game in the
+// Browser smoke test of every game: a TV and 5 phones join (The Royal Kitchen needs 5), then the TV starts each game in the
 // lobby, every screen renders it without a page error, and the TV quits back to the lobby.
 // Each game's how-to-play sheet opens from the lobby and from a phone in game.
 // Usage: node test/e2e-smoke.mjs [base] [shotDir]
@@ -7,8 +7,8 @@ const BASE = process.argv[2] || "http://localhost:8787";
 const SHOTS = process.argv[3] || null;
 const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } console.log("ok -", m); };
 
-const { browser, tv, phones, code, errors } = await openRoom(BASE);
-assert(true, `room ${code}, 4 phones in`);
+const { browser, tv, phones, code, errors } = await openRoom(BASE, ["Mia", "Leo", "Ava", "Sam", "Zoe"]);
+assert(true, `room ${code}, ${phones.length} phones in`);
 
 const titles = await gamePicker(tv).allInnerTexts();
 assert(titles.length >= 13, `lobby offers ${titles.length} games`);

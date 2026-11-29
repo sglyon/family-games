@@ -4,6 +4,7 @@ import { CharadesUi } from "./charades";
 import { DoodleUi } from "./doodle/view";
 import { EmojiUi } from "./emoji";
 import { SecretLocUi } from "./secretloc";
+import { KitchenUi } from "./kitchen";
 import * as Family from "./familygame";
 import { FictionaryUi } from "./fictionary";
 import { helperMoonlight, moonOptions, narration, phoneMoonlight, tvMoonlight } from "./moonlight";
@@ -19,6 +20,7 @@ import { StoryChainUi } from "./storychain";
 import { WordChainUi } from "./wordchain";
 import { SimonUi } from "./simon";
 import { AgentGridUi } from "./agentgrid";
+import { FreezeUi } from "./freeze";
 import { HotPotatoUi } from "./hotpotato";
 import { MindDialUi } from "./minddial";
 import { PhotoHuntUi } from "./photohunt/view";
@@ -100,10 +102,12 @@ export const GAME_UIS: GameUis = {
   wordchain: WordChainUi,
   simon: SimonUi,
   agentgrid: AgentGridUi,
+  freeze: FreezeUi,
   hotpotato: HotPotatoUi,
   minddial: MindDialUi,
   photohunt: PhotoHuntUi,
   bingo: BingoUi,
+  kitchen: KitchenUi,
 };
 
 /** The UI for a server game view, typed to that view. */

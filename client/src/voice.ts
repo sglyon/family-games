@@ -6,6 +6,7 @@
 // browser's own speech. Other audio (background music) can listen with `onSpeaking` to duck.
 import { Duration, Effect } from "effect";
 import { liveVoiceUrl, type VoiceId } from "../../src/kit/howto";
+import { serverUrl } from "./native";
 
 export interface Line {
   readonly text: string;
@@ -94,10 +95,10 @@ const getBlob = (url: string): Promise<string | null> => {
 };
 const sources = (line: Line): string[] => {
   const out: string[] = [];
-  if (line.recorded) out.push(line.recorded);
+  if (line.recorded) out.push(serverUrl(line.recorded));
   const room = roomCode();
   // outside a room only Teach me lines (which carry a recording path) can be spoken live
-  if (line.text.trim() && (room || line.recorded)) out.push(liveVoiceUrl(room, line.text, line.voice));
+  if (line.text.trim() && (room || line.recorded)) out.push(serverUrl(liveVoiceUrl(room, line.text, line.voice)));
   return out;
 };
 

@@ -9,7 +9,8 @@ const out = await build({
   stdin: {
     contents: `import { TRACKS, STINGS } from "./client/src/music/tracks";
 import { renderLoop, renderSting } from "./client/src/music/player";
-window.M = { TRACKS, STINGS, renderLoop, renderSting };`,
+import { DANCE } from "./client/src/music/dance";
+window.M = { TRACKS, STINGS, DANCE, renderLoop, renderSting };`,
     resolveDir: process.cwd(), loader: "ts",
   },
   bundle: true, format: "iife", write: false, logLevel: "warning",
@@ -31,6 +32,7 @@ const rows = await page.evaluate(async () => {
   const rows = [];
   for (const t of M.TRACKS) for (const i of t.slot === "tense" ? [0, 1] : [0]) rows.push({ id: `${t.id}${i ? " (frantic)" : ""}`, ...stat(await M.renderLoop(t, i)) });
   for (const s of M.STINGS) rows.push({ id: `${s.id} (sting)`, ...stat(await M.renderSting(s)) });
+  for (const t of M.DANCE) rows.push({ id: t.id, dance: true, ...stat(await M.renderLoop(t, 0)) });
   return rows;
 });
 await browser.close();
@@ -40,7 +42,8 @@ for (const r of rows) {
   const problems = [];
   if (!(r.peakDb < -0.5)) problems.push("clips");
   if (!(r.rmsDb > -32)) problems.push("near silent");
-  if (!(r.rmsDb < -10)) problems.push("too loud for background");
+  if (!r.dance && !(r.rmsDb < -10)) problems.push("too loud for background");
+  if (r.dance && !(r.rmsDb > -24)) problems.push("too quiet to dance to");
   if (problems.length) bad++;
   console.log(`${problems.length ? "✗" : "✓"} ${r.id.padEnd(20)} ${r.secs.toFixed(1).padStart(5)}s  peak ${r.peakDb.toFixed(1)} dB  rms ${r.rmsDb.toFixed(1)} dB ${problems.join(", ")}`);
 }

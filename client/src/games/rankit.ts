@@ -165,13 +165,21 @@ const phoneRank = (m: Model, h: H, s: P.State, g: V): [Html[], Html[]] => {
     return item === undefined
       ? h.div([h.Class(`rank-slot empty ${spot === d.length ? "next" : ""}`)], [h.span([h.Class("rank-num")], [String(spot + 1)]), h.span([h.Class("lbl")], [label])])
       : h.button(
-          [h.Type("button"), h.Class("rank-slot full"), h.AriaLabel(`Take ${g.items[item].text} off spot ${spot + 1}`), h.OnClick(G({ a: "rkTap", item }))],
+          [h.Type("button"), h.Class("rank-slot full"), h.AriaLabel(`Take ${g.items[item].text} off spot ${spot + 1}`), h.OnClick(G({ a: "rkTap", item, put: false }))],
           [h.span([h.Class("rank-num")], [String(spot + 1)]), chip(h, g.items[item]), h.span([h.Class("lbl")], [label]), h.span([h.Class("x")], [icon(h, "x")])],
         );
   });
-  const left = g.items.map((it, i) => [it, i] as const).filter(([, i]) => !d.includes(i));
-  const tray = left.length
-    ? h.div([h.Class("rank-tray")], left.map(([it, i]) => h.button([h.Type("button"), h.Class("rank-pick"), h.OnClick(G({ a: "rkTap", item: i }))], [chip(h, it)])))
+  // Every thing keeps its place in the tray (a placed one leaves a faint gap), so nothing slides
+  // under a quick finger when a tap lands and the tray redraws.
+  const tray = d.length < n
+    ? h.div(
+        [h.Class("rank-tray")],
+        g.items.map((it, i) =>
+          d.includes(i)
+            ? h.div([h.Key(`t${i}`), h.Class("rank-pick taken"), h.AriaHidden(true)], [chip(h, it)])
+            : h.button([h.Key(`t${i}`), h.Type("button"), h.Class("rank-pick"), h.OnClick(G({ a: "rkTap", item: i, put: true }))], [chip(h, it)]),
+        ),
+      )
     : null;
   const footer: Html[] = g.me.locked
     ? [h.p([h.Class("count-note")], [`Locked in! Waiting for ${plural(g.seated.length - g.done.length, "more player")}. Tap one to change.`])]

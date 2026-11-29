@@ -22,7 +22,9 @@ import { CategoriesAct, CategoriesView } from "./games/categories/protocol";
 import { FictionaryAct, FictionaryView } from "./games/fictionary/protocol";
 import { EmojiAct, EmojiView } from "./games/emoji/protocol";
 import { SecretLocAct, SecretLocView } from "./games/secretloc/protocol";
+import { KitchenAct, KitchenView } from "./games/kitchen/protocol";
 import { StoryChainAct, StoryChainView } from "./games/storychain/protocol";
+import { FreezeAct, FreezeView } from "./games/freeze/protocol";
 import { MindDialAct, MindDialView } from "./games/minddial/protocol";
 import { AgentGridAct, AgentGridView } from "./games/agentgrid/protocol";
 import { PhotoHuntAct, PhotoHuntView } from "./games/photohunt/protocol";
@@ -72,9 +74,9 @@ export const RoomView = Schema.Struct({
 export type RoomView = typeof RoomView.Type;
 
 /** Every game's per-viewer state, told apart by `kind` (the game id). */
-export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, HotPotatoView, MindDialView, PhotoHuntView, BingoView]);
+export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, HotPotatoView, MindDialView, PhotoHuntView, BingoView, FreezeView, KitchenView]);
 export type GameView = typeof GameView.Type;
-export type { NameGameView, CharadesView, MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, HotPotatoView, MindDialView, PhotoHuntView, BingoView };
+export type { NameGameView, CharadesView, MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, HotPotatoView, MindDialView, PhotoHuntView, BingoView, FreezeView, KitchenView };
 export type { NameGamePhase } from "./games/namegame/protocol";
 export type { CharadesCat, CharadesOpts, CharadesPhase } from "./games/charades/protocol";
 
@@ -114,9 +116,9 @@ const act = <S extends "room" | "game", A extends string, F extends Schema.Struc
 
 
 /** Every in-game action any game understands. A game refuses the ones that aren't its own. */
-export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, HotPotatoAct, MindDialAct, PhotoHuntAct, BingoAct]);
+export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, HotPotatoAct, MindDialAct, PhotoHuntAct, BingoAct, FreezeAct, KitchenAct]);
 export type GameAct = typeof GameAct.Type;
-export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, HotPotatoAct, MindDialAct, PhotoHuntAct, BingoAct };
+export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, HotPotatoAct, MindDialAct, PhotoHuntAct, BingoAct, FreezeAct, KitchenAct };
 
 export const RoomAct = Schema.Union([
   act("room", "setTeams", { n: Schema.Number }),
@@ -133,8 +135,10 @@ export const RoomAct = Schema.Union([
   act("room", "removeGuest", { pid: Schema.String }),
   /** Play as this seat (the phone's owner or one of its guests) until switched back. */
   act("room", "seat", { pid: Schema.String }),
-  /** This phone's Web Push subscription (null: stop). The server checks it before keeping it. */
-  act("room", "pushSub", { sub: Schema.NullOr(Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) })) }),
+  /** This phone's Web Push subscription, or the iOS app's APNs token (null: stop). The server checks it before keeping it. */
+  act("room", "pushSub", {
+    sub: Schema.NullOr(Schema.Union([Schema.Struct({ endpoint: Schema.String, keys: Schema.Struct({ p256dh: Schema.String, auth: Schema.String }) }), Schema.Struct({ apns: Schema.String })])),
+  }),
   /** The page went to the background (or came back): only then do turn pushes go out. */
   act("room", "presence", { hidden: Schema.Boolean }),
 ]);

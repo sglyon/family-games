@@ -179,6 +179,12 @@ export class Band {
     g.setTargetAtTime(this.target(), c.ctx.currentTime, 0.1);
   }
 
+  /** Where other TV music joins the band's chain (ducked under narration, then the TV's volume
+   *  and mute). Freeze Dance's dance floor plays through here. */
+  input(): AudioNode | null {
+    return this.chain()?.input ?? null;
+  }
+
   /** The track playing (or about to). */
   get current() {
     return this.want;
