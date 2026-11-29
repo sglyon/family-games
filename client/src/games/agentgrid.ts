@@ -395,9 +395,11 @@ const cues = (prev: V | null, g: V, { onTv, me, state }: { onTv: boolean; me: P.
   if (me) {
     const myGiverTurn = g.phase === "clue" && giverFor(g, g.turn) === me.id;
     const wasMine = prev.phase === "clue" && giverFor(prev, prev.turn) === me.id;
-    if (myGiverTurn && !wasMine) out.push({ kind: "buzz", pattern: [100, 60, 100, 60, 300] });
-    if (g.phase === "guess" && prev.phase !== "guess" && g.turn === me.team && !g.isGiver) out.push({ kind: "buzz", pattern: [50] });
-    if (flipped && flipped.team === me.team && flipped.hit === "alarm") out.push({ kind: "buzz", pattern: [300, 100, 300] });
+    const newRound = g.round !== prev.round || (prev.phase === "gameOver" && g.phase === "clue");
+    if (myGiverTurn && !wasMine) out.push({ kind: "phone", cue: "turn" });
+    else if (newRound && g.isGiver) out.push({ kind: "phone", cue: "secret" }); // the key just arrived
+    if (g.phase === "guess" && prev.phase !== "guess" && g.turn === me.team && !g.isGiver) out.push({ kind: "phone", cue: "nudge" });
+    if (flipped && flipped.team === me.team) out.push({ kind: "phone", cue: flipped.hit === "mine" ? "yay" : "oops" });
   }
   return out;
 };
