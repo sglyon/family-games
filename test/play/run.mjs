@@ -1,7 +1,7 @@
 // Optional end-to-end playthroughs: every game played to game over in real browsers, a TV plus
 // phones (one carrying guests), with reconnects and secret-leak checks. Not part of `npm test`.
 //
-//   npm run e2e:play -- [base] [--browser=chromium|webkit|all] [--tv=ipad|desktop] [--jobs=3] [game ids...]
+//   npm run e2e:play -- [base] [--browser=chromium|webkit|all] [--tv=ipad|desktop] [--jobs=3] [--latency=ms] [game ids...]
 //
 // base defaults to http://localhost:8787 (start `npm run dev` first). WebKit is what iPhones and
 // iPads run; install it once with `npx playwright install webkit` (macOS runs it natively).
@@ -10,13 +10,21 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { Harness } from "./harness.mjs";
+import { latencyProxy } from "./latency.mjs";
 
 const pw = createRequire(import.meta.url)("playwright");
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const flag = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.split("=")[1] ?? d;
 const pos = args.filter((a) => !a.startsWith("--"));
-const base = pos.find((a) => /^https?:/.test(a)) ?? "http://localhost:8787";
+let base = pos.find((a) => /^https?:/.test(a)) ?? "http://localhost:8787";
+// --latency=120: put a slow network (120ms each way, plus jitter) between the browsers and the server
+const latency = Number(flag("latency", 0));
+let proxy = null;
+if (latency) {
+  proxy = await latencyProxy(base, 0, latency);
+  base = `http://localhost:${proxy.address().port}`;
+}
 const only = pos.filter((a) => !/^https?:/.test(a));
 const browsers = flag("browser", "chromium") === "all" ? ["chromium", "webkit"] : flag("browser", "chromium").split(",");
 const tvKind = flag("tv", "ipad");
@@ -65,6 +73,7 @@ for (const bName of browsers) {
   await browser.close();
 }
 
+proxy?.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} playthroughs passed`);
 for (const r of failed) console.log(`  ✗ ${r.b} ${r.id}: ${r.err.split("\n")[0]}`);

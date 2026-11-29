@@ -64,6 +64,7 @@ export const Model = Schema.Struct({
   teach: Schema.NullOr(Schema.Struct({ id: Schema.String, line: Schema.Number })), // "Teach me to play": game and spoken line
   rules: Schema.NullOr(Schema.String), // how-to-play overlay: a game id, "*" for the list, null when shut
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
+  arms: Schema.Number, // counts arming taps, so an older tap's timer can't disarm a newer one
   motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]), // tilt sensor access (Thinking Cap)
 });
 export type Model = typeof Model.Type;
@@ -105,7 +106,7 @@ export const Message = defineMessageUnion({
   Tilted: { dir: Schema.Literals(["down", "up"]) },
   AnsweredMotion: { motion: Schema.Literals(["unknown", "ask", "granted", "denied", "none"]) },
   ClickedConfirm: { key: Schema.String, act: P.ClientMsg },
-  ElapsedConfirm: { key: Schema.String },
+  ElapsedConfirm: { key: Schema.String, n: Schema.Number },
   PickedGame: { id: Schema.String },
   SetOpt: { key: Schema.String, value: P.OptValue },
   OpenedPlayerMenu: { pid: Schema.String },
@@ -262,9 +263,9 @@ const HideToast = Command.define("HideToast", {
   execute: ({ id }) => After("toast")(2600, Message.HidToast({ id })),
 });
 const Disarm = Command.define("Disarm", {
-  args: { key: Schema.String },
+  args: { key: Schema.String, n: Schema.Number },
   messages: [Message.ElapsedConfirm],
-  execute: ({ key }) => After("confirm")(2500, Message.ElapsedConfirm({ key })),
+  execute: ({ key, n }) => After("confirm")(2500, Message.ElapsedConfirm({ key, n })),
 });
 export const Beep = Command.define("Beep", {
   args: { freq: Schema.Number, dur: Schema.Number, wave: Schema.String, vol: Schema.Number },
@@ -361,7 +362,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
-    pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, motion: f.motion,
+    pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
   };
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
@@ -518,8 +519,8 @@ export const update = (model: Model, message: Message): Ret =>
     ClickedConfirm: ({ key, act }) =>
       model.armed === key
         ? { model: modifyFields(model, { armed: () => null }), commands: [send(act)] }
-        : { model: modifyFields(model, { armed: () => key }), commands: [Disarm({ key })] },
-    ElapsedConfirm: ({ key }) => ({ model: modifyFields(model, { armed: (a) => (a === key ? null : a) }) }),
+        : { model: modifyFields(model, { armed: () => key, arms: (n) => n + 1 }), commands: [Disarm({ key, n: model.arms + 1 })] },
+    ElapsedConfirm: ({ key, n }) => ({ model: modifyFields(model, { armed: (a) => (a === key && n === model.arms ? null : a) }) }),
     PickedGame: ({ id }) => ({ model: modifyFields(model, { pickedGame: () => id, opts: () => ({}) }) }),
     SetOpt: ({ key, value }) => ({ model: modifyFields(model, { opts: (o) => ({ ...o, [key]: value }) }) }),
     OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
