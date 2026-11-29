@@ -24,6 +24,7 @@ import { SecretLocAct, SecretLocView } from "./games/secretloc/protocol";
 import { StoryChainAct, StoryChainView } from "./games/storychain/protocol";
 import { MindDialAct, MindDialView } from "./games/minddial/protocol";
 import { AgentGridAct, AgentGridView } from "./games/agentgrid/protocol";
+import { PhotoHuntAct, PhotoHuntView } from "./games/photohunt/protocol";
 
 // ---------- server -> client ----------
 
@@ -69,9 +70,9 @@ export const RoomView = Schema.Struct({
 export type RoomView = typeof RoomView.Type;
 
 /** Every game's per-viewer state, told apart by `kind` (the game id). */
-export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, MindDialView]);
+export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, MindDialView, PhotoHuntView]);
 export type GameView = typeof GameView.Type;
-export type { NameGameView, CharadesView, MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, MindDialView };
+export type { NameGameView, CharadesView, MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView, HotColdView, FictionaryView, TwentyQView, RankItView, StoryChainView, WordChainView, SimonView, EmojiView, SecretLocView, AgentGridView, MindDialView, PhotoHuntView };
 export type { NameGamePhase } from "./games/namegame/protocol";
 export type { CharadesCat, CharadesOpts, CharadesPhase } from "./games/charades/protocol";
 
@@ -111,9 +112,9 @@ const act = <S extends "room" | "game", A extends string, F extends Schema.Struc
 
 
 /** Every in-game action any game understands. A game refuses the ones that aren't its own. */
-export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, MindDialAct]);
+export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, MindDialAct, PhotoHuntAct]);
 export type GameAct = typeof GameAct.Type;
-export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, MindDialAct };
+export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct, HotColdAct, FictionaryAct, TwentyQAct, RankItAct, StoryChainAct, WordChainAct, SimonAct, EmojiAct, SecretLocAct, AgentGridAct, MindDialAct, PhotoHuntAct };
 
 export const RoomAct = Schema.Union([
   act("room", "setTeams", { n: Schema.Number }),

@@ -12,6 +12,7 @@ import { turnPings } from "./push/turns";
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
 const MAX_PLAYERS = 40;
 const MAX_GUESTS_PER_PHONE = 8;
+const BLOB = "blob:"; // storage key prefix for game blobs (photos)
 
 /** pid is the phone's owner; seat is who it is playing as (the owner, or one of their guests).
  *  hidden: the page is in the background (the socket can outlive that for a while). */
@@ -181,6 +182,7 @@ export class Room extends DurableObject<Env> {
     }
     const g = this.game();
     if (g) g.tick(this.roomCtx(), s.game);
+    this.sweepBlobs();
     await this.save();
     await this.schedule();
     this.broadcast();
@@ -381,7 +383,35 @@ export class Room extends DurableObject<Env> {
       playersOnTeam: (t) => s.order.map((id) => s.players[id]).filter((p) => p && p.team === t),
       activeTeams: () => [...Array(s.teamCount).keys()].filter((t) => s.order.some((id) => s.players[id]?.team === t)),
       connected: (pid) => conn.has(pid),
+      blobs: { put: (bytes, type) => this.putBlob(bytes, type) },
     };
+  }
+
+  // ---- blobs: photos a game keeps beside its state (see BlobStore in types.ts) ----
+  putBlob(bytes: Uint8Array, type: string): string {
+    const s = this.state!;
+    const id = token();
+    s.blobs = [...(s.blobs ?? []), id];
+    this.ctx.storage.put(BLOB + id, { type, bytes }).catch((e) => console.error("blob put", e));
+    return id;
+  }
+
+  /** Delete every stored blob the running game doesn't list any more (all of them between games). */
+  sweepBlobs() {
+    const s = this.state;
+    if (!s?.blobs?.length) return;
+    const g = this.game();
+    const live = new Set(g?.blobs?.(s.game) ?? []);
+    const dead = s.blobs.filter((id) => !live.has(id));
+    if (!dead.length) return;
+    s.blobs = s.blobs.filter((id) => live.has(id));
+    this.ctx.storage.delete(dead.map((id) => BLOB + id)).catch((e) => console.error("blob delete", e));
+  }
+
+  /** RPC from the Worker: a blob the running game still uses, for a screen in this room. */
+  async blob(id: string): Promise<{ type: string; bytes: Uint8Array } | null> {
+    if (!this.state?.blobs?.includes(id)) return null;
+    return (await this.ctx.storage.get<{ type: string; bytes: Uint8Array }>(BLOB + id)) ?? null;
   }
 
   smallestTeam(): number {
@@ -405,6 +435,7 @@ export class Room extends DurableObject<Env> {
     const s = this.state;
     if (!s) return;
     s.lastActivity = Date.now();
+    this.sweepBlobs();
     await this.save();
     await this.schedule();
   }

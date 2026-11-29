@@ -25,6 +25,8 @@ import { question } from "./wouldyou/view";
 import { SL_LINES, placeLine } from "./secretloc";
 import { ALL_CARDS } from "../../../src/games/minddial/cards";
 import { BET_LINE, RING, cardLine } from "./minddial";
+import { CHALLENGES } from "../../../src/games/photohunt/challenges";
+import { PH_LINES } from "./photohunt/view";
 
 const MOONLIGHT = [
   "Look at your secret card. Don't show anyone!",
@@ -55,5 +57,6 @@ export const voiceLines = (): Record<string, string[]> => {
     secretloc: [...Object.values(SL_LINES), ...PLACES.flatMap((p) => [placeLine(p.name, "agents"), placeLine(p.name, "spies", 1), placeLine(p.name, "spies", 2)])],
     agentgrid: [...Object.values(HIT_LINES), ...Object.values(AG_LINES), ...TEAM_PRESETS.flatMap((t) => [theirsLine(t.name), foundLine(t.name), wonLine(t.name)])],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
+    photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
   };
 };

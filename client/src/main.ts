@@ -20,6 +20,8 @@ import { hush, narrator } from "./narrator";
 import { rulesFor } from "../../src/games/howto";
 import { teachScript } from "../../src/kit/howto";
 import * as Pwa from "./pwa";
+import * as FoldkitFile from "foldkit/file";
+import { PHOTO_BUSY, shrinkPhoto } from "./games/photohunt/camera";
 
 // ---------- MODEL ----------
 
@@ -157,6 +159,10 @@ export const Message = defineMessageUnion({
   FlushedLive: {},
   ClickedSpeak: { text: Schema.String }, // read something aloud on this device now
   GotDoodleMessage: { message: Doodle.Message },
+  // Photo Hunt: the camera handed back a photo; it is shrunk on the phone, then sent as a game act
+  PickedPhoto: { files: Schema.Array(FoldkitFile.File) },
+  ShrankPhoto: { jpeg: Schema.String },
+  FailedPhoto: { why: Schema.String },
   ChangedMusicLevel: { level: Schema.Number },
   ClickedMusicToggle: {},
   UnlockedAudio: {},
@@ -322,6 +328,15 @@ const SpeakScript = Command.define("SpeakScript", {
   args: { lines: Schema.Array(Schema.Struct({ text: Schema.String, at: Schema.Number })), offset: Schema.Number },
   messages: [Message.Completed],
   execute: ({ lines, offset }) => speakScript(lines, offset).pipe(Effect.as(Message.Completed())),
+});
+const ShrinkPhoto = Command.define("ShrinkPhoto", {
+  args: { file: FoldkitFile.File },
+  messages: [Message.ShrankPhoto, Message.FailedPhoto],
+  execute: ({ file }) =>
+    Effect.tryPromise(() => shrinkPhoto(file)).pipe(
+      Effect.map((jpeg) => Message.ShrankPhoto({ jpeg })),
+      Effect.catch(() => Effect.succeed(Message.FailedPhoto({ why: "That photo didn't work. Try again!" }))),
+    ),
 });
 const Speak = Command.define("Speak", {
   args: { text: Schema.String },
@@ -707,6 +722,15 @@ export const update = (model: Model, message: Message): Ret =>
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
     GotDoodleMessage: ({ message }) => foldDoodle(model, message),
+    PickedPhoto: ({ files }) =>
+      files[0]
+        ? { model: modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "1" }) }), commands: [ShrinkPhoto({ file: files[0] })] }
+        : { model },
+    ShrankPhoto: ({ jpeg }) => ({
+      model: modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "" }) }),
+      commands: [send({ t: "act", scope: "game", a: "phSnap", jpeg })],
+    }),
+    FailedPhoto: ({ why }) => withToast(modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "" }) }), why),
     ChangedMusicLevel: ({ level }) => {
       const music = { level: Math.max(0, Math.min(1, level)), muted: level <= 0 };
       return { model: modifyFields(model, { music: () => music }), commands: [SaveMusic(music)] };

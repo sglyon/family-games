@@ -15,6 +15,8 @@ export interface FakeRoom {
   readonly guests?: Readonly<Record<string, string>>;
 }
 
+let blobCount = 0;
+
 export const fakeRoom = (r: FakeRoom): RoomCtx => {
   const order = Object.keys(r.players);
   const players: Record<string, Player> = Object.fromEntries(
@@ -34,6 +36,7 @@ export const fakeRoom = (r: FakeRoom): RoomCtx => {
     playersOnTeam: (t) => order.map((id) => players[id]).filter((p) => p.team === t),
     activeTeams: () => [...Array(teamCount).keys()].filter((t) => order.some((id) => players[id].team === t)),
     connected: (pid) => !asleep.has(owner(pid)),
+    blobs: { put: () => `blob${++blobCount}` },
   };
 };
 
