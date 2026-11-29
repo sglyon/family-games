@@ -6,6 +6,7 @@
 // browser's own speech. Other audio (background music) can listen with `onSpeaking` to duck.
 import { Duration, Effect } from "effect";
 import { liveVoiceUrl } from "../../src/kit/howto";
+import { serverUrl } from "./native";
 
 export interface Line {
   readonly text: string;
@@ -92,9 +93,9 @@ const getBlob = (url: string): Promise<string | null> => {
 };
 const sources = (line: Line): string[] => {
   const out: string[] = [];
-  if (line.recorded) out.push(line.recorded);
+  if (line.recorded) out.push(serverUrl(line.recorded));
   const room = roomCode();
-  if (room && line.text.trim()) out.push(liveVoiceUrl(room, line.text));
+  if (room && line.text.trim()) out.push(serverUrl(liveVoiceUrl(room, line.text)));
   return out;
 };
 

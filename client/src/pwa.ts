@@ -15,6 +15,8 @@ export interface PushSubJson {
   readonly keys: { readonly p256dh: string; readonly auth: string };
 }
 
+import { isNative, serverUrl } from "./native";
+
 const nav = () => (typeof navigator === "undefined" ? null : navigator);
 
 export const isIos = (): boolean => {
@@ -25,6 +27,7 @@ export const isIos = (): boolean => {
 };
 
 export const isStandalone = (): boolean => {
+  if (isNative()) return true; // the iOS app is already "installed"
   try {
     return matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
   } catch {
@@ -108,7 +111,7 @@ const fromB64url = (s: string) => {
 
 const serverKey = async (): Promise<string | null> => {
   try {
-    const r = await fetch("/api/push/key");
+    const r = await fetch(serverUrl("/api/push/key"));
     return r.ok ? ((await r.json()) as { key: string }).key : null;
   } catch {
     return null;
