@@ -54,6 +54,9 @@ export const Model = Schema.Struct({
   joinName: Schema.String,
   joinAvatar: Schema.String,
   inputs: Schema.Record(Schema.String, Schema.String), // text fields in game screens, by key
+  // a phone carrying guests keeps each seat's half-typed fields apart: switching seats stashes
+  // the current seat's inputs here and brings back the new seat's
+  stash: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
@@ -357,7 +360,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   let model: Model = {
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
-    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, doodle: Doodle.init,
+    toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodle: Doodle.init,
     pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, motion: f.motion,
   };
   if (route._tag === "Host") {
@@ -436,7 +439,11 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
     }
     case "state": {
       const menuGone = m.menuPid !== null && !msg.room.players.some((p) => p.id === m.menuPid);
+      const was = m.server?.device?.seat, seat = msg.device?.seat;
+      const swapped = was !== undefined && seat !== undefined && was !== seat;
       const model = modifyFields(m, {
+        inputs: (i) => (swapped ? { ...(m.stash[seat] ?? {}) } : i),
+        stash: (st) => (swapped ? { ...st, [was]: { ...m.inputs } } : st),
         server: () => msg,
         offset: () => msg.now - at,
         now: () => msg.now,
