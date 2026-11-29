@@ -334,7 +334,12 @@ const cues = (prev: V | null, g: V, { onTv }: { onTv: boolean }): Cue[] => {
     if (into("show")) out.push({ kind: "say", text: PH_LINES.show });
     if (into("vote")) out.push({ kind: "say", text: PH_LINES.vote });
     if (into("results") && !g.photos.length) out.push({ kind: "say", text: PH_LINES.none });
-  } else if ((fresh && prev) || into("vote")) out.push({ kind: "buzz", pattern: [120, 80, 120] });
+  } else if (prev) {
+    if (fresh || into("vote")) out.push({ kind: "phone", cue: "nudge" });
+    else if (g.phase === "hunt" && g.me.photo !== null && g.me.photo !== prev.me.photo) out.push({ kind: "phone", cue: "lockIn" });
+    else if (g.phase === "vote" && g.me.vote !== null && g.me.vote !== prev.me.vote) out.push({ kind: "phone", cue: "lockIn" });
+    else if (into("results") && g.photos.some((c) => c.mine && c.best)) out.push({ kind: "phone", cue: "yay" });
+  }
   return out;
 };
 

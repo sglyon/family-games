@@ -728,7 +728,7 @@ export const update = (model: Model, message: Message): Ret =>
         : { model },
     ShrankPhoto: ({ jpeg }) => ({
       model: modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "" }) }),
-      commands: [send({ t: "act", scope: "game", a: "phSnap", jpeg }), Buzz({ pattern: [20] })],
+      commands: [send({ t: "act", scope: "game", a: "phSnap", jpeg })],
     }),
     FailedPhoto: ({ why }) => withToast(modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "" }) }), why),
     ChangedMusicLevel: ({ level }) => {
