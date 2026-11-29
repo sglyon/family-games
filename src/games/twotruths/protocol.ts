@@ -46,7 +46,7 @@ export type TwoTruthsView = typeof TwoTruthsView.Type;
 
 export const TwoTruthsAct = Schema.Union([
   gameAct("submitSet", { statements: Schema.Array(Schema.String), lie: Schema.Number }),
-  gameAct("unsubmit"),
+  gameAct("takeBackSet"),
   gameAct("startTelling"),
   gameAct("voteLie", { choice: Schema.Number }),
   gameAct("revealNow"),

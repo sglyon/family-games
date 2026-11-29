@@ -44,6 +44,12 @@ const pid = (p) => p.welcome.pid;
 const lieOf = {};
 const lieText = (i) => `P${i} rode a dragon`;
 
+// take a set back and hand it in again
+phones[0].act("submitSet", { statements: ["a", "b", "c"], lie: 0 });
+await phones[0].until((s) => s.game.me.entry !== null);
+phones[0].act("takeBackSet");
+await phones[0].until((s) => s.game.me.entry === null);
+assert(true, "a phone can take its set back");
 phones.forEach((p, i) => {
   const lie = i % 3;
   const st = [`P${i} has a cat`, `P${i} likes soup`, `P${i} can whistle`];

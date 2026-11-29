@@ -72,7 +72,7 @@ export const TwoTruths: GameModule<TwoTruthsState, TwoTruthsAct> = {
     const g = s.game;
     switch (msg.a) {
       case "submitSet": s.game = D.submit(g, who.player(), msg.statements, msg.lie, e); return;
-      case "unsubmit": s.game = D.unsubmit(g, who.player()); return;
+      case "takeBackSet": s.game = D.unsubmit(g, who.player()); return;
       case "voteLie": s.game = D.vote(g, who.player(), msg.choice, e); return;
       case "startTelling": who.controllerOnly(); s.game = D.startTelling(g, e); return;
       case "revealNow": who.controllerOnly(); s.game = D.revealNow(g); return;

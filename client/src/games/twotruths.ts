@@ -185,7 +185,7 @@ export const phone = (m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html
           say(h, "Done! Shh…", `Waiting for ${plural(g.writers.length - g.written.length, "more player")}.`),
           h.div([h.Class("tt-cards phone")], e.statements.map((t, k) => card(h, k, t, { mine: k === e.lie, cls: "small" }))),
         ],
-        [btn(h, "plain block", G({ a: "unsubmit" }), "Change mine", "undo")],
+        [btn(h, "plain block", G({ a: "takeBackSet" }), "Change mine", "undo")],
       ];
     }
     case "vote": {

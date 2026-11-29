@@ -8,9 +8,11 @@ import { ThinkingCapAct, ThinkingCapView } from "./games/thinkingcap/protocol";
 import { FamilyGameAct, FamilyGameView } from "./games/familygame/schema";
 import { TriviaAct, TriviaView } from "./games/trivia/schema";
 import { OddOneOutAct, OddOneOutView } from "./games/oddoneout/protocol";
+import { WouldYouAct, WouldYouView } from "./games/wouldyou/protocol";
 import { NameGameAct, NameGameView } from "./games/namegame/protocol";
 import { CharadesAct, CharadesView } from "./games/charades/protocol";
 import { TwoTruthsAct, TwoTruthsView } from "./games/twotruths/protocol";
+import { CategoriesAct, CategoriesView } from "./games/categories/protocol";
 
 // ---------- server -> client ----------
 
@@ -54,9 +56,9 @@ export const RoomView = Schema.Struct({
 export type RoomView = typeof RoomView.Type;
 
 /** Every game's per-viewer state, told apart by `kind` (the game id). */
-export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, TwoTruthsView]);
+export const GameView = Schema.Union([NameGameView, CharadesView, ThinkingCapView, MoonlightView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView]);
 export type GameView = typeof GameView.Type;
-export type { NameGameView, CharadesView, MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, TwoTruthsView };
+export type { NameGameView, CharadesView, MoonlightView, ThinkingCapView, FamilyGameView, TriviaView, DoodleView, OddOneOutView, WouldYouView, CategoriesView, TwoTruthsView };
 export type { NameGamePhase } from "./games/namegame/protocol";
 export type { CharadesCat, CharadesOpts, CharadesPhase } from "./games/charades/protocol";
 
@@ -96,9 +98,9 @@ export const RoomAct = Schema.Union([
 export type RoomAct = typeof RoomAct.Type;
 
 /** Every in-game action any game understands. A game refuses the ones that aren't its own. */
-export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, TwoTruthsAct]);
+export const GameAct = Schema.Union([NameGameAct, CharadesAct, ThinkingCapAct, MoonlightAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct]);
 export type GameAct = typeof GameAct.Type;
-export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, TwoTruthsAct };
+export type { NameGameAct, CharadesAct, MoonlightAct, ThinkingCapAct, FamilyGameAct, TriviaAct, DoodleAct, OddOneOutAct, WouldYouAct, CategoriesAct, TwoTruthsAct };
 
 export const ClientMsg = Schema.Union([RoomAct, GameAct]);
 export type ClientMsg = typeof ClientMsg.Type;
