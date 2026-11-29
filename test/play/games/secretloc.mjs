@@ -2,7 +2,9 @@
 // TV never gets a card. Round 1 an agent calls a vote on the spy, round 2 the spy names the place,
 // round 3 time runs out and the last vote finds the spy.
 const ROUNDS = 3;
-const pick = (page, scope, name) => page.locator(`${scope} button`).filter({ has: page.locator(".nm", { hasText: new RegExp(`^(${name}|Tap again!)$`) }) });
+// a two-tap button reads "Tap again!" between the taps, so match either
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const pick = (page, scope, name) => page.locator(`${scope} button`).filter({ has: page.locator(".nm", { hasText: new RegExp(`^(${esc(name)}|Tap again!)$`) }) });
 export default {
   id: "secretloc",
   async play(h) {
@@ -52,7 +54,7 @@ export default {
       } else if (r === 2) {
         const page = await h.as(spy);
         await page.getByText("🕵️ I know the place!").click();
-        const b = page.locator(".sl-guess button").filter({ hasText: place.name });
+        const b = pick(page, ".sl-guess", place.name);
         await b.click();
         await b.click();
         const rv = await h.untilTv((x) => x.phase === "reveal", 8000, "the spy's guess");

@@ -7,6 +7,8 @@ export default {
   async play(h) {
     await h.start("Family Bingo", { Cards: "🔢 Numbers", "Card size": "5×5", "To win": "Line", Rounds: ROUNDS, Calls: "By tap", "Auto dots for all": "No", "Read aloud": "No" });
     const carriers = [...new Set(h.players.map((p) => p.screen))];
+    // a "Call next" tap can land while a BINGO! is being checked; the game says so and waits
+    h.allowRefusal(/Checking a BINGO/);
     const cardSel = (page, pid) => page.locator(`.bgo-card[aria-label="${h.nameOf(pid)} card"]`);
     for (let r = 1; r <= ROUNDS; r++) {
       await h.untilTv((x) => x.phase === "ready" && x.round === r, 15_000);
