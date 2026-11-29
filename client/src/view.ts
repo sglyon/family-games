@@ -112,7 +112,7 @@ const qr = (h: H, url: string): Html => {
   const q = qrcode(0, "M");
   q.addData(url);
   q.make();
-  return h.div([h.Class("qr"), h.InnerHTML(q.createSvgTag({ cellSize: 6, margin: 0, scalable: true })), h.AriaLabel(`QR code for ${url}`)], []);
+  return h.div([h.Key("qr"), h.Class("qr"), h.InnerHTML(q.createSvgTag({ cellSize: 6, margin: 0, scalable: true })), h.AriaLabel(`QR code for ${url}`)], []);
 };
 
 const tvView = (m: Model, h: H, s: P.State): Html => {
