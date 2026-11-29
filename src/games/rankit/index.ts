@@ -61,7 +61,7 @@ export const RankIt: GameModule<RankItState, RankItAct> = {
     const who = askerOf(ctx, actor);
     const g = s.game;
     switch (msg.a) {
-      case "rkTap": s.game = D.tap(g, who.player(), msg.item, present(ctx), ctx.now); return;
+      case "rkTap": s.game = D.tap(g, who.player(), msg.item, present(ctx), ctx.now, msg.put); return;
       case "rkClear": s.game = D.clear(g, who.player(), present(ctx), ctx.now); return;
       case "rkLock": s.game = D.lock(g, who.player(), present(ctx), ctx.now); return;
       case "rkShow": who.controllerOnly(); s.game = D.reveal(g); return;

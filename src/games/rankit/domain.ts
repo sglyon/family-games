@@ -194,10 +194,14 @@ function edit(g: RankIt, pid: string, order: Order, present: Present, now: numbe
 }
 
 /** Tap an item: it takes the next spot, or, if already placed, comes back off (later ones move up). */
-export function tap(g: RankIt, pid: string, item: number, present: Present, now: number): RankIt {
+/** `put`: true from the tray (only ever adds), false from a spot (only ever takes off). A tap that
+ *  crossed an earlier one on a slow network then does nothing, instead of undoing it. */
+export function tap(g: RankIt, pid: string, item: number, present: Present, now: number, put?: boolean): RankIt {
   if (!Number.isInteger(item) || item < 0 || item >= g.items.length) refuse("That's not on the list");
   const d = draftOf(g, pid);
-  return edit(g, pid, d.includes(item) ? d.filter((i) => i !== item) : [...d, item], present, now);
+  const has = d.includes(item);
+  if (put === has) return g;
+  return edit(g, pid, has ? d.filter((i) => i !== item) : [...d, item], present, now);
 }
 
 /** Start over. */
