@@ -21,6 +21,7 @@ import { SimonUi } from "./simon";
 import { AgentGridUi } from "./agentgrid";
 import { HotPotatoUi } from "./hotpotato";
 import { MindDialUi } from "./minddial";
+import { PhotoHuntUi } from "./photohunt/view";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
@@ -100,6 +101,7 @@ export const GAME_UIS: GameUis = {
   agentgrid: AgentGridUi,
   hotpotato: HotPotatoUi,
   minddial: MindDialUi,
+  photohunt: PhotoHuntUi,
 };
 
 /** The UI for a server game view, typed to that view. */
