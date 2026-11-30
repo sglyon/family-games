@@ -24,28 +24,33 @@ export default {
       await h.tap(guesser, "Start");
       await h.view(guesser, (x) => x.phase === "turn" && x.card);
       await guesser.screen.page.waitForTimeout(3300); // "on your forehead" countdown
-      const mate = h.players.find((p) => p !== guesser && p.screen !== guesser.screen && h.tv.state.room.players.find((x) => x.id === p.pid).team === g.teamTurn);
+      // a teammate on another phone judges; with none (only a guest on the guesser's own phone),
+      // the guesser taps the buttons on their own phone's face
+      const mate = h.players.find((p) => p !== guesser && p.screen !== guesser.screen && h.tv.state.room.players.find((x) => x.id === p.pid).team === g.teamTurn) ?? guesser;
+      // a tap only counts for the card it was made on: wait until the judge's phone shows a card
+      // nobody has marked yet (a slow phone still shows the last one for a moment)
+      const fresh = (x) => x.canJudge && x.card && !(h.tvg.marks ?? []).some((m) => m.word === x.card.word);
       const card1 = guesser.screen.game.card;
       h.guard(card1.word, h.players.map((p) => p.name), "the card", { when: (x) => x.marks?.some((m) => m.word === card1.word) || x.phase !== "turn" });
       h.ok(h.tvg.card === null, `turn ${turn + 1}: every phone has "${card1.word}", the TV doesn't`);
       await gesture(guesser.screen.page, 175);
-      const scored = await h.untilTv((x) => x.marks.length === 1, 3000).catch(() => null);
+      const scored = await h.untilTv((x) => x.marks.length === 1, 3000).catch((e) => { if (h.failure) throw e; return null; });
       if (!scored) {
         h.ok(true, "this browser ignores fake tilts; the teammate taps instead");
-        await h.view(mate, (x) => x.canJudge && x.card);
+        await h.view(mate, fresh);
         await h.tap(mate, "Got it");
       }
       await h.untilTv((x) => x.marks.length === 1 && x.marks[0].verdict === "got");
       h.ok(true, `turn ${turn + 1}: got "${card1.word}"`);
       const card2 = (await h.view(guesser, (x) => x.card && x.card.word !== card1.word)).card;
       await gesture(guesser.screen.page, 5);
-      const passed = await h.untilTv((x) => x.marks.length === 2, 3000).catch(() => null);
-      if (!passed) { await h.view(mate, (x) => x.card?.word === card2.word); await h.tap(mate, "Pass"); }
+      const passed = await h.untilTv((x) => x.marks.length === 2, 3000).catch((e) => { if (h.failure) throw e; return null; });
+      if (!passed) { await h.view(mate, (x) => fresh(x) && x.card.word === card2.word); await h.tap(mate, "Pass"); }
       await h.untilTv((x) => x.marks.length === 2 && x.marks[1].verdict === "pass");
       {
-        await h.view(mate, (x) => x.canJudge && x.card);
+        await h.view(mate, fresh);
         await h.tap(mate, "Got it");
-        await h.untilTv((x) => x.marks.length === 3);
+        await h.untilTv((x) => x.marks.length === 3, 12_000, `${mate.name}'s Got it`);
         h.ok(true, `turn ${turn + 1}: ${mate.name} (teammate) tapped Got it`);
       }
       if (turn === 0) await h.midgame({ reload: h.players.find((p) => p.screen !== guesser.screen && !p.guest) });

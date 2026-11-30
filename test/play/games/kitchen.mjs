@@ -151,7 +151,9 @@ export default {
       const v = await h.view(pl, (x) => x.phase === "over");
       const won = (role[pl.pid] === "cook") === (w.side === "cooks");
       const page = pl.screen.page;
-      h.ok(await page.getByText(won ? "You won!" : "Good game!").count() > 0 && v.me.role === role[pl.pid], `${pl.name}'s phone says ${won ? "You won!" : "Good game!"}`);
+      // the frame can land a beat before the screen redraws (or a shared phone switches seat)
+      const shown = await page.getByText(won ? "You won!" : "Good game!").first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+      h.ok(shown && v.me.role === role[pl.pid], `${pl.name}'s phone says ${won ? "You won!" : "Good game!"}`);
     }
   },
 };
