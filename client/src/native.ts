@@ -5,6 +5,7 @@
 type Plugins = {
   Haptics?: { impact(o: { style: "LIGHT" | "MEDIUM" | "HEAVY" }): Promise<void> };
   KeepAwake?: { keepAwake(): Promise<void> };
+  Share?: { share(o: { title?: string; text?: string; url?: string }): Promise<unknown> };
   PushNotifications?: {
     checkPermissions(): Promise<{ receive: string }>;
     requestPermissions(): Promise<{ receive: string }>;
@@ -12,6 +13,7 @@ type Plugins = {
     unregister(): Promise<void>;
     addListener(e: "registration", f: (t: { value: string }) => void): Promise<{ remove(): Promise<void> }>;
     addListener(e: "registrationError", f: (err: unknown) => void): Promise<{ remove(): Promise<void> }>;
+    addListener(e: "pushNotificationActionPerformed", f: (a: { notification?: { data?: { url?: unknown } } }) => void): Promise<{ remove(): Promise<void> }>;
   };
 };
 const cap = (): { isNativePlatform?: () => boolean; Plugins?: Plugins } | undefined =>
@@ -45,3 +47,11 @@ export const watchRail = () => {
   set();
   addEventListener("resize", set);
 };
+
+/** Tapping a turn alert opens its room (the push carries the room's path as `url`). Capacitor holds a
+ *  tap that launched the app until this listener is added, so it covers cold starts too. */
+export const openTappedPushes = () =>
+  void nativePlugin("PushNotifications")?.addListener("pushNotificationActionPerformed", (a) => {
+    const url = a.notification?.data?.url;
+    if (typeof url === "string" && /^\/[A-Za-z]{4}$/.test(url) && url !== location.pathname) location.assign(url);
+  });

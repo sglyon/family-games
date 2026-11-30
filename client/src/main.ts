@@ -172,6 +172,8 @@ export const Message = defineMessageUnion({
   ClickedMusicToggle: {},
   UnlockedAudio: {},
   ClickedHome: {},
+  ClickedLeave: {},
+  ClickedInvite: {},
   FailedSend: {},
   Completed: {},
   HidToast: { id: Schema.Number },
@@ -305,6 +307,24 @@ const Navigate = Command.define("Navigate", {
   args: { path: Schema.String },
   messages: [Message.Completed],
   execute: ({ path }) => Effect.sync(() => (location.assign(path), Message.Completed())),
+});
+/** Leaving is just going home (the seat stays, so the same code gets you back in); iOS shows the confirm natively. */
+const LeaveRoom = Command.define("LeaveRoom", {
+  messages: [Message.Completed],
+  execute: Effect.sync(() => (window.confirm("Leave this room? You can come back with the same code.") && location.assign("/"), Message.Completed())),
+});
+/** The system share sheet (Messages, AirDrop…) with the room's join link. */
+const Invite = Command.define("Invite", {
+  args: { code: Schema.String, origin: Schema.String },
+  messages: [Message.Completed],
+  execute: ({ code, origin }) =>
+    Effect.promise(() => {
+      const o = { title: "Game Night", text: `Join our Game Night! Room ${code}`, url: `${origin}/${code}` };
+      // the app uses the native sheet: WKWebView's navigator.share needs a tap still in progress
+      return (nativePlugin("Share")?.share(o) ?? navigator.share(o)).catch(() => {});
+    }).pipe(
+      Effect.as(Message.Completed()),
+    ),
 });
 const CreateRoom = Command.define("CreateRoom", {
   messages: [Message.CreatedRoom, Message.FailedCreateRoom],
@@ -764,6 +784,8 @@ export const update = (model: Model, message: Message): Ret =>
         ? { model: modifyFields(model, { live: () => null }), commands: [send(model.live), FlushLive()] }
         : { model: modifyFields(model, { liveBusy: () => false }) },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
+    ClickedLeave: () => ({ model, commands: [LeaveRoom()] }),
+    ClickedInvite: () => (model.route._tag === "Landing" || model.route._tag === "Rules" ? { model } : { model, commands: [Invite({ code: model.route.code, origin: model.origin })] }),
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
