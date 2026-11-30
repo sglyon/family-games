@@ -2187,7 +2187,7 @@ button.ctg-chip:active { transform: translateY(4px); }
   border: .5px solid rgba(59, 35, 20, .22); box-shadow: 0 4px 14px rgba(59, 35, 20, .16); }
 .nav-back .i { width: 26px; height: 26px; stroke-width: 2.6; translate: -1px 0; }
 .nav-back:active { scale: .92; opacity: .7; }
-/* a right-hand status rail (iPhone Duo, landscape): the button joins it, under the clock */
+/* iPhone Duo: the status bar is a right-hand column, so the button joins it under the clock */
 :root[data-rail] .nav-back { left: auto; top: calc(env(safe-area-inset-top) + 124px); right: max(12px, calc((env(safe-area-inset-right) - 52px) / 2)); }
 .rules-page.has-back { padding-top: calc(72px + env(safe-area-inset-top)); }
 :root[data-rail="column"] .nav-back { top: calc(env(safe-area-inset-top) + 176px); }
