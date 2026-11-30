@@ -221,7 +221,11 @@ class Pipe {
     ws.addEventListener("message", (e) => {
       if (Clock.serverClock.take(String(e.data), Date.now())) return; // a clock sync reply
       const m = P.decodeServerMsg(String(e.data));
-      if (Option.isSome(m)) this.emit({ kind: "msg", msg: m.value, at: Date.now() });
+      if (Option.isSome(m)) {
+        this.emit({ kind: "msg", msg: m.value, at: Date.now() });
+        // a pong comes from the runtime while the room sleeps: answering it would wake the room
+        if (m.value.t !== "pong") Clock.resync(ws);
+      }
     });
     ws.addEventListener("close", (e) => close(e.code, e.reason));
   }
