@@ -11,7 +11,13 @@ import { cleanSub, send as sendPush, type VapidKeys } from "./push/webpush";
 import { turnPings } from "./push/turns";
 import { cleanApns, sendApns, type ApnsKeys } from "./push/apns";
 
+// Idle rooms hibernate: sockets use the Hibernation API (acceptWebSocket, attachments for per-socket
+// state), keep-alive pings are answered by the runtime without waking the room, and nothing here
+// runs a JS timer. The only wake-ups an untouched room gets are its alarm. A room nobody has acted
+// in for ROOM_TTL_MS (TV left on overnight included: pings don't count) is closed and wiped.
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
+/** A game alarm that is still due right after the game ticked is stuck; retry it this much later. */
+const STALE_ALARM_RETRY_MS = 30_000;
 const MAX_PLAYERS = 40;
 const MAX_GUESTS_PER_PHONE = 8;
 const BLOB = "blob:"; // storage key prefix for game blobs (photos)
@@ -87,14 +93,15 @@ export class Room extends DurableObject<Env> {
     return this.state !== null;
   }
 
-  private voiceWindow = { start: 0, used: 0 };
-  /** May this room have one more new line spoken? Counts against an hourly cap. */
+  /** May this room have one more new line spoken? Counts against an hourly cap. The count is
+   *  stored, since the room's memory goes whenever it hibernates. */
   async voiceTicket(): Promise<boolean> {
     if (!this.state) return false;
-    const now = Date.now(), w = this.voiceWindow;
-    if (now - w.start > 3600_000) { w.start = now; w.used = 0; }
+    const now = Date.now();
+    let w = (await this.ctx.storage.get<{ start: number; used: number }>("voice")) ?? { start: 0, used: 0 };
+    if (now - w.start > 3600_000) w = { start: now, used: 0 };
     if (w.used >= VOICE_PER_HOUR) return false;
-    w.used++;
+    await this.ctx.storage.put("voice", { start: w.start, used: w.used + 1 });
     return true;
   }
 
@@ -177,7 +184,10 @@ export class Room extends DurableObject<Env> {
     this.broadcast();
   }
 
-  async webSocketClose(ws: WebSocket) {
+  async webSocketClose(ws: WebSocket, code: number, reason: string) {
+    // complete the close handshake (our compatibility date predates the runtime doing it for us);
+    // 1005/1006 are not codes a close frame may carry
+    try { ws.close(code === 1005 || code === 1006 ? 1000 : code, reason); } catch { /* already closed */ }
     this.broadcast(ws);
   }
 
@@ -195,10 +205,15 @@ export class Room extends DurableObject<Env> {
       return;
     }
     const g = this.game();
-    if (g) g.tick(this.roomCtx(), s.game);
+    // A late alarm can find several deadlines due in a row: let the game catch up on each.
+    for (let i = 0; g && i < 5; i++) {
+      g.tick(this.roomCtx(), s.game);
+      const next = g.nextAlarm(s.game);
+      if (next === null || next > Date.now()) break;
+    }
     this.sweepBlobs();
     await this.save();
-    await this.schedule();
+    await this.schedule(true);
     this.broadcast();
   }
 
@@ -454,10 +469,18 @@ export class Room extends DurableObject<Env> {
     await this.schedule();
   }
 
-  async schedule() {
+  /** Set the room's one alarm: the game's next deadline, else the idle expiry. `stale` is a game
+   *  deadline the alarm just fired for and the game would not act on; it is retried later instead of
+   *  at once, so a stuck deadline can't spin the alarm and keep the room from sleeping. */
+  async schedule(stale = false) {
     const s = this.state!;
     const g = this.game();
-    const gameAt = g ? g.nextAlarm(s.game) : null;
+    let gameAt = g ? g.nextAlarm(s.game) : null;
+    const now = Date.now();
+    if (stale && gameAt !== null && gameAt <= now) {
+      console.warn(`room ${s.code}: ${s.gameId} alarm still due after tick; retrying in ${STALE_ALARM_RETRY_MS / 1000}s`);
+      gameAt = now + STALE_ALARM_RETRY_MS;
+    }
     const expireAt = s.lastActivity + ROOM_TTL_MS + 1000;
     await this.ctx.storage.setAlarm(gameAt ? Math.min(gameAt, expireAt) : expireAt);
   }
