@@ -27,3 +27,19 @@ export const SERVER: string =
 
 /** A root-relative server path as a full URL (other URLs pass through). */
 export const serverUrl = (path: string) => (path.startsWith("/") ? SERVER + path : path);
+
+/** Marks <html data-rail> when the status bar sits in a right-hand column (iPhone Duo, or any
+ *  landscape screen), so floating buttons line up under it instead of in the top-left corner. */
+export const watchRail = () => {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;padding-right:env(safe-area-inset-right)";
+  document.body.append(probe);
+  const set = () => {
+    // "column": a reserved right inset (Duo closed), where the camera and clock sit taller
+    const rail = parseFloat(getComputedStyle(probe).paddingRight) > 0 ? "column" : innerWidth > innerHeight ? "edge" : null;
+    if (rail) document.documentElement.dataset.rail = rail;
+    else delete document.documentElement.dataset.rail;
+  };
+  set();
+  addEventListener("resize", set);
+};
