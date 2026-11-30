@@ -34,7 +34,21 @@ const hush = () => {
   try { speechSynthesis.speak = (u) => setTimeout(() => u.onend?.(new Event("end")), 50); } catch {}
   try { HTMLMediaElement.prototype.play = function () { return Promise.reject(new Error("muted in tests")); }; } catch {}
 };
-const quiet = async (ctx) => { await ctx.addInitScript(hush); return ctx; };
+// diagnostics: count page loads and log when the How to play overlay leaves the page
+const watch = () => {
+  try { sessionStorage.fgLoads = String(Number(sessionStorage.fgLoads || 0) + 1); } catch {}
+  window.__fg = [];
+  addEventListener("DOMContentLoaded", () => {
+    new MutationObserver((ms) => {
+      for (const m of ms) for (const n of m.removedNodes)
+        if (n.nodeType === 1 && (n.matches?.(".rules-scrim") || n.querySelector?.(".rules-scrim")))
+          window.__fg.push(`${Math.round(performance.now())}ms rules overlay removed; pill=${!!document.querySelector(".update-pill")} conn=${!!document.querySelector(".conn")}`);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+};
+const quiet = async (ctx) => { await ctx.addInitScript(hush); await ctx.addInitScript(watch); return ctx; };
+/** What a page can tell us after a failure. */
+export const diag = (page) => page.evaluate(() => ({ loads: sessionStorage.fgLoads, log: window.__fg, url: location.href, text: document.body.innerText.slice(0, 400) }));
 
 export const gamePicker = (tv) => tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio");
 
