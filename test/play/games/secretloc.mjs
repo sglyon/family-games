@@ -5,6 +5,9 @@ const ROUNDS = 3;
 // a two-tap button reads "Tap again!" between the taps, so match either
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const pick = (page, scope, name) => page.locator(`${scope} button`).filter({ has: page.locator(".nm", { hasText: new RegExp(`^(${esc(name)}|Tap again!)$`) }) });
+// the grid on screen, not the folded "Call a vote" one: a slow phone can still be drawing the
+// screen when the locator resolves, and a button inside a closed <details> never becomes visible
+const OPEN_GRID = ".sl-pick:not(details .sl-pick)";
 export default {
   id: "secretloc",
   async play(h) {
@@ -30,7 +33,7 @@ export default {
         const to = h.players.find((p) => p !== asker && p.pid !== h.tvg.lastAsker);
         const page = await h.as(asker);
         await h.view(asker, (x) => x.phase === "ask" && x.asker === asker.pid);
-        await pick(page, ".sl-pick", to.name).first().click();
+        await pick(page, OPEN_GRID, to.name).click();
         await h.untilTv((x) => x.asked > asked, 8000, `${asker.name}'s question`);
         if (r === 2 && q === 0) await h.midgame();
       }
@@ -66,7 +69,7 @@ export default {
           const target = pl === spy ? agents[0] : spy;
           const page = await h.as(pl);
           await h.view(pl, (x) => x.phase === "lastVote");
-          await pick(page, ".sl-pick", target.name).first().click();
+          await pick(page, OPEN_GRID, target.name).click();
           await h.until(() => pl.screen.game.me.lastVote === target.pid || pl.screen.game.phase !== "lastVote", 8000, `${pl.name}'s vote`);
         }
         const rv = await h.advance((x) => x.phase === "reveal", "Count the votes");
