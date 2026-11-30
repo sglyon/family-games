@@ -6,7 +6,14 @@ import type * as P from "../../src/protocol";
 import { uiFor, uiForId } from "./games";
 import { Message, R, confirm, roomAct, type Model } from "./main";
 import { rulesBtn, rulesOverlay, rulesPage, teachView } from "./howto";
-import { btn, hat, icon, plural, say, seg, tag, teamOf } from "./ui";
+import { backButton, btn, hat, icon, plural, say, seg, tag, teamOf } from "./ui";
+import { isNative } from "./native";
+
+/** The iOS app (no browser chrome) gets its own way out of a room. */
+const leaveBtn = (h: H): Html => (isNative() ? backButton(h, "Leave the room", { msg: Message.ClickedLeave() }, true) : null);
+/** The system share sheet, where there is one (the iOS app, phones, Safari). */
+const inviteBtn = (h: H, cls: string): Html =>
+  isNative() || (typeof navigator !== "undefined" && "share" in navigator) ? btn(h, cls, Message.ClickedInvite(), "Invite", "share") : null;
 import { guestPanel, seatBar, seatNudge } from "./guests";
 
 type H = HtmlBuilder<Message>;
@@ -89,7 +96,7 @@ const joinView = (m: Model, h: H, code: string): Html =>
       h.form(
         [h.Class("phone"), h.OnSubmit(Message.SubmittedJoin())],
         [
-          h.div([h.Class("phone-top")], [h.span([h.Class("teamchip")], ["Room"]), codeLetters(h, code)]),
+          h.div([h.Class("phone-top")], [isNative() ? backButton(h, "Back to Game Night", { href: "/" }, true) : null, h.span([h.Class("teamchip")], ["Room"]), codeLetters(h, code)]),
           h.div(
             [h.Class("phone-main")],
             [
@@ -135,6 +142,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
       h.div(
         [h.Class("tv-top")],
         [
+          leaveBtn(h),
           h.div([h.Class("tv-brand")], [hat(h, null, "56px"), "Game Night"]),
           inGame ? h.div([h.Class("tv-join")], [h.span([], ["Join at ", h.b([], [m.host])]), codeLetters(h, r.code)]) : musicPanel(m, h),
         ],
@@ -216,6 +224,7 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
           qr(h, `${m.origin}/${r.code}`),
           h.p([h.Class("url")], ["or go to ", h.b([], [m.host])]),
           codeLetters(h, r.code),
+          inviteBtn(h, "plain sm"),
         ],
       ),
       h.div(
@@ -323,6 +332,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
         [h.Class("phone")],
         [
           h.div([h.Class("phone-top")], [
+            leaveBtn(h),
             tag(h, me, s.room),
             g && uiFor(g).teamless ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name]),
             musicToggle(m, h, "phone-sound"),
@@ -344,6 +354,7 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
     h.div([h.Class("big-pic in")], [me.avatar]),
     say(h, "You're in!", "Look at the big screen.", "h1"),
     h.p([h.Class("count-note")], [`${plural(s.room.players.length, "player")} here`]),
+    inviteBtn(h, "plain sm"),
     guestPanel(m, h, s),
     turnAlerts(m, h),
   ],

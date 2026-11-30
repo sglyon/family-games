@@ -2186,9 +2186,12 @@ button.ctg-chip:active { transform: translateY(4px); }
   background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: saturate(1.8) blur(18px); -webkit-backdrop-filter: saturate(1.8) blur(18px);
   border: .5px solid rgba(59, 35, 20, .22); box-shadow: 0 4px 14px rgba(59, 35, 20, .16); }
 .nav-back .i { width: 26px; height: 26px; stroke-width: 2.6; translate: -1px 0; }
+:root:not([data-rail]) .nav-back.inline { position: relative; inset: auto; flex: none; width: 44px; height: 44px; box-shadow: none; }
 .nav-back:active { scale: .92; opacity: .7; }
 /* iPhone Duo: the status bar is a right-hand column, so the button joins it under the clock */
-:root[data-rail] .nav-back { left: auto; top: calc(env(safe-area-inset-top) + 124px); right: max(12px, calc((env(safe-area-inset-right) - 52px) / 2)); }
+:root[data-rail] .nav-back { position: fixed; left: auto; top: calc(env(safe-area-inset-top) + 124px); right: max(12px, calc((env(safe-area-inset-right) - 52px) / 2)); }
+/* on the Duo the TV's back button floats out of .tv-top into the rail: lift .tv-top over its sibling .tv-main */
+:root[data-rail] .tv-screen > .tv-top { z-index: 2; }
 .rules-page.has-back { padding-top: calc(72px + env(safe-area-inset-top)); }
 :root[data-rail="column"] .nav-back { top: calc(env(safe-area-inset-top) + 176px); }
 :root[data-rail] .rules-page.has-back { padding-top: calc(20px + env(safe-area-inset-top)); padding-right: max(76px, env(safe-area-inset-right)); }

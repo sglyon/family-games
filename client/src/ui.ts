@@ -293,3 +293,10 @@ export const whosIn = (h: H, room: P.RoomView, seated: ReadonlyArray<string>, do
       );
     }),
   );
+
+/** The iOS app's back button (it has no browser chrome): a round glass chevron. `inline` sits in a
+ *  screen's own top row; otherwise it floats top left. On the Duo both join the right-hand rail. */
+export const backButton = (h: H, label: string, go: { href: string } | { msg: Message }, inline = false): Html =>
+  "href" in go
+    ? h.a([h.Class(`nav-back${inline ? " inline" : ""}`), h.Href(go.href), h.AriaLabel(label)], [icon(h, "back")])
+    : h.button([h.Class(`nav-back${inline ? " inline" : ""}`), h.Type("button"), h.OnClick(go.msg), h.AriaLabel(label)], [icon(h, "back")]);
