@@ -163,14 +163,19 @@ npm run voices:warm [-- --dry]                     # pre-speak fixed deck + Teac
 npm run deploy         # wrangler deploy
 ```
 
-Deploying: the worker lives in Spencer's personal Cloudflare account, pinned by `account_id` in
-`wrangler.jsonc`, so a Wrangler logged into another account fails instead of deploying elsewhere.
-On a machine whose default Wrangler login is a work account, keep that login and bind a personal
-auth profile to this folder (and any worktree of it) once:
+Deploying your own copy: `npm run deploy` creates the worker (plus its Durable Object and the
+`family-games-voice` R2 bucket binding, see wrangler.jsonc) in whatever Cloudflare account Wrangler
+is logged into. No account is pinned in the repo, so a fork deploys to its own account.
+
+If you use more than one Cloudflare account, keep your usual login as Wrangler's default and bind
+a named auth profile to this folder (and any worktree of it) once:
 
 ```sh
-npx wrangler auth create personal                        # browser login with the personal account
-npx wrangler auth activate personal ~/src/family-games   # every wrangler command here now uses it
+npx wrangler auth create personal                        # browser login; pick the account for this app
+npx wrangler auth activate personal ~/src/family-games   # wrangler commands under this folder use it
 ```
+
+To also refuse deploys to any other account, put `CLOUDFLARE_ACCOUNT_ID=<your account id>` in a
+local `.env` (git-ignored; Wrangler reads it).
 
 `npm run build` writes `dist/` (minified worker + client as text modules) for direct API uploads.
