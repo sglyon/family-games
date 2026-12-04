@@ -1,0 +1,23 @@
+{
+  "name": "family-games-infra",
+  "private": true,
+  "type": "module",
+  "description": "Deploys Game Night to Cloudflare with Alchemy (alchemy.run). Its own package because Alchemy needs effect 4.2 while the app (Foldkit) is on 4.1.",
+  "scripts": {
+    "build": "cd .. && node build.mjs",
+    "plan": "npm run build && alchemy plan --profile ${ALCHEMY_PROFILE:-family-games}",
+    "deploy": "npm run build && alchemy deploy --profile ${ALCHEMY_PROFILE:-family-games}",
+    "destroy": "alchemy destroy --profile ${ALCHEMY_PROFILE:-family-games}",
+    "typecheck": "tsc -p .",
+    "dev": "npm run build && ALCHEMY_STATE=local alchemy dev"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@cloudflare/workers-types": "^5.20261127.1",
+    "@effect/platform-node": "~4.2.0",
+    "@types/node": "^26.6.11",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "~4.2.0",
+    "typescript": "^7.0.2"
+  }
+}

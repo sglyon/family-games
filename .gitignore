@@ -5,3 +5,4 @@ dist
 build
 .impeccable/live/
 .env
+.alchemy

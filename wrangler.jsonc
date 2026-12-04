@@ -1,3 +1,5 @@
+// Local dev only (`npm run dev`) plus the `npm run deploy:wrangler` escape hatch. Deploys go
+// through Alchemy: infra/alchemy.run.ts declares the same bindings; keep the two in step.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "family-games",
