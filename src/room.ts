@@ -168,13 +168,12 @@ export class Room extends DurableObject<Env> {
       if (g) g.tick(this.roomCtx(), s.game);
       if (json.value.scope === "game") {
         if (!g) throw new Refusal("No game running");
+        // not one of this game's actions: drop it (but still save and send what tick() changed)
         const act = g.decodeAct(json.value);
-        if (Option.isNone(act)) return; // not one of this game's actions: drop it
-        g.action(this.roomCtx(), s.game, actor, act.value);
+        if (Option.isSome(act)) g.action(this.roomCtx(), s.game, actor, act.value);
       } else {
         const act = decodeRoomAct(json.value);
-        if (Option.isNone(act)) return;
-        this.roomAction(actor, act.value, ws, att);
+        if (Option.isSome(act)) this.roomAction(actor, act.value, ws, att);
       }
     } catch (e) {
       if (e instanceof Refusal) ws.send(JSON.stringify({ t: "error", msg: e.message }));
@@ -188,10 +187,25 @@ export class Room extends DurableObject<Env> {
     // complete the close handshake (our compatibility date predates the runtime doing it for us);
     // 1005/1006 are not codes a close frame may carry
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code, reason); } catch { /* already closed */ }
-    this.broadcast(ws);
+    await this.gone(ws);
   }
 
   async webSocketError(ws: WebSocket) {
+    await this.gone(ws);
+  }
+
+  /** A phone dropped off. The game may stop waiting on it (tick() sees who is still here), so
+   *  let it react, keep what it changed, and tell everyone. Not activity: the idle clock keeps running. */
+  async gone(ws: WebSocket) {
+    const s = this.state;
+    const g = this.game();
+    if (s && g) {
+      try {
+        g.tick(this.roomCtx(ws), s.game);
+        await this.save();
+        await this.schedule();
+      } catch (e) { console.error(e); }
+    }
     this.broadcast(ws);
   }
 
@@ -402,9 +416,9 @@ export class Room extends DurableObject<Env> {
     return set;
   }
 
-  roomCtx(): RoomCtx {
+  roomCtx(exclude?: WebSocket): RoomCtx {
     const s = this.state!;
-    const conn = this.connectedSet();
+    const conn = this.connectedSet(exclude);
     return {
       now: Date.now(),
       state: s,

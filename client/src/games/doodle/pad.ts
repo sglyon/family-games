@@ -76,7 +76,8 @@ const pathOf = (pts: ReadonlyArray<number>) => {
 
 /** The pad as a Sketch value, trimmed to fit the server's size limit. */
 export const toSketch = (m: Model): Sketch => {
-  const lines = m.live ? [...m.lines, m.live] : m.lines;
+  // the stroke still under the finger counts too: keep the sketch within MAX_STROKES
+  const lines = (m.live ? [...m.lines, m.live] : m.lines).slice(-MAX_STROKES);
   const strokes: Array<Sketch["strokes"][number]> = [];
   let size = 0;
   for (const l of lines) {
@@ -93,7 +94,8 @@ export const isBlank = (m: Model) => m.lines.length === 0 && !m.live;
 // ---------- VIEW ----------
 
 const shapesOf = (m: Model): Canvas.Shape[] => {
-  const lines = m.live ? [...m.lines, m.live] : m.lines;
+  // the stroke still under the finger counts too: keep the sketch within MAX_STROKES
+  const lines = (m.live ? [...m.lines, m.live] : m.lines).slice(-MAX_STROKES);
   return [
     Canvas.Rect({ x: 0, y: 0, width: SKETCH_SIZE, height: SKETCH_SIZE, fill: "#ffffff" }),
     ...lines.map((l) => {

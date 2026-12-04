@@ -253,6 +253,19 @@ export function tick(s: RelayState, c: Clock) {
   settle(s, c);
 }
 
+/** Every page still owed belongs to a player whose phone has gone (asleep, locked, out of
+ *  range): waiting on them could take forever, with "No timer" literally so. Start a last-call
+ *  clock instead, as if the host had tapped Hurry; tick() fills their pages when it runs out. */
+export function lastCall(s: RelayState, awake: (pid: string) => boolean, c: Clock) {
+  if (s.phase !== "play") return;
+  const owing = s.crews.flat().filter((pid) => taskOf(s, pid) !== null);
+  if (!owing.length || owing.some(awake)) return;
+  const at = c.now + HURRY_MS;
+  if (s.deadline !== null && s.deadline <= at) return;
+  s.deadline = at;
+  s.seq++;
+}
+
 export const stepMs = (s: RelayState): number | null => {
   const pace = PACES[s.opts.pace];
   return pace ? pace[kindOf(s.step)] * 1000 : null;
