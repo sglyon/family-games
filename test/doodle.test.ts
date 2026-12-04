@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option, Schema } from "effect";
 import { DoodleRelay, viewOf } from "../src/games/doodle/module";
-import { DoodleAct, DoodleView, type Sketch } from "../src/games/doodle/protocol";
+import { DoodleAct, DoodleView, MAX_STROKES, type Sketch } from "../src/games/doodle/protocol";
 import * as Relay from "../src/games/doodle/relay";
+import * as Pad from "../client/src/games/doodle/pad";
 import type { Actor, RoomCtx, RoomState } from "../src/types";
 
 const pids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
@@ -116,6 +117,63 @@ describe("timers", () => {
     expect(b.pages[1]).toMatchObject({ kind: "guess", auto: true, words: b.starter });
   });
 
+  it("7 players, two miss every page: each step still times out and every holder gets the next page", () => {
+    const s = Relay.newRelay(pids(7), opts({ pace: "quick" }));
+    for (const pid of s.crews.flat()) Relay.pickChoice(s, pid, 0, clock());
+    expect(s.crews.map((c) => c.length).sort()).toEqual([3, 4]);
+    const slow = new Set([s.crews[0][0], s.crews[1][1]]);
+    for (let step = 0; step < Relay.stepsOf(s); step++) {
+      expect(s).toMatchObject({ phase: "play", step });
+      const holders = s.crews.filter((c) => step < c.length).flat();
+      for (const pid of holders) {
+        const t = Relay.taskOf(s, pid);
+        expect(t?.kind, `${pid} has page ${step}`).toBe(Relay.kindOf(step));
+        if (slow.has(pid)) continue;
+        if (t!.kind === "sketch") Relay.submitSketch(s, pid, t!.book.id, t!.page, scribble, clock(s.deadline! - 1));
+        else Relay.submitGuess(s, pid, t!.book.id, t!.page, { text: `guess by ${pid}` }, clock(s.deadline! - 1));
+      }
+      expect(s.step).toBe(step); // waiting on the slow two
+      Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS));
+    }
+    expect(s.phase).toBe("reveal");
+    for (const crew of s.crews) for (const owner of crew) expect(s.books[s.bookOf[owner]].pages).toHaveLength(crew.length);
+  });
+
+  it("with no timer, stops waiting once everyone still owing a page has dropped off", () => {
+    const s = Relay.newRelay(pids(7), opts({ pace: "off" }));
+    Relay.pickForEveryone(s, clock(0));
+    const [away, ...rest] = s.crews.flat();
+    for (const pid of rest) {
+      const t = Relay.taskOf(s, pid)!;
+      Relay.submitSketch(s, pid, t.book.id, t.page, scribble, clock(1_000));
+    }
+    Relay.lastCall(s, () => true, clock(2_000)); // their phone is still here: keep waiting
+    expect(s.deadline).toBeNull();
+    Relay.lastCall(s, (pid) => pid !== away, clock(2_000));
+    expect(s.deadline).toBe(2_000 + Relay.HURRY_MS);
+    Relay.lastCall(s, (pid) => pid !== away, clock(9_000)); // never pushes the clock back
+    expect(s.deadline).toBe(2_000 + Relay.HURRY_MS);
+    Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS));
+    expect(s.step).toBe(1);
+    expect(s.deadline).toBeNull(); // the next page waits again
+    expect(Relay.taskOf(s, away)?.kind).toBe("guess");
+  });
+
+  it("the module starts the last call on tick when the only player left to draw is offline", () => {
+    const players = pids(4);
+    const ctx = ctxFor(players, 1_000);
+    const s = DoodleRelay.start(ctx, { ...DoodleRelay.defaultOpts, pace: "off" });
+    Relay.pickForEveryone(s, clock());
+    const [away, ...rest] = s.crews.flat();
+    for (const pid of rest) {
+      const t = Relay.taskOf(s, pid)!;
+      Relay.submitSketch(s, pid, t.book.id, t.page, scribble, clock());
+    }
+    DoodleRelay.tick({ ...ctx, connected: (pid) => pid !== away }, s);
+    expect(s.deadline).toBe(1_000 + Relay.HURRY_MS);
+    expect(DoodleRelay.nextAlarm(s)).toBe(1_000 + Relay.HURRY_MS + Relay.GRACE_MS);
+  });
+
   it("hurry pulls the deadline in, even with no timer", () => {
     const s = Relay.newRelay(pids(3), opts({ pace: "off" }));
     Relay.pickForEveryone(s, clock(0));
@@ -207,6 +265,14 @@ describe("the module and the wire", () => {
     expect(tv.phase === "play" && tv.task).toBeNull();
     const phone = viewOf(ctx, s, { kind: "player", pid: "p2" });
     expect(phone.phase === "play" && phone.task?.kind).toBe("sketch");
+  });
+
+  it("a phone's hand-in stays within the stroke limit, even mid-stroke on a very busy pad", () => {
+    const line = (k: number) => ({ c: 0, w: 1, pts: [k % 400, 10, k % 400, 60] });
+    const pad = { ...Pad.empty, lines: Array.from({ length: MAX_STROKES }, (_, k) => line(k)), live: line(999) };
+    const sketch = Pad.toSketch(pad);
+    expect(sketch.strokes).toHaveLength(MAX_STROKES);
+    expect(Option.isSome(decodeAct({ t: "act", scope: "game", a: "submitSketch", book: "b", page: 0, sketch }))).toBe(true);
   });
 
   it("drops malformed sketches at the trust boundary", () => {

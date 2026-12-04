@@ -26,6 +26,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
 
   tick(ctx, s) {
     Relay.tick(s, ctx);
+    Relay.lastCall(s, rosterOf(ctx).connected, ctx);
   },
 
   waitingOn: (_ctx, s) => (s.phase === "pick" ? Object.values(s.books).filter((b) => !b.starter).map((b) => b.owner) : s.phase === "play" ? s.crews.flat().filter((p) => Relay.taskOf(s, p) !== null) : []),
