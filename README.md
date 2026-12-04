@@ -163,4 +163,30 @@ npm run voices:warm [-- --dry]                     # pre-speak fixed deck + Teac
 npm run deploy         # wrangler deploy
 ```
 
+Deploying your own copy: `npm run deploy` creates the worker (plus its Durable Object and the
+`family-games-voice` R2 bucket binding, see wrangler.jsonc) in whatever Cloudflare account Wrangler
+is logged into. No account is pinned in the repo, so a fork deploys to its own account. On a fresh
+account, create the voice bucket first, then deploy:
+
+```sh
+npx wrangler login
+npx wrangler r2 bucket create family-games-voice
+npm ci && npm run deploy
+```
+
+Optional secrets (the app works without them): `OPENAI_API_KEY` for on-demand narration (otherwise
+the recorded lines and the browser's voice), VAPID keys via `npm run push:keys` for turn alerts,
+and `APNS_KEY`/`APNS_KEY_ID`/`APNS_TEAM_ID` only for the iOS app.
+
+If you use more than one Cloudflare account, keep your usual login as Wrangler's default and bind
+a named auth profile to this folder (and any worktree of it) once:
+
+```sh
+npx wrangler auth create personal                        # browser login; pick the account for this app
+npx wrangler auth activate personal ~/src/family-games   # wrangler commands under this folder use it
+```
+
+To also refuse deploys to any other account, put `CLOUDFLARE_ACCOUNT_ID=<your account id>` in a
+local `.env` (git-ignored; Wrangler reads it).
+
 `npm run build` writes `dist/` (minified worker + client as text modules) for direct API uploads.
