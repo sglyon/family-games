@@ -160,33 +160,66 @@ npm run e2e:music      # render every background-music loop and sting in a brows
 npm run shots -- http://localhost:8787 [id ...]    # redo the how-to-play phone screenshots (public/rules/<id>/)
 npm run voices [-- id ...]                         # optional: record "Teach me" narration into the repo (OpenAI key needed)
 npm run voices:warm [-- --dry]                     # pre-speak fixed deck + Teach me lines through the deployed Worker
-npm run deploy         # wrangler deploy
+npm run deploy         # build, then deploy the live app (stage prod) with Alchemy; see below
 ```
 
-Deploying your own copy: `npm run deploy` creates the worker (plus its Durable Object and the
-`family-games-voice` R2 bucket binding, see wrangler.jsonc) in whatever Cloudflare account Wrangler
-is logged into. No account is pinned in the repo, so a fork deploys to its own account. On a fresh
-account, create the voice bucket first, then deploy:
+## Deploy
+
+Deploys go through [Alchemy](https://alchemy.run) (`infra/alchemy.run.ts`): the Worker, its `Room`
+Durable Object namespace and the voice R2 bucket are declared in TypeScript, and `npm run build`'s
+`dist/` bundle is uploaded as is. `infra/` is its own npm package (Alchemy needs `effect` 4.2, the
+app's Foldkit is on 4.1), so install it once with `npm run infra:install`.
 
 ```sh
-npx wrangler login
-npx wrangler r2 bucket create family-games-voice
-npm ci && npm run deploy
+npm run infra:install                # once per clone/worktree
+npm run deploy:plan                  # what a deploy to the live app would change; changes nothing in the app
+npm run deploy                       # deploy the live app (stage prod)
+npm --prefix infra run deploy        # your own throwaway copy, stage live_$USER (family-games-live_<you>)
+npm --prefix infra run destroy       # remove that copy (prod is protected: Alchemy refuses to delete it)
+npm run deploy:wrangler              # the old path, kept as an escape hatch
 ```
 
-Optional secrets (the app works without them): `OPENAI_API_KEY` for on-demand narration (otherwise
-the recorded lines and the browser's voice), VAPID keys via `npm run push:keys` for turn alerts,
-and `APNS_KEY`/`APNS_KEY_ID`/`APNS_TEAM_ID` only for the iOS app.
-
-If you use more than one Cloudflare account, keep your usual login as Wrangler's default and bind
-a named auth profile to this folder (and any worktree of it) once:
+**Which Cloudflare account.** Deploys use the Alchemy auth profile named `family-games` (override
+with `ALCHEMY_PROFILE`), never the machine's default login. A profile stores its account id, so a
+second Cloudflare account on the same machine (a work login, say) can't change where this deploys.
+The first deploy on a machine asks you to sign in and pick the account. To set it up ahead of time,
+or to check it:
 
 ```sh
-npx wrangler auth create personal                        # browser login; pick the account for this app
-npx wrangler auth activate personal ~/src/family-games   # wrangler commands under this folder use it
+cd infra && npx alchemy profile create family-games && npx alchemy profile edit --profile family-games
+cd infra && npx alchemy profile show --profile family-games
 ```
 
-To also refuse deploys to any other account, put `CLOUDFLARE_ACCOUNT_ID=<your account id>` in a
-local `.env` (git-ignored; Wrangler reads it).
+No account id is in the repo, so a fork deploys to whatever account its own `family-games` profile
+names. Deployment state lives in that account too (a small `alchemy-state-store` Worker that
+Alchemy creates on first use), so every machine that deploys with the same account shares it.
+`ALCHEMY_STATE=local` keeps state in `infra/.alchemy/` instead.
+
+**Stages.** `prod` keeps the names Wrangler used (`family-games`, `family-games-voice`). Any other
+stage gets its own Worker, Room namespace and bucket, suffixed with the stage name, so
+`--stage pr-12` is a full preview copy. The first deploy to prod over the Wrangler-made
+resources has to take them over explicitly: `npm run deploy -- --adopt` (once; see below).
+
+**Secrets** (all optional, the app works without them): `OPENAI_API_KEY` for on-demand narration
+(otherwise the recorded lines and the browser's voice), VAPID keys via `npm run push:keys` for turn
+alerts, and `APNS_KEY`/`APNS_KEY_ID`/`APNS_TEAM_ID` only for the iOS app. They are set on the
+Worker with `npx wrangler secret put <NAME>` (or the dashboard), not declared in the stack:
+Alchemy leaves secrets it didn't upload alone, so they survive every deploy, and a machine without
+them can't remove them.
+
+**Moving the live app from Wrangler to Alchemy (once).** Run on a machine logged in to the
+account that hosts the live app:
+
+1. `npm run infra:install`, then `npm run deploy:plan -- --adopt`. The first run creates the
+   account's `alchemy-state-store` Worker. Check the plan: `App` and `Voice` should be adopted and
+   updated in place, never replaced or deleted, and the `Room` namespace kept.
+2. `npm run deploy -- --adopt`. Rooms in play keep their state: the Durable Object namespace is the
+   same one (Alchemy declares every namespace the script already has).
+3. From then on, plain `npm run deploy`.
+
+**Local dev** stays on Wrangler (`npm run dev`, `wrangler.jsonc`, port 8787: the sims and browser
+tests use it). Keep the bindings in `wrangler.jsonc` and `infra/alchemy.run.ts` in step.
+`npm --prefix infra run dev` runs the deploy bundle locally in workerd (local state, no Cloudflare
+login), e.g. `npm run e2e:smoke -- http://localhost:1337` against it.
 
 `npm run build` writes `dist/` (minified worker + client as text modules) for direct API uploads.
