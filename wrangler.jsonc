@@ -1,6 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "family-games",
+  // Spencer's personal Cloudflare account. Pinned so a Wrangler logged into another account
+  // (work) refuses to deploy here instead of creating a second worker. Locally, bind the
+  // personal login to this folder: `npx wrangler auth create personal` then
+  // `npx wrangler auth activate personal .` (see README "Deploying").
+  "account_id": "006de7dd5ad77fecf1cc6f1c8bf13ef1",
   "main": "src/worker.ts",
   "build": { "command": "node build.mjs --client", "watch_dir": ["client", "src"] },
   "compatibility_date": "2025-09-01",

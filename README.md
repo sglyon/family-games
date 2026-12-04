@@ -163,4 +163,14 @@ npm run voices:warm [-- --dry]                     # pre-speak fixed deck + Teac
 npm run deploy         # wrangler deploy
 ```
 
+Deploying: the worker lives in Spencer's personal Cloudflare account, pinned by `account_id` in
+`wrangler.jsonc`, so a Wrangler logged into another account fails instead of deploying elsewhere.
+On a machine whose default Wrangler login is a work account, keep that login and bind a personal
+auth profile to this folder (and any worktree of it) once:
+
+```sh
+npx wrangler auth create personal                        # browser login with the personal account
+npx wrangler auth activate personal ~/src/family-games   # every wrangler command here now uses it
+```
+
 `npm run build` writes `dist/` (minified worker + client as text modules) for direct API uploads.
