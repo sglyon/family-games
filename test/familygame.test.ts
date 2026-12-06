@@ -33,8 +33,9 @@ const guessing = (guesser: string, who?: string[]) => {
   s = ok(s, D.Command.StartGuessing());
   return { ...s, guesser }; // pin who goes first for the scenario
 };
+/** `pid` asks `target` out loud; `target` says yes when `about` is really theirs. */
 const ask = (s: D.RoundState, pid: string, target: string, about: string) =>
-  ok(s, D.Command.AskPlayer({ pid, target, answer: idOf(s, about), turn: s.turn }));
+  ok(ok(s, D.Command.Ask({ pid, target })), D.Command.Confirm({ said: about === target, turn: s.turn }));
 
 describe("writing answers", () => {
   it("keeps one secret answer per player", () => {
@@ -69,9 +70,11 @@ describe("writing answers", () => {
 });
 
 describe("reading out", () => {
-  it("moves on to guessing by itself once every answer has been read", () => {
+  it("reads the whole list three times, then moves on to guessing by itself", () => {
     const s = ok(writeRound(), D.Command.StartReading(), env(0));
     const end = D.readingEndsAt(s)!;
+    expect(D.READ_PASSES).toBe(3);
+    expect(end).toBe(3 * D.passMs(4) - D.PASS_GAP_MS + 1200);
     expect(D.nextDueAt(s)).toBe(end);
     expect(D.due(s, env(end - 1))).toEqual([]);
     const g = D.evolveAll(s, D.due(s, env(end)));
@@ -79,11 +82,9 @@ describe("reading out", () => {
     expect(D.isHead(g, g.guesser!)).toBe(true);
   });
 
-  it("reading again during guessing keeps whose turn it is", () => {
+  it("can't be read again once guessing starts", () => {
     const s = guessing("ben");
-    const again = ok(s, D.Command.ReadAgain());
-    expect(again.phase).toBe("read");
-    expect(ok(again, D.Command.Continue()).guesser).toBe("ben");
+    expect(rejected(s, D.Command.StartReading())).toBe("Not now");
   });
 });
 
@@ -130,34 +131,48 @@ describe("guessing", () => {
     expect(s.families).toEqual({ ann: ["ben", "cal"] });
   });
 
-  it("counts a match when two people gave the same answer", () => {
-    let s = D.start(env(), { readAloud: false, pictures: false, deck: "mix" });
-    for (const [pid, text] of [["ann", "Pizza"], ["ben", "pizza!"], ["cal", "Soup"]])
-      s = ok(s, D.Command.SubmitAnswer({ pid, text }));
-    s = { ...ok(ok(s, D.Command.StartReading()), D.Command.StartGuessing()), guesser: "cal" };
-    s = ask(s, "cal", "ben", "ann"); // asked Ben about Ann's "Pizza": Ben said it too
-    expect(s.last?.correct).toBe(true);
-    expect(s.crossed).toEqual([idOf(s, "ben")]); // Ben's copy is crossed, Ann's is still open
+  it("a yes crosses the asked player's own answer; a no reveals nothing", () => {
+    let s = guessing("cal");
+    s = ask(s, "cal", "ben", "ann");
+    expect(s.last).toMatchObject({ correct: false, answer: null });
+    expect(s.crossed).toEqual([]);
+    s = ok(s, D.Command.Continue());
+    s = ask(s, "ben", "ann", "ann");
+    expect(s.last).toMatchObject({ correct: true, answer: idOf(s, "ann") });
+    expect(s.crossed).toEqual([idOf(s, "ann")]);
   });
 
-  it("refuses guesses that break the rules", () => {
+  it("the guesser can change who they're asking before they answer", () => {
     let s = guessing("ann");
-    const turn = s.turn;
-    const cmd = (pid: string, target: string, about: string) => D.Command.AskPlayer({ pid, target, answer: idOf(s, about), turn });
-    expect(rejected(s, cmd("ben", "cal", "cal"))).toBe("It's not your turn");
-    expect(rejected(s, cmd("ann", "ann", "ben"))).toBe("Pick someone else");
-    expect(rejected(s, cmd("ann", "ben", "ann"))).toBe("That one's yours!");
+    s = ok(s, D.Command.Ask({ pid: "ann", target: "ben" }));
+    expect(s.asking).toBe("ben");
+    s = ok(s, D.Command.Ask({ pid: "ann", target: null }));
+    expect(s.asking).toBeNull();
+    expect(rejected(s, D.Command.Confirm({ said: true, turn: s.turn }))).toBe("Nobody is being asked");
+  });
+
+  it("refuses asks that break the rules", () => {
+    let s = guessing("ann");
+    expect(rejected(s, D.Command.Ask({ pid: "ben", target: "cal" }))).toBe("It's not your turn");
+    expect(rejected(s, D.Command.Ask({ pid: "ann", target: "ann" }))).toBe("Pick someone else");
     s = ok(ask(s, "ann", "ben", "ben"), D.Command.Continue());
-    expect(rejected(s, D.Command.AskPlayer({ pid: "ann", target: "ben", answer: idOf(s, "cal"), turn: s.turn }))).toBe("They've already been caught");
-    expect(rejected(s, D.Command.AskPlayer({ pid: "ann", target: "cal", answer: idOf(s, "ben"), turn: s.turn }))).toBe("Pick an answer that's still open");
+    expect(rejected(s, D.Command.Ask({ pid: "ann", target: "ben" }))).toBe("They've already been caught");
   });
 
   it("ignores a stale double-tap from the last turn", () => {
-    let s = guessing("ann");
-    const tap = D.Command.AskPlayer({ pid: "ann", target: "ben", answer: idOf(s, "ben"), turn: s.turn });
+    let s = ok(guessing("ann"), D.Command.Ask({ pid: "ann", target: "ben" }));
+    const tap = D.Command.Confirm({ said: true, turn: s.turn });
     s = ok(ok(s, tap), D.Command.Continue());
+    s = ok(s, D.Command.Ask({ pid: "ann", target: "cal" }));
     const again = ok(s, tap);
     expect(again).toEqual(s);
+  });
+
+  it("forgets who was being asked when they leave", () => {
+    let s = ok(guessing("ann"), D.Command.Ask({ pid: "ann", target: "ben" }));
+    s = ok(s, D.Command.RemovePlayer({ pid: "ben" }));
+    expect(s.asking).toBeNull();
+    expect(s.guesser).toBe("ann");
   });
 
   it("the helper can pass the turn along when a phone is asleep", () => {
@@ -218,9 +233,9 @@ describe("rounds", () => {
       const me = s.guesser!;
       const others = D.heads(s).filter((h) => h !== me);
       const target = others[Math.floor(random() * others.length)];
-      const open = D.openAnswers(s).filter((id) => id !== s.answers[me].id);
-      const answer = open[Math.floor(random() * open.length)];
-      s = ok(ok(s, D.Command.AskPlayer({ pid: me, target, answer, turn: s.turn }), env(0, random)), D.Command.Continue());
+      const said = random() < 0.4;
+      s = ok(ok(s, D.Command.Ask({ pid: me, target }), env(0, random)), D.Command.Confirm({ said, turn: s.turn }), env(0, random));
+      s = ok(s, D.Command.Continue());
       // invariant: everyone seated is in exactly one family; only heads have open answers
       const everyone = Object.entries(s.families).flatMap(([h, ms]) => [h, ...ms]);
       expect([...everyone].sort()).toEqual([...players].sort());

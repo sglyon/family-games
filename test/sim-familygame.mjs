@@ -70,9 +70,15 @@ assert(players[2].errors.some((e) => /host or helper/.test(e)), "only the host o
 host.g("startReading");
 const r = await host.until((s) => s.game.phase === "read");
 assert(r.game.answers.length === N && r.game.answers.every((a) => a.by === null), "all answers shown, nobody's name on them");
-const readMs = N * r.game.readStepMs + 1500;
+assert(players.every((p) => p.state.game.answers.length === 0), "phones never get the list: only the TV reads it");
+const readMs = r.game.readPasses * (N * r.game.readStepMs + r.game.passGapMs) + 1500;
 await host.until((s) => s.game.phase === "guess", readMs + 3000);
+assert(r.game.readPasses === 3, "the list is read three times");
 assert(true, "reading finished on its own and guessing started");
+assert(host.state.game.answers.length === 0, "then the list is gone from the TV too");
+host.g("readAgain"); // gone from the game: dropped
+await sleep(150);
+assert(host.state.game.phase === "guess" && host.state.game.answers.length === 0, "there's no reading it again");
 
 // play it out: guessers mostly know the answer; sometimes they guess wrong on purpose
 let guesses = 0, right = 0, wrong = 0, kicked = false;
@@ -82,21 +88,30 @@ while (host.state.game.phase !== "roundOver" && guesses < 200) {
   const me = byPid()[g.guesser];
   const heads = g.families.map((f) => f.head).filter((h) => h !== g.guesser);
   const target = heads[guesses % heads.length];
-  const truth = g.answers.find((a) => a.text === said[target]);
-  const decoy = g.answers.find((a) => !a.by && a.text !== said[target] && a.text !== said[g.guesser]);
-  const pick = guesses % 3 === 1 && decoy ? decoy : truth;
-  me.g("pickAnswer", { answer: pick.id });
-  await host.until((s) => s.game.pick === pick.id);
-  if (guesses === 0) assert(players.every((p) => p.state.game.answers.filter((a) => a.by).length === 0), "no one sees who said what before a catch");
-  me.g("askPlayer", { target, answer: pick.id, turn: g.turn });
-  me.g("askPlayer", { target, answer: pick.id, turn: g.turn }); // double-tap is ignored
+  const truthy = guesses % 3 !== 1; // every third guess, the asked player says no
+  me.g("fgAsk", { target });
+  await host.until((s) => s.game.asking === target);
+  const asked = byPid()[target];
+  await asked.until((s) => s.game.askedAnswer !== null);
+  assert(asked.state.game.askedAnswer.text === said[target], `guess ${guesses + 1}: the asked phone shows its own answer`);
+  if (guesses === 0) {
+    assert(players.filter((p) => p !== asked).every((p) => p.state.game.askedAnswer === null), "no other phone sees it");
+    const bystander = players.find((p) => p !== asked && p !== me);
+    bystander.g("fgSaid", { said: true, turn: g.turn });
+    await sleep(100);
+    assert(bystander.errors.some((e) => /being asked/.test(e)), "a bystander can't answer for them");
+  }
+  asked.g("fgSaid", { said: truthy, turn: g.turn });
+  asked.g("fgSaid", { said: truthy, turn: g.turn }); // double-tap is ignored
   const rv = await host.until((s) => s.game.phase === "reveal" || s.game.phase === "roundOver");
   guesses++;
   if (rv.game.last.correct) right++; else wrong++;
-  assert(rv.game.last.correct === (pick === truth), `guess ${guesses}: ${rv.game.last.correct ? "caught" : "missed"}`);
+  assert(rv.game.last.correct === truthy, `guess ${guesses}: ${rv.game.last.correct ? "caught" : "missed"}`);
   if (rv.game.last.correct) {
-    assert(rv.game.answers.find((a) => a.id === pick.id).by === target, "the caught answer now shows who said it");
-  }
+    const shown = rv.game.answers.find((a) => a.id === rv.game.last.answer);
+    assert(shown?.by === target && shown.text === said[target], "the caught answer comes back, with who said it");
+    assert(rv.game.answers.every((a) => a.by), "and only caught answers are shown");
+  } else assert(rv.game.last.answer === null, "a miss reveals nothing");
   // mid-game: the helper removes a player who isn't a head (they were caught)
   if (!kicked && rv.game.last.correct && rv.game.families.length > 2) {
     const victim = rv.game.last.target;
@@ -115,6 +130,7 @@ const end = host.state.game;
 assert(end.phase === "roundOver", `round over after ${guesses} guesses (${right} right, ${wrong} wrong)`);
 assert(end.families.length === 1 && end.families[0].head === end.winner, "one family left, its head wins");
 assert(end.wins[end.winner] === 1, "winner gets a star");
+assert(end.answers.length === N - 1 && end.answers.every((a) => a.by), "the round's over: every answer is shown with who said it");
 assert(kicked, "removed a player mid-round");
 
 // TV refresh keeps everything

@@ -110,14 +110,26 @@ while (host.state.game.phase !== "roundOver" && guesses < 40) {
     }
     if (who !== momId) guestTurns++;
   }
-  // first guess: ask Ben about the wrong answer, so the turn goes to a guest. Then always right.
+  // first guess: Ben is asked and says no, so the turn goes to a guest. Then always right.
   const heads = g.families.map((f) => f.head).filter((h) => h !== who);
   const ben = idOf("Ben");
   const miss = guesses === 0 && who !== ben;
   const target = miss ? ben : heads[0];
-  const wrongText = Object.values(said).find((t) => t !== said.Ben && t !== said[answers[who]]);
-  const answer = g.answers.find((a) => a.text === (miss ? wrongText : said[answers[target]])).id;
-  phone.g("askPlayer", { target, answer, turn: g.turn });
+  phone.g("fgAsk", { target });
+  await host.until((s) => s.game.asking === target);
+  // the asked player answers from the phone that holds them (kids answer on Mom's phone)
+  const holder = target === dad.welcome.pid ? dad : mom;
+  const other = holder === mom ? dad : mom;
+  if (guesses === 0) {
+    const st = await holder.until((s) => s.game.askedAnswer !== null);
+    assert(st.game.askedAnswer.text === said[answers[target]], `the phone holding ${answers[target]} shows their own answer to check`);
+    assert(other.state.game.askedAnswer === null, "the other phone doesn't see it");
+    assert(host.state.game.answers.length === 0, "the answer list is gone once guessing starts");
+    other.g("fgSaid", { said: true, turn: g.turn });
+    await sleep(150);
+    assert(other.errors.some((e) => /being asked/.test(e)), "only the asked player's phone (or the host) can answer");
+  }
+  holder.g("fgSaid", { said: !miss, turn: g.turn });
   guesses++;
   await host.until((s) => s.game.turn > g.turn);
   host.g("continueReveal");
