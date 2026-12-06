@@ -135,7 +135,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const [main, controls, hint] = inGame ? uiFor(g).tv(m, h, s, g) : [tvLobby(m, h, s), [...lobbyHowTo(m, h, s), startBtn(m, h, s)], "Tap a player to move them, make them the helper, or remove them."];
+  const [main, controls, hint] = inGame ? uiFor(g).tv(m, h, s, g) : [tvLobby(m, h, s), [...lobbyHowTo(m, h, s), startBtn(m, h, s)], "Tap a player to move them or remove them. The ⭐ helper can run it all from their phone."];
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -195,23 +195,50 @@ const musicPanel = (m: Model, h: H): Html =>
     ],
   );
 
+/** The lobby's picked game (the room keeps it, so the TV and the helper agree) and its options. */
+const picked = (s: P.State) => {
+  const game = s.room.games.find((x) => x.id === s.room.pick.game) ?? s.room.games[0];
+  return { game, opts: { ...game.defaultOpts, ...(game.id === s.room.pick.game ? s.room.pick.opts : {}) } };
+};
+
 /** How to play the picked game: the sheet, or the narrated lesson. */
-const lobbyHowTo = (m: Model, h: H, s: P.State): Html[] => {
-  const game = s.room.games.find((x) => x.id === m.pickedGame) ?? s.room.games[0];
+const lobbyHowTo = (_m: Model, h: H, s: P.State): Html[] => {
+  const { game } = picked(s);
   return [rulesBtn(h, game.id, "plain sm"), btn(h, "plain sm", Message.ClickedTeach({ id: game.id }), "Teach me", "play")];
 };
 
-const startBtn = (m: Model, h: H, s: P.State): Html => {
-  const game = s.room.games.find((x) => x.id === m.pickedGame) ?? s.room.games[0];
+const startBtn = (_m: Model, h: H, s: P.State, cls = "go xl"): Html => {
+  const { game } = picked(s);
   const few = s.room.players.length < game.minPlayers;
-  return btn(h, "go xl", Message.ClickedStart(), few ? `Need ${game.minPlayers} players` : `Start ${game.title}`, "play", few);
+  return btn(h, cls, Message.ClickedStart(), few ? `Need ${game.minPlayers} players` : `Start ${game.title}`, "play", few);
+};
+
+/** The game picker: one card per game. */
+const gameCards = (h: H, s: P.State, cls = ""): Html => {
+  const { game } = picked(s);
+  return h.div(
+    [h.Class(`game-cards ${cls}`), h.Role("radiogroup"), h.AriaLabel("Pick a game")],
+    s.room.games.map((x) => {
+      const on = x.id === game.id;
+      return h.button(
+        [h.Type("button"), h.Class(`panel game-card ${on ? "on" : ""}`), h.Role("radio"), h.AriaChecked(on), h.OnClick(Message.PickedGame({ id: x.id }))],
+        [uiForId(x.id)?.piece(h, "46px") ?? null, h.b([], [x.title])],
+      );
+    }),
+  );
+};
+
+/** The picked game's blurb and options. */
+const optsPanel = (h: H, s: P.State, cls = ""): Html => {
+  const { game, opts } = picked(s);
+  const ui = uiForId(game.id);
+  const opt = (key: string) => (v: P.Opts[string]) => Message.SetOpt({ key, value: v });
+  return h.div([h.Class(`panel opts ${cls}`)], [h.p([h.Class("game-blurb")], [game.blurb]), ...(ui ? ui.lobbyOpts(h, opts, opt) : [])]);
 };
 
 const tvLobby = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
-  const game = r.games.find((x) => x.id === m.pickedGame) ?? r.games[0];
-  const o = { ...game.defaultOpts, ...m.opts };
-  const opt = (key: string) => (v: P.Opts[string]) => Message.SetOpt({ key, value: v });
+  const { game } = picked(s);
   const ui = uiForId(game.id);
   const teamless = ui?.teamless === true; // everyone plays alone
   return h.div(
@@ -268,22 +295,7 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
                   );
                 }),
               ),
-          h.div(
-            [h.Class("game-pick")],
-            [
-              h.div(
-                [h.Class("game-cards"), h.Role("radiogroup"), h.AriaLabel("Pick a game")],
-                r.games.map((x) => {
-                  const on = x.id === game.id;
-                  return h.button(
-                    [h.Type("button"), h.Class(`panel game-card ${on ? "on" : ""}`), h.Role("radio"), h.AriaChecked(on), h.OnClick(Message.PickedGame({ id: x.id }))],
-                    [uiForId(x.id)?.piece(h, "46px") ?? null, h.b([], [x.title])],
-                  );
-                }),
-              ),
-              h.div([h.Class("panel opts")], [h.p([h.Class("game-blurb")], [game.blurb]), ...(ui ? ui.lobbyOpts(h, o, opt) : [])]),
-            ],
-          ),
+          h.div([h.Class("game-pick")], [gameCards(h, s), optsPanel(h, s)]),
         ],
       ),
     ],
@@ -347,6 +359,8 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
           h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" && inGame && !editing ? helperBox(m, h, s, g) : null]),
         ],
       ),
+      // the helper's player menu (move, make helper, remove), the same one the TV has
+      s.controller ? menuView(m, h, s) : null,
     ],
   );
 };
@@ -390,14 +404,72 @@ const editView = (h: H, s: P.State, e: NonNullable<Model["editing"]>): [Html[], 
   ];
 };
 
+/** The ⭐ helper runs the night from their phone: everything the TV's own buttons do. */
 const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
-  // in the lobby the helper can start any game, with the options the TV last used for it
-  const b: Html[] = g
-    ? uiFor(g).helper(m, h, s, g)
-    : s.room.games.map((x) => btn(h, "go sm block", Message.ClickedStartGame({ id: x.id }), x.title, "play", s.room.players.length < x.minPlayers));
-  const shown = b.filter((x) => x !== null);
-  if (!shown.length) return null;
-  return h.div([h.Class("helper")], [h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper"]), ...shown]);
+  if (!g) return helperLobby(m, h, s);
+  const id = s.room.gameId ?? g.kind;
+  const own = uiFor(g).helper(m, h, s, g).filter((x) => x !== null);
+  return h.div([h.Class("helper")], [
+    h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper"]),
+    ...own,
+    h.div([h.Class("helper-tv")], [
+      ...tvButtons(h, s, id),
+      h.button(
+        [h.Class("btn plain sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))],
+        [icon(h, "door"), m.armed === "endGame" ? "Tap again to quit" : "Quit game"],
+      ),
+    ]),
+  ]);
+};
+
+/** Buttons that drive the TV: how to play, Teach me (with back / next / stop while it talks), sound. */
+const tvButtons = (h: H, s: P.State, id: string): Html[] => {
+  const tv = s.room.tv;
+  const T = (cmd: P.TvCmd) => R(cmd === "rules" || cmd === "teach" ? { a: "tv", cmd, game: id } : { a: "tv", cmd });
+  const teaching = tv.show === "teach";
+  const sound = tv.muted ? btn(h, "plain sm", T("unmute"), "TV sound on", "note") : btn(h, "plain sm", T("mute"), "TV sound off", "mute");
+  if (teaching)
+    return [
+      h.span([h.Class("helper-sub")], [icon(h, "tv"), "Teaching on the TV"]),
+      btn(h, "plain sm", T("back"), "Back", "back"),
+      btn(h, "go sm", T("next"), "Next", "play"),
+      btn(h, "stop sm", T("close"), "Stop", "stop"),
+      sound,
+    ];
+  return [
+    h.span([h.Class("helper-sub")], [icon(h, "tv"), "On the TV"]),
+    tv.show === "rules" && tv.showGame === id ? btn(h, "plain sm", T("close"), "Hide rules", "x") : btn(h, "plain sm", T("rules"), "Show rules", "book"),
+    btn(h, "plain sm", T("teach"), "Teach me", "talk"),
+    sound,
+  ];
+};
+
+/** The lobby on the helper's phone: pick the game and its options, teach it on the TV, sort the
+ *  teams, and start. The TV shows the same pick as it changes. */
+const helperLobby = (m: Model, h: H, s: P.State): Html => {
+  const r = s.room;
+  const { game } = picked(s);
+  const teamless = uiForId(game.id)?.teamless === true;
+  return h.div([h.Class("helper helper-lobby")], [
+    h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper. Run the night from here!"]),
+    // the long game list folds away under the picked game
+    h.details([h.Class("helper-pick")], [
+      h.summary([], [uiForId(game.id)?.piece(h, "40px") ?? null, h.span([h.Class("helper-pick-t")], [h.small([], ["Game"]), h.b([], [game.title])]), h.span([h.Class("helper-pick-c")], ["Change"])]),
+      gameCards(h, s, "helper-games"),
+    ]),
+    optsPanel(h, s, "helper-opts"),
+    startBtn(m, h, s, "go block helper-start"),
+    h.div([h.Class("helper-tv")], tvButtons(h, s, game.id)),
+    h.h3([h.Class("helper-h")], ["Players"]),
+    teamless
+      ? null
+      : h.div([h.Class("helper-teams")], [
+          seg(h, "Teams", [2, 3, 4], r.teamCount, (n) => R({ a: "setTeams", n: Number(n) })),
+          btn(h, "plain sm", R({ a: "shuffleTeams" }), "Shuffle", "shuffle"),
+        ]),
+    h.p([h.Class("helper-note")], ["Tap a player to move them, pass the helper star, or remove them."]),
+    h.div([h.Class("tags helper-players")], r.players.map((p) => tag(h, p, r, [h.OnClick(Message.OpenedPlayerMenu({ pid: p.id }))], "button"))),
+  ]);
 };
 
 

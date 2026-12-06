@@ -45,7 +45,9 @@
     "sim:hotpotato": "node test/sim-hotpotato.mjs",
     "sim:kitchen": "node test/sim-kitchen.mjs",
     "ios": "node build.mjs --ios && cap sync ios",
-    "e2e:idle": "node test/e2e-idle.mjs"
+    "e2e:idle": "node test/e2e-idle.mjs",
+    "e2e:helper": "node test/e2e-helper.mjs",
+    "sim:helper": "node test/sim-helper.mjs"
   },
   "keywords": [],
   "author": "",

@@ -60,6 +60,20 @@ export const GameInfo = Schema.Struct({
   defaultOpts: Opts,
 });
 
+/** What the TV was last told to do (`seq` counts commands), and what it is showing now. */
+export const TvCmd = Schema.Literals(["rules", "teach", "close", "next", "back", "mute", "unmute"]);
+export type TvCmd = typeof TvCmd.Type;
+export const TvView = Schema.Struct({
+  seq: Schema.Number,
+  cmd: Schema.NullOr(TvCmd),
+  from: Schema.Literals(["tv", "phone"]), // the TV's own reports aren't played back to it
+  game: Schema.NullOr(Schema.String),
+  show: Schema.NullOr(Schema.Literals(["rules", "teach"])),
+  showGame: Schema.NullOr(Schema.String),
+  muted: Schema.Boolean,
+});
+export type TvView = typeof TvView.Type;
+
 export const RoomView = Schema.Struct({
   code: Schema.String,
   teamCount: Schema.Number,
@@ -69,6 +83,9 @@ export const RoomView = Schema.Struct({
   vip: Schema.NullOr(Schema.String),
   gameId: Schema.NullOr(Schema.String),
   games: Schema.Array(GameInfo),
+  /** The lobby's picked game and option changes on top of its `defaultOpts` (TV and helper share it). */
+  pick: Schema.Struct({ game: Schema.String, opts: Opts }),
+  tv: TvView,
   avatars: Schema.Array(Schema.String),
 });
 export type RoomView = typeof RoomView.Type;
@@ -128,7 +145,15 @@ export const RoomAct = Schema.Union([
   act("room", "setVip", { pid: Schema.String }),
   /** Change a name and animal after joining: your own (or the seat you're playing as), or a guest on your phone (`pid`). */
   act("room", "rename", { name: Schema.String, avatar: Schema.String, pid: Schema.optional(Schema.String) }),
+  /** Start a game. The room adds the lobby's option changes for it under `opts`. */
   act("room", "startGame", { game: Schema.String, opts: Opts }),
+  /** Lobby: pick the game (TV or helper). Option changes start over. */
+  act("room", "pickGame", { game: Schema.String }),
+  /** Lobby: change one of the picked game's options. */
+  act("room", "setOpt", { key: Schema.String, value: OptValue }),
+  /** Drive the TV from the helper's phone: how to play, Teach me (and its back / next), TV sound.
+   *  The TV sends these too when its own buttons change what it shows, so the helper sees it. */
+  act("room", "tv", { cmd: TvCmd, game: Schema.optional(Schema.String) }),
   act("room", "endGame"),
   // Players without a phone ("guests"), carried by the sending phone. `then` is an in-game act
   // to play as the new guest right away (e.g. their answer), so one tap adds and answers.
