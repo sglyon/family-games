@@ -89,6 +89,14 @@ const landingView = (m: Model, h: H): Html =>
     ],
   );
 
+const avatarPicker = (h: H, picked: string, pick: (avatar: string) => Message, label: string): Html =>
+  h.div(
+    [h.Class("avatars"), h.Role("radiogroup"), h.AriaLabel(label)],
+    AVATARS.map((a) =>
+      h.button([h.Type("button"), h.Class(a === picked ? "on" : ""), h.Role("radio"), h.AriaChecked(a === picked), h.OnClick(pick(a))], [a]),
+    ),
+  );
+
 const joinView = (m: Model, h: H, code: string): Html =>
   h.div(
     [h.Class("phone-ground")],
@@ -105,15 +113,7 @@ const joinView = (m: Model, h: H, code: string): Html =>
                 h.Id("name"), h.Class("field"), h.Value(m.joinName), h.OnInput((value) => Message.ChangedName({ value })),
                 h.Placeholder("Your name"), h.Maxlength(16), h.Autocomplete("nickname"), h.EnterKeyHint("go"), h.AriaLabel("Your name"),
               ]),
-              h.div(
-                [h.Class("avatars"), h.Role("radiogroup"), h.AriaLabel("Pick your animal")],
-                AVATARS.map((a) =>
-                  h.button(
-                    [h.Type("button"), h.Class(a === m.joinAvatar ? "on" : ""), h.Role("radio"), h.AriaChecked(a === m.joinAvatar), h.OnClick(Message.PickedAvatar({ avatar: a }))],
-                    [a],
-                  ),
-                ),
-              ),
+              avatarPicker(h, m.joinAvatar, (avatar) => Message.PickedAvatar({ avatar }), "Pick your animal"),
             ],
           ),
           h.div([h.Class("phone-foot")], [h.button([h.Class("btn go xl block"), h.Type("submit")], [icon(h, "play"), "Join!"])]),
@@ -324,7 +324,8 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const t = teamOf(s.room, me.team);
   const g = s.game;
   const inGame = !!s.room.gameId && !!g;
-  const [main, foot] = !inGame ? phoneLobby(m, h, s, me) : uiFor(g).phone(m, h, s, me, g);
+  const editing = m.editing && s.device?.seats.includes(m.editing.pid) ? m.editing : null;
+  const [main, foot] = editing ? editView(h, s, editing) : !inGame ? phoneLobby(m, h, s, me) : uiFor(g).phone(m, h, s, me, g);
   return h.div(
     [h.Class("phone-ground"), h.Style({ "--team": t.color })],
     [
@@ -333,16 +334,17 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
         [
           h.div([h.Class("phone-top")], [
             leaveBtn(h),
-            tag(h, me, s.room),
+            // tap your name to change it (or your animal), mid-game too
+            tag(h, me, s.room, [h.OnClick(Message.OpenedEdit({ pid: me.id }))], "button"),
             g && uiFor(g).teamless ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name]),
             musicToggle(m, h, "phone-sound"),
             inGame && s.room.gameId ? h.button([h.Class("btn plain sm rules-q"), h.Type("button"), h.OnClick(Message.OpenedRules({ id: s.room.gameId })), h.AriaLabel("How to play")], ["?"]) : null,
           ]),
           seatBar(h, s),
           seatNudge(h, s),
-          h.div([h.Class("phone-main")], [...main, s.controller && s.role === "player" && !inGame ? helperBox(m, h, s, g) : null]),
+          h.div([h.Class("phone-main")], [...main, s.controller && s.role === "player" && !inGame && !editing ? helperBox(m, h, s, g) : null]),
           // in a game the helper's few buttons stick to the bottom; the lobby's long game list scrolls with the page
-          h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" && inGame ? helperBox(m, h, s, g) : null]),
+          h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" && inGame && !editing ? helperBox(m, h, s, g) : null]),
         ],
       ),
     ],
@@ -353,6 +355,7 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
   [
     h.div([h.Class("big-pic in")], [me.avatar]),
     say(h, "You're in!", "Look at the big screen.", "h1"),
+    btn(h, "plain sm edit-me", Message.OpenedEdit({ pid: me.id }), "Change name or animal", "pencil"),
     h.p([h.Class("count-note")], [`${plural(s.room.players.length, "player")} here`]),
     inviteBtn(h, "plain sm"),
     guestPanel(m, h, s),
@@ -360,6 +363,32 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
   ],
   [btn(h, "plain block", R({ a: "movePlayer", pid: me.id, team: ((me.team ?? 0) + 1) % s.room.teamCount }), "Switch team", "swap"), rulesBtn(h, "*", "ghost-ink sm block")],
 ];
+
+/** Change a name and animal after joining: this phone's owner or one of its guests. */
+const editView = (h: H, s: P.State, e: NonNullable<Model["editing"]>): [Html[], Html[]] => {
+  const guest = e.pid !== s.device?.owner;
+  const who = guest ? (s.room.players.find((p) => p.id === e.pid)?.name ?? "them") : "you";
+  return [
+    [
+      h.form(
+        [h.Class("edit-me-form"), h.OnSubmit(Message.SubmittedEdit())],
+        [
+          h.div([h.Class("big-pic sm in")], [e.avatar]),
+          h.label([h.For("edit-name"), h.Class("lbl")], [guest ? `Change ${who}` : "Change your name or animal"]),
+          h.input([
+            h.Id("edit-name"), h.Class("field"), h.Value(e.name), h.OnInput((value) => Message.ChangedEditName({ value })),
+            h.Placeholder(guest ? "Their name" : "Your name"), h.Maxlength(16), h.Autocomplete("off"), h.EnterKeyHint("done"), h.AriaLabel("Name"),
+          ]),
+          avatarPicker(h, e.avatar, (avatar) => Message.PickedEditAvatar({ avatar }), guest ? "Pick their animal" : "Pick your animal"),
+        ],
+      ),
+    ],
+    [
+      btn(h, "go block", Message.SubmittedEdit(), e.sent ? "Saving…" : "Save", "check", !e.name.trim() || e.sent),
+      btn(h, "plain block", Message.ClosedEdit(), "Never mind", "back"),
+    ],
+  ];
+};
 
 const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
   // in the lobby the helper can start any game, with the options the TV last used for it

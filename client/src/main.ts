@@ -75,6 +75,9 @@ export const Model = Schema.Struct({
   pickedGame: Schema.String,
   opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
+  // changing a name or animal after joining (yours, or a guest's on this phone); `sent` once saved,
+  // so the editor stays open until the room shows the change (or refuses it)
+  editing: Schema.NullOr(Schema.Struct({ pid: Schema.String, name: Schema.String, avatar: Schema.String, sent: Schema.Boolean })),
   teach: Schema.NullOr(Schema.Struct({ id: Schema.String, line: Schema.Number })), // "Teach me to play": game and spoken line
   rules: Schema.NullOr(Schema.String), // how-to-play overlay: a game id, "*" for the list, null when shut
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
@@ -119,6 +122,11 @@ export const Message = defineMessageUnion({
   FailedCreateRoom: {},
   ChangedName: { value: Schema.String },
   PickedAvatar: { avatar: Schema.String },
+  OpenedEdit: { pid: Schema.String },
+  ChangedEditName: { value: Schema.String },
+  PickedEditAvatar: { avatar: Schema.String },
+  SubmittedEdit: {},
+  ClosedEdit: {},
   SubmittedJoin: {},
   OpenedSocket: {},
   ReleasedSocket: {},
@@ -550,7 +558,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodles: {}, doodle: Doodle.init,
-    pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
+    pickedGame: "namegame", opts: {}, menuPid: null, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
   };
@@ -651,11 +659,18 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         offset: () => Clock.offsetOr(msg.now - at),
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
+        editing: (e) => {
+          if (!e) return e;
+          const p = msg.room.players.find((x) => x.id === e.pid);
+          if (!p) return null; // they left the room
+          return e.sent && p.name === e.name.trim() && p.avatar === e.avatar ? null : e; // saved
+        },
       });
       return { model, commands: cues(m, m.server, msg, Clock.offsetOr(msg.now - at)) };
     }
     case "error":
-      return withToast(m, msg.msg, [Buzz({ pattern: [80] })]);
+      // a refused rename keeps the editor open to try another name
+      return withToast(m.editing?.sent ? modifyFields(m, { editing: (e) => (e ? { ...e, sent: false } : e) }) : m, msg.msg, [Buzz({ pattern: [80] })]);
     case "fatal":
       return fatal(m, msg.code, msg.msg);
     case "pong":
@@ -675,6 +690,25 @@ export const update = (model: Model, message: Message): Ret =>
     FailedCreateRoom: () => withToast(model, "Couldn't make a room. Try again."),
     ChangedName: ({ value }) => ({ model: modifyFields(model, { joinName: () => value.slice(0, 16) }) }),
     PickedAvatar: ({ avatar }) => ({ model: modifyFields(model, { joinAvatar: () => avatar }) }),
+    OpenedEdit: ({ pid }) => {
+      const p = model.server?.room.players.find((x) => x.id === pid);
+      return p ? { model: modifyFields(model, { editing: () => ({ pid, name: p.name, avatar: p.avatar, sent: false }) }) } : { model };
+    },
+    ChangedEditName: ({ value }) => ({ model: modifyFields(model, { editing: (e) => (e ? { ...e, name: value.slice(0, 16), sent: false } : e) }) }),
+    PickedEditAvatar: ({ avatar }) => ({ model: modifyFields(model, { editing: (e) => (e ? { ...e, avatar, sent: false } : e) }) }),
+    SubmittedEdit: () => {
+      const e = model.editing;
+      if (!e) return { model };
+      const name = e.name.trim();
+      if (!name) return withToast(model, "Type a name first");
+      const p = model.server?.room.players.find((x) => x.id === e.pid);
+      if (p && p.name === name && p.avatar === e.avatar) return { model: modifyFields(model, { editing: () => null }) }; // nothing changed
+      return {
+        model: modifyFields(model, { editing: () => ({ ...e, sent: true }) }),
+        commands: [send(roomAct({ a: "rename", pid: e.pid, name, avatar: e.avatar })), ...phoneCue(model, "lockIn")],
+      };
+    },
+    ClosedEdit: () => ({ model: modifyFields(model, { editing: () => null }) }),
     SubmittedJoin: () => {
       const name = model.joinName.trim();
       if (!name) return withToast(model, "Type your name first");

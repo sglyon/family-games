@@ -74,6 +74,7 @@ export const guestPanel = (m: { inputs: Readonly<Record<string, string>> }, h: H
               h.span([h.Key(p.id), h.Class("guest")], [
                 h.span([h.Class("av")], [p.avatar]),
                 h.span([h.Class("nm")], [p.name]),
+                h.button([h.Type("button"), h.Class("x edit"), h.AriaLabel(`Change ${p.name}'s name or animal`), h.OnClick(Message.OpenedEdit({ pid: p.id }))], [icon(h, "pencil")]),
                 h.button([h.Type("button"), h.Class("x"), h.AriaLabel(`Remove ${p.name}`), h.OnClick(R({ a: "removeGuest", pid: p.id }))], [icon(h, "x")]),
               ]),
             ),

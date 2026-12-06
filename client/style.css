@@ -2777,3 +2777,9 @@ button.rk-ing.armed { transform: rotate(-4deg) scale(1.05); outline: 5px dashed 
   .landing-in > .brand-mark { grid-row: 1 / span 4; align-self: start; }
   .landing { background: linear-gradient(transparent 17%, var(--orange) 17% 21.5%, var(--amber) 21.5% 26%, var(--mustard) 26% 30.5%, var(--teal) 30.5% 35%, transparent 35%); }
 }
+
+/* changing a name or animal after joining */
+.edit-me-form { display: flex; flex-direction: column; gap: 14px; }
+.edit-me-form .lbl { font-size: 20px; text-align: center; }
+.guest-list .x.edit { color: var(--brown); }
+.btn.edit-me { align-self: center; }

@@ -17,6 +17,7 @@
     "e2e:play": "node test/play/run.mjs",
     "sim:familygame": "node test/sim-familygame.mjs",
     "sim:guests": "node test/sim-guests.mjs",
+    "sim:rename": "node test/sim-rename.mjs",
     "sim:oddoneout": "node test/sim-oddoneout.mjs",
     "sim:twotruths": "node test/sim-twotruths.mjs",
     "sim:wouldyou": "node test/sim-wouldyou.mjs",

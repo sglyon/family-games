@@ -126,7 +126,8 @@ export const RoomAct = Schema.Union([
   act("room", "movePlayer", { pid: Schema.String, team: Schema.Number }),
   act("room", "kick", { pid: Schema.String }),
   act("room", "setVip", { pid: Schema.String }),
-  act("room", "rename", { name: Schema.String, avatar: Schema.String }),
+  /** Change a name and animal after joining: your own (or the seat you're playing as), or a guest on your phone (`pid`). */
+  act("room", "rename", { name: Schema.String, avatar: Schema.String, pid: Schema.optional(Schema.String) }),
   act("room", "startGame", { game: Schema.String, opts: Opts }),
   act("room", "endGame"),
   // Players without a phone ("guests"), carried by the sending phone. `then` is an in-game act
