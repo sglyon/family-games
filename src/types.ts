@@ -35,6 +35,12 @@ export interface RoomState {
   gameId: string | null;
   game: unknown;
   lastGameOpts: Record<string, Opts>;
+  /** The lobby's picked game and the option changes on top of its last-used ones. Set from the
+   *  TV or the helper's phone, so both show the same pick (absent in rooms made before this). */
+  pick?: { game: string; opts: Opts };
+  /** What the TV was last told to show or do (from the helper's phone, or the TV itself). The TV
+   *  plays each new `seq` once; `show` and `muted` are what it is showing now, for the helper. */
+  tv?: TvState;
   /** Each phone's Web Push subscription, by its owner's pid (absent in rooms made before pushes). */
   push?: Record<string, PushSub | ApnsSub>;
   /** Who the game was last waiting on, and when each phone was last pinged. */
@@ -42,6 +48,9 @@ export interface RoomState {
   /** Ids of the blobs (photos) stored for the running game; see BlobStore. */
   blobs?: string[];
 }
+
+export type TvCmd = "rules" | "teach" | "close" | "next" | "back" | "mute" | "unmute";
+export interface TvState { seq: number; cmd: TvCmd | null; from: "tv" | "phone"; game: string | null; show: "rules" | "teach" | null; showGame: string | null; muted: boolean }
 
 export type Actor = { kind: "host" } | { kind: "player"; pid: string };
 export type Viewer = Actor;
