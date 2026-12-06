@@ -328,10 +328,17 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "rename": {
-        if (actor.kind !== "player") return;
-        const p = s.players[actor.pid];
+        if (actor.kind !== "player" || att?.role !== "player") return;
+        // yourself (or the seat you're playing as), or any player this phone carries
+        const pid = msg.pid ?? actor.pid;
+        if (!this.devicePlayers(att.pid!).includes(pid)) throw new Refusal("That's not one of yours");
+        const p = s.players[pid];
         const name = String(msg.name ?? "").trim().slice(0, 16);
-        if (name) p.name = name;
+        if (!name) throw new Refusal("Type a name first");
+        // names tell players apart (in reveals, and a phone that lost its token rejoins by name)
+        const key = name.toLowerCase();
+        if (Object.values(s.players).some((x) => x.id !== pid && x.name.toLowerCase() === key)) throw new Refusal(`Someone's already called ${name}`);
+        p.name = name;
         if (AVATARS.includes(msg.avatar)) p.avatar = msg.avatar;
         return;
       }
