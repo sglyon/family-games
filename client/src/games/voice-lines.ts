@@ -25,6 +25,8 @@ import { POP_LINES } from "./hotpotato";
 import * as Bingo from "./bingo";
 import { DECKS as BINGO_DECKS, picturesOf as bingoPictures } from "../../../src/games/bingo/deck";
 import { ANSWER } from "./twentyq";
+import { deckOf as familyDeck } from "../../../src/games/familygame/prompts";
+import { PASS_LINES } from "./familygame";
 import { chainLine } from "./wordchain";
 import { AG_LINES, HIT_LINES, foundLine, theirsLine, wonLine } from "./agentgrid";
 import { TEAM_PRESETS } from "../../../src/types";
@@ -58,6 +60,7 @@ export const voiceLines = (): Record<string, string[]> => {
   const letters = uniq(Object.values(LETTERS).join(""));
   return {
     wouldyou: DILEMMAS.map(question),
+    familygame: [...familyDeck("mix").map((p) => p.text), ...PASS_LINES.filter(Boolean), "Nope!"],
     hotcold: QUESTIONS.flatMap((q) => [q.text, answerLine(q.answer)]),
     categories: uniq([...letters.map(letterLine), ...Object.values(DECKS).flat().map((c) => c.text)]),
     twentyq: Object.values(ANSWER).map((a) => a.say),

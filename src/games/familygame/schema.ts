@@ -23,13 +23,18 @@ export const FamilyGameView = Schema.Struct({
   answered: Schema.Array(Schema.String), // pids who have answered (not what)
   answerCount: Schema.Number,
   myAnswer: Schema.NullOr(Schema.Struct({ text: Schema.String, emoji: Schema.optional(Schema.String) })),
-  answers: Schema.Array(AnswerCard), // reading order; empty while writing
+  /** While reading: every answer, in reading order. While guessing: only the caught ones (the list is
+   *  gone, so it's a memory game). Once the round is over: every answer, with who said it. */
+  answers: Schema.Array(AnswerCard),
   families: Schema.Array(Schema.Struct({ head: Schema.String, members: Schema.Array(Schema.String) })),
   guesser: Schema.NullOr(Schema.String),
   isGuesser: Schema.Boolean,
-  pick: Schema.NullOr(Schema.String),
+  /** the head the guesser is asking right now */
+  asking: Schema.NullOr(Schema.String),
+  /** On the phone that holds the player being asked: their own answer, to check the guess against. */
+  askedAnswer: Schema.NullOr(Schema.Struct({ text: Schema.String, emoji: Schema.optional(Schema.String) })),
   last: Schema.NullOr(
-    Schema.Struct({ guesser: Schema.String, target: Schema.String, answer: Schema.String, correct: Schema.Boolean, caught: Schema.Array(Schema.String) }),
+    Schema.Struct({ guesser: Schema.String, target: Schema.String, answer: Schema.NullOr(Schema.String), correct: Schema.Boolean, caught: Schema.Array(Schema.String) }),
   ),
   winner: Schema.NullOr(Schema.String),
   wins: Schema.Record(Schema.String, Schema.Number),
@@ -37,6 +42,9 @@ export const FamilyGameView = Schema.Struct({
   turn: Schema.Number,
   readAt: Schema.NullOr(Schema.Number),
   readStepMs: Schema.Number,
+  /** how many times the list is read, and the pause between read-throughs */
+  readPasses: Schema.Number,
+  passGapMs: Schema.Number,
   /** next moment the screen changes on its own (end of reading, end of a reveal) */
   deadline: Schema.NullOr(Schema.Number),
   controller: Schema.Boolean,
@@ -50,10 +58,9 @@ export const FamilyGameAct = Schema.Union([
   act("unanswer"),
   act("newQuestion"),
   act("startReading"),
-  act("readAgain"),
   act("startGuessing"),
-  act("pickAnswer", { answer: Schema.NullOr(Schema.String) }),
-  act("askPlayer", { target: Schema.String, answer: Schema.String, turn: Schema.Number }),
+  act("fgAsk", { target: Schema.NullOr(Schema.String) }),
+  act("fgSaid", { said: Schema.Boolean, turn: Schema.Number }),
   act("continueReveal"),
   act("passTurn"),
   act("nextQuestion"),

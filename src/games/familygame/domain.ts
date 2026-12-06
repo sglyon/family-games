@@ -5,9 +5,14 @@
 //   answer     one player's secret answer to the question (one per player per round)
 //   family     a group of players led by a head; everyone starts as the head of a family of one
 //   head       the only member of a family who can still be guessed (their answer is still open)
-//   guesser    the head whose turn it is; they ask another head "did you say ___?"
+//   guesser    the head whose turn it is; they ask another head out loud "did you say ___?"
+//   asked      the head the guesser is asking right now; they (or the host) answer yes or no
 //   caught     a head whose answer was guessed; they and their whole family join the guesser's family
 //   crossed    an answer whose author is known; it can't be guessed again
+//
+// Memory: once every answer is in, the TV reads the whole list out READ_PASSES times, then the
+// list is gone for the rest of the round. Guessers ask from memory; the asked player says whether
+// it was theirs (their phone reminds them of their own answer). Only caught answers come back.
 //
 // Rules: a correct guess catches the target (their family merges into the guesser's) and the
 // guesser goes again; a wrong guess hands the turn to the head who was asked. The round ends
@@ -35,7 +40,7 @@ export type Options = typeof Options.Type;
 export const Guess = Schema.Struct({
   guesser: Schema.String,
   target: Schema.String,
-  answer: Schema.String,
+  answer: Schema.NullOr(Schema.String), // the target's answer id when they said yes; null on a miss
   correct: Schema.Boolean,
   caught: Schema.Array(Schema.String), // players who joined the guesser's family (empty if wrong)
 });
@@ -52,7 +57,7 @@ export const RoundState = Schema.Struct({
   families: Schema.Record(Schema.String, Schema.Array(Schema.String)), // head pid -> members (head excluded)
   crossed: Schema.Array(Schema.String), // answer ids
   guesser: Schema.NullOr(Schema.String),
-  pick: Schema.NullOr(Schema.String), // answer id the guesser is pointing at
+  asking: Schema.NullOr(Schema.String), // the head the guesser is asking right now
   last: Schema.NullOr(Guess),
   readAt: Schema.NullOr(Schema.Number),
   revealUntil: Schema.NullOr(Schema.Number),
@@ -65,6 +70,10 @@ export type RoundState = typeof RoundState.Type;
 
 /** How long the TV spends on each answer while reading them out. */
 export const READ_STEP_MS = 3200;
+/** How many times the TV reads the whole list before it's gone for good. */
+export const READ_PASSES = 3;
+/** The pause between one read-through and the next. */
+export const PASS_GAP_MS = 2600;
 /** How long the TV holds a guess result before play moves on. */
 export const REVEAL_MS = 4200;
 export const MAX_ANSWER = 40;
@@ -76,10 +85,11 @@ export type Command = Data.TaggedEnum<{
   WithdrawAnswer: { readonly pid: string };
   NewQuestion: {};
   StartReading: {};
-  ReadAgain: {};
   StartGuessing: {};
-  PickAnswer: { readonly pid: string; readonly answer: string | null };
-  AskPlayer: { readonly pid: string; readonly target: string; readonly answer: string; readonly turn: number };
+  /** The guesser picks who they're asking (null: changed their mind). */
+  Ask: { readonly pid: string; readonly target: string | null };
+  /** The asked player (or the host, for a player without a phone) says whether it was theirs. */
+  Confirm: { readonly said: boolean; readonly turn: number };
   Continue: {};
   PassTurn: {};
   NextRound: {};
@@ -93,9 +103,9 @@ export type Event = Data.TaggedEnum<{
   AnswerSubmitted: { readonly pid: string; readonly answer: Answer };
   AnswerWithdrawn: { readonly pid: string };
   QuestionChanged: { readonly prompt: Prompt };
-  ReadingStarted: { readonly at: number; readonly order: ReadonlyArray<string> | null; readonly seated: ReadonlyArray<string> | null };
+  ReadingStarted: { readonly at: number; readonly order: ReadonlyArray<string>; readonly seated: ReadonlyArray<string> };
   GuessingStarted: { readonly guesser: string | null };
-  AnswerPicked: { readonly answer: string | null };
+  Asked: { readonly target: string | null };
   Guessed: { readonly guess: Guess; readonly at: number };
   RevealEnded: {};
   TurnPassed: { readonly to: string };
@@ -135,7 +145,9 @@ export const seated = (s: RoundState, pid: string) => familyOf(s, pid) !== null;
 export const authorOf = (s: RoundState, answerId: string): string | null =>
   Object.entries(s.answers).find(([, a]) => a.id === answerId)?.[0] ?? null;
 export const openAnswers = (s: RoundState) => s.order.filter((id) => !s.crossed.includes(id));
-export const readingEndsAt = (s: RoundState) => (s.readAt === null ? null : s.readAt + s.order.length * READ_STEP_MS + 1200);
+/** How long one read-through of `n` answers takes. */
+export const passMs = (n: number) => n * READ_STEP_MS + PASS_GAP_MS;
+export const readingEndsAt = (s: RoundState) => (s.readAt === null ? null : s.readAt + READ_PASSES * passMs(s.order.length) - PASS_GAP_MS + 1200);
 
 const freshPrompt = (env: Env, opts: Options, used: ReadonlyArray<string>, current?: string): Prompt => {
   const deck = deckOf(opts.deck);
@@ -149,7 +161,7 @@ export const start = (env: Env, opts: Options): RoundState => {
   const prompt = freshPrompt(env, opts, []);
   return {
     phase: "write", opts, round: 0, prompt, usedPrompts: [prompt.id],
-    answers: {}, order: [], families: {}, crossed: [], guesser: null, pick: null, last: null,
+    answers: {}, order: [], families: {}, crossed: [], guesser: null, asking: null, last: null,
     readAt: null, revealUntil: null, winner: null, wins: {}, catches: {}, turn: 0,
   };
 };
@@ -182,34 +194,24 @@ export const decide = (s: RoundState, cmd: Command, env: Env): Result.Result<Eve
       if (authors.length < 3) return no("Need at least 3 answers");
       return ok(Event.ReadingStarted({ at: env.now, order: shuffle(env, authors.map((p) => s.answers[p].id)), seated: authors }));
     },
-    ReadAgain: () => {
-      if (s.phase !== "guess" && s.phase !== "read") return no("Not now");
-      return ok(Event.ReadingStarted({ at: env.now, order: null, seated: null }));
-    },
     StartGuessing: () => {
       if (s.phase !== "read") return no("Not now");
       return ok(Event.GuessingStarted({ guesser: s.guesser ?? pickOne(env, heads(s)) }));
     },
-    PickAnswer: ({ pid, answer }) => {
+    Ask: ({ pid, target }) => {
       if (s.phase !== "guess" || pid !== s.guesser) return no("It's not your turn");
-      if (answer !== null && !openAnswers(s).includes(answer)) return no("Pick an answer that's still open");
-      if (answer !== null && s.answers[pid]?.id === answer) return no("That one's yours!");
-      return ok(Event.AnswerPicked({ answer }));
-    },
-    AskPlayer: ({ pid, target, answer, turn }) => {
-      if (s.phase !== "guess" || pid !== s.guesser) return no("It's not your turn");
-      if (turn !== s.turn) return ok(); // stale double-tap
       if (target === pid) return no("Pick someone else");
-      if (!isHead(s, target)) return no("They've already been caught");
-      if (!openAnswers(s).includes(answer)) return no("Pick an answer that's still open");
-      if (s.answers[pid]?.id === answer) return no("That one's yours!");
-      const theirs = s.answers[target];
-      const said = s.order.includes(answer) ? Object.values(s.answers).find((a) => a.id === answer) : undefined;
-      // Two players can give the same answer; asking either of them about it counts.
-      const correct = !!theirs && !!said && normalize(theirs.text) === normalize(said.text);
-      const caught = correct ? [target, ...(s.families[target] ?? [])] : [];
-      const events: Event[] = [Event.Guessed({ guess: { guesser: pid, target, answer, correct, caught }, at: env.now })];
-      if (correct && heads(s).length === 2) events.push(Event.RoundWon({ winner: pid }));
+      if (target !== null && !isHead(s, target)) return no("They've already been caught");
+      return ok(Event.Asked({ target }));
+    },
+    Confirm: ({ said, turn }) => {
+      if (s.phase !== "guess" || !s.guesser || !s.asking) return no("Nobody is being asked");
+      if (turn !== s.turn) return ok(); // stale double-tap
+      const target = s.asking;
+      const caught = said ? [target, ...(s.families[target] ?? [])] : [];
+      const answer = said ? (s.answers[target]?.id ?? null) : null;
+      const events: Event[] = [Event.Guessed({ guess: { guesser: s.guesser, target, answer, correct: said, caught }, at: env.now })];
+      if (said && heads(s).length === 2) events.push(Event.RoundWon({ winner: s.guesser }));
       return Result.succeed(events);
     },
     Continue: () => (s.phase === "reveal" ? ok(Event.RevealEnded()) : s.phase === "read" ? ok(Event.GuessingStarted({ guesser: s.guesser ?? pickOne(env, heads(s)) })) : no("Not now")),
@@ -246,7 +248,7 @@ export const due = (s: RoundState, env: Env): Event[] => {
 
 /** Who the table is waiting on: anyone who hasn't answered yet, then whoever has the turn. */
 export const waitingOn = (s: RoundState, players: ReadonlyArray<string>): string[] =>
-  s.phase === "write" ? players.filter((p) => !s.answers[p]) : s.phase === "guess" && s.guesser ? [s.guesser] : [];
+  s.phase === "write" ? players.filter((p) => !s.answers[p]) : s.phase === "guess" ? [s.asking ?? s.guesser].filter((p): p is string => !!p) : [];
 
 export const nextDueAt = (s: RoundState): number | null =>
   s.phase === "read" ? readingEndsAt(s) : s.phase === "reveal" ? s.revealUntil : null;
@@ -267,19 +269,19 @@ export const evolve = (s: RoundState, e: Event): RoundState => {
     ReadingStarted: ({ at, order, seated }) => next({
       phase: "read",
       readAt: at,
-      pick: null,
-      order: order ?? s.order,
-      families: seated ? Object.fromEntries(seated.map((p) => [p, []])) : s.families,
+      asking: null,
+      order,
+      families: Object.fromEntries(seated.map((p) => [p, []])),
       // late arrivals who never answered this question don't hold an answer in the game
-      answers: seated ? Object.fromEntries(seated.map((p) => [p, s.answers[p]])) : s.answers,
+      answers: Object.fromEntries(seated.map((p) => [p, s.answers[p]])),
     }),
-    GuessingStarted: ({ guesser }) => next({ phase: "guess", guesser, pick: null }),
-    AnswerPicked: ({ answer }) => next({ pick: answer }),
+    GuessingStarted: ({ guesser }) => next({ phase: "guess", guesser, asking: null }),
+    Asked: ({ target }) => next({ asking: target }),
     Guessed: ({ guess, at }) => {
-      const base = next({ phase: "reveal", last: guess, pick: null, revealUntil: at + REVEAL_MS, turn: s.turn + 1 });
+      const base = next({ phase: "reveal", last: guess, asking: null, revealUntil: at + REVEAL_MS, turn: s.turn + 1 });
       if (!guess.correct) return { ...base, guesser: guess.target };
       const { [guess.target]: _, ...families } = s.families;
-      const theirAnswer = s.answers[guess.target]?.id;
+      const theirAnswer = guess.answer;
       return {
         ...base,
         families: { ...families, [guess.guesser]: [...(families[guess.guesser] ?? []), ...guess.caught] },
@@ -288,11 +290,11 @@ export const evolve = (s: RoundState, e: Event): RoundState => {
       };
     },
     RevealEnded: () => next({ phase: s.winner ? "roundOver" : "guess", revealUntil: null }),
-    TurnPassed: ({ to }) => next({ guesser: to, pick: null }),
+    TurnPassed: ({ to }) => next({ guesser: to, asking: null }),
     RoundWon: ({ winner }) => next({ winner, wins: bump(s.wins, winner, 1), phase: s.phase === "reveal" ? "reveal" : "roundOver" }),
     RoundStarted: ({ prompt }) => next({
       phase: "write", round: s.round + 1, prompt, usedPrompts: [...s.usedPrompts, prompt.id],
-      answers: {}, order: [], families: {}, crossed: [], guesser: null, pick: null, last: null,
+      answers: {}, order: [], families: {}, crossed: [], guesser: null, asking: null, last: null,
       readAt: null, revealUntil: null, winner: null, turn: s.turn + 1,
     }),
     PlayerRemoved: ({ pid, adoptedBy }) => {
@@ -308,7 +310,7 @@ export const evolve = (s: RoundState, e: Event): RoundState => {
         order: s.order.filter((id) => id !== answer),
         crossed: s.crossed.filter((id) => id !== answer),
         guesser: s.guesser === pid ? adoptedBy : s.guesser,
-        pick: s.guesser === pid ? null : s.pick,
+        asking: s.guesser === pid || s.asking === pid ? null : s.asking,
       });
     },
   });
