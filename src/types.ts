@@ -79,6 +79,10 @@ export interface GameModule<S = any, A extends { a: string } = any> {
   start(ctx: RoomCtx, opts: Opts): S;
   /** Mutates state. Throw a Refusal (kit `refuse`) for a user-facing "no". */
   action(ctx: RoomCtx, s: S, actor: Actor, msg: A): void;
+  /** An action nobody else needs to hear about yet (a draft kept for later): the room saves it,
+   *  but skips tick() and the broadcast, so a phone streaming drafts doesn't re-send every
+   *  screen. Optional; any action not listed broadcasts as usual. */
+  quiet?(msg: A): boolean;
   /** Called on every action and alarm before anything else, to apply expired timers. */
   tick(ctx: RoomCtx, s: S): void;
   /** Next wall-clock ms the game needs tick() called, or null. */

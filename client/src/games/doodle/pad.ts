@@ -19,10 +19,11 @@ export const Model = Schema.Struct({
   live: Schema.NullOr(Line), // the stroke under the finger right now
   color: Schema.Number,
   width: Schema.Number,
+  rev: Schema.Number, // bumped whenever the finished lines change (a draft is out of date)
 });
 export type Model = typeof Model.Type;
 
-export const empty: Model = { lines: [], live: null, color: 0, width: 1 };
+export const empty: Model = { lines: [], live: null, color: 0, width: 1, rev: 0 };
 
 // ---------- MESSAGE ----------
 
@@ -43,7 +44,7 @@ const MIN_STEP = 3; // pad units between kept points; thins out jittery fingers
 const clamp = (v: number) => Math.max(0, Math.min(SKETCH_SIZE, Math.round(v)));
 
 const finish = (m: Model): Model =>
-  m.live ? modifyFields(m, { lines: (ls) => [...ls, m.live!].slice(-MAX_STROKES), live: () => null }) : m;
+  m.live ? modifyFields(m, { lines: (ls) => [...ls, m.live!].slice(-MAX_STROKES), live: () => null, rev: (r) => r + 1 }) : m;
 
 export const update = (m: Model, msg: Message): Update.Return<Model, Message> =>
   Message.match<Update.Return<Model, Message>>(msg, {
@@ -61,8 +62,8 @@ export const update = (m: Model, msg: Message): Update.Return<Model, Message> =>
     LiftedPen: () => ({ model: finish(m) }),
     PickedColor: ({ color }) => ({ model: modifyFields(finish(m), { color: () => color }) }),
     PickedWidth: ({ width }) => ({ model: modifyFields(finish(m), { width: () => width }) }),
-    ClickedUndo: () => ({ model: modifyFields(finish(m), { lines: (ls) => ls.slice(0, -1) }) }),
-    ClickedClear: () => ({ model: modifyFields(m, { lines: () => [], live: () => null }) }),
+    ClickedUndo: () => ({ model: modifyFields(finish(m), { lines: (ls) => ls.slice(0, -1), rev: (r) => r + 1 }) }),
+    ClickedClear: () => ({ model: modifyFields(m, { lines: () => [], live: () => null, rev: (r) => r + 1 }) }),
   });
 
 // ---------- to the wire ----------
