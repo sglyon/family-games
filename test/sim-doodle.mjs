@@ -59,9 +59,20 @@ await host.until((s) => s.game.phase === "play" && s.game.step === 0);
 assert(players[0].state.game.task.words.text === "A cat on the moon", "you draw your own starter first");
 assert(host.state.game.task === null, "the TV never sees a task");
 
-// Remove a player mid-game: their pages fill themselves.
+// A phone streams its drawing as a quiet draft: the room keeps it without re-sending screens.
 const gone = players.pop();
-host.act("kick", { pid: gone.state.me.id });
+const goneId = gone.state.me.id;
+const drawn = { strokes: [{ c: 2, w: 2, d: "M10 10L250 250L490 30" }] };
+let heard = 0;
+const count = () => heard++;
+host.ws.on("message", count);
+const gt = gone.state.game.task;
+gone.g("draftSketch", { book: gt.book, page: gt.page, sketch: drawn });
+await sleep(300);
+host.ws.off("message", count);
+assert(heard === 0, "a draft doesn't re-send every screen");
+// Remove that player mid-page: the drawing on their pad goes in the book; later pages fill themselves.
+host.act("kick", { pid: goneId });
 
 let steps = 0;
 while (host.state.game.phase === "play") {
@@ -91,8 +102,11 @@ while (host.state.game.phase === "play") {
 assert(host.state.game.phase === "reveal", `the relay ends in the show after ${steps} steps`);
 
 let pages = 0;
+let draftShown = false;
 while (host.state.game.phase === "reveal") {
   const g = host.state.game;
+  const p0 = g.book.pages.find((p) => p.by === goneId && p.kind === "sketch");
+  if (p0) draftShown ||= JSON.stringify(p0.sketch) === JSON.stringify(drawn);
   if (g.book.shown >= 0) {
     pages++;
     for (const p of players) p.g("react", { reaction: "laugh" });
@@ -102,6 +116,7 @@ while (host.state.game.phase === "reveal") {
   await host.until((s) => s.game.phase !== "reveal" || `${s.game.bookIndex}:${s.game.book.shown}` !== before);
 }
 assert(host.state.game.phase === "over", `the show walked ${pages} pages`);
+assert(draftShown, "the removed player's unfinished drawing is in the book");
 assert(host.state.game.favorites.length > 0, "the crowd has favorites");
 assert(host.state.game.books.length === N, "every sketchbook is listed at the end");
 

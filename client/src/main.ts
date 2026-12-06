@@ -536,8 +536,31 @@ const foldDoodle = Update.foldChild({
   write: (m: Model, doodle: Doodle.Model) => modifyFields(m, { doodle: () => doodle }),
   toParentMessage: (message: Doodle.Message) => Message.GotDoodleMessage({ message }),
   foldOutMessage: (out: Doodle.OutMessage) => (m: Model) =>
-    Doodle.OutMessage.match<Ret>(out, { Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }) }),
+    Doodle.OutMessage.match<Ret>(out, {
+      Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }),
+      SendQuiet: ({ act }) => ({ model: m, commands: m.conn._tag === "Open" ? [sendQuiet(act)] : [] }),
+    }),
 });
+
+/** Run `f` on the model `r` left, keeping both sets of commands. */
+const andThen = (r: Ret, f: (m: Model) => Ret): Ret => {
+  const n = f(r.model);
+  return { model: n.model, commands: [...(r.commands ?? []), ...(n.commands ?? [])] };
+};
+
+/** The page this phone is drawing right now in Doodle Relay, if any. */
+const doodleSketchTask = (m: Model) => {
+  const g = m.server?.game;
+  if (m.route._tag !== "Player" || g?.kind !== "doodle" || g.phase !== "play" || g.task?.kind !== "sketch") return null;
+  return g.task;
+};
+
+/** Doodle Relay: keep the room up to date with the drawing (see Doodle.DRAFT_EVERY_MS). `now`
+ *  skips the wait: the phone is going to sleep, or passing to a guest. */
+const doodleDraft = (m: Model, now: boolean): Ret => {
+  const t = doodleSketchTask(m);
+  return t ? foldDoodle(m, Doodle.Message.DueDraft({ book: t.book, page: t.page, at: m.now, now })) : { model: m };
+};
 
 /** Doodle Relay: a phone whose step clock ran out hands in what it has (the server waits a short grace). */
 const doodleDeadline = (m: Model): Ret => {
@@ -664,7 +687,11 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         },
       });
       const cueCmds = cues(m, m.server, msg, Clock.offsetOr(msg.now - at));
-      if (m.route._tag !== "Host") return { model, commands: cueCmds };
+      if (m.route._tag !== "Host") {
+        const t = doodleSketchTask(model);
+        const ret: Ret = { model, commands: cueCmds };
+        return t ? andThen(ret, (x) => foldDoodle(x, Doodle.Message.GotSketchTask({ book: t.book, page: t.page }))) : ret;
+      }
       // the TV: play a new command from the helper's phone; on (re)connect, tell the room what
       // this screen is really showing instead of replaying an old one
       const prevTv = m.server?.room.tv;
@@ -793,7 +820,9 @@ const step = (model: Model, message: Message): Ret =>
         : { model, commands };
     },
     BecameHidden: () =>
-      model.route._tag === "Player" && model.conn._tag === "Open" ? { model, commands: [sendQuiet(roomAct({ a: "presence", hidden: true }))] } : { model },
+      model.route._tag === "Player" && model.conn._tag === "Open"
+        ? andThen(doodleDraft(model, true), (m) => ({ model: m, commands: [sendQuiet(roomAct({ a: "presence", hidden: true }))] }))
+        : { model },
     ReadiedUpdate: () => ({ model: modifyFields(model, { pwa: (p) => ({ ...p, update: true }) }) }),
     ClickedUpdate: () => ({ model, commands: [ApplyUpdate()] }),
     ClickedTurnAlerts: () => ({ model, commands: [EnablePush()] }),
@@ -822,12 +851,14 @@ const step = (model: Model, message: Message): Ret =>
         model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question" || g?.phase === "play" || g?.phase === "clues") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
-      const next = doodleDeadline(modifyFields(model, { now: () => now, lastSec: () => secs }));
+      const next = andThen(doodleDeadline(modifyFields(model, { now: () => now, lastSec: () => secs })), (m) => doodleDraft(m, false));
       return { model: next.model, commands: [...commands, ...(next.commands ?? [])] };
     },
     Tilted: ({ dir }) => Cap.onTilt(model, dir),
     AnsweredMotion: ({ motion }) => ({ model: modifyFields(model, { motion: () => motion }) }),
-    ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
+    ClickedRoomAct: ({ act }) =>
+      // handing the phone to another seat: the drawing so far goes to the room first
+      andThen(act.a === "seat" ? doodleDraft(model, true) : { model }, (m) => ({ model: modifyFields(m, { menuPid: () => null }), commands: [send(act)] })),
     ClickedGameAct: ({ act }) => ({
       model,
       commands: [send(act), ...phoneCue(model, "lockIn")],
@@ -877,7 +908,8 @@ const step = (model: Model, message: Message): Ret =>
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
-    GotDoodleMessage: ({ message }) => foldDoodle(model, message),
+    GotDoodleMessage: ({ message }) =>
+      message._tag === "GotPadMessage" ? andThen(foldDoodle(model, message), (m) => doodleDraft(m, false)) : foldDoodle(model, message),
     PickedPhoto: ({ files }) =>
       files[0]
         ? { model: modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "1" }) }), commands: [ShrinkPhoto({ file: files[0] })] }

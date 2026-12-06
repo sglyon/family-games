@@ -31,6 +31,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
 
   waitingOn: (_ctx, s) => (s.phase === "pick" ? Object.values(s.books).filter((b) => !b.starter).map((b) => b.owner) : s.phase === "play" ? s.crews.flat().filter((p) => Relay.taskOf(s, p) !== null) : []),
   nextAlarm: Relay.nextAlarm,
+  quiet: (msg) => msg.a === "draftSketch",
 
   action(ctx, s, actor, msg) {
     const who = askerOf(ctx, actor);
@@ -48,6 +49,9 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
         return;
       case "submitSketch":
         if (pid) Relay.submitSketch(s, pid, msg.book, msg.page, msg.sketch, ctx);
+        return;
+      case "draftSketch":
+        if (pid) Relay.draftSketch(s, pid, msg.book, msg.page, msg.sketch);
         return;
       case "submitGuess":
         if (pid) Relay.submitGuess(s, pid, msg.book, msg.page, msg.words, ctx);
