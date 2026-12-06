@@ -37,11 +37,11 @@ const challengeCard = (h: H, g: V, cls = ""): Html =>
   h.div([h.Class(`panel ph-challenge ${cls}`)], [h.span([h.Class("pic")], [(g.challenge.emoji ?? "📸")]), h.span([h.Class("txt")], [g.challenge.text])]);
 
 /** Two taps to hide a photo (the first arms it). */
-const hideBtn = (h: H, armed: string | null, id: string, cls = ""): Html => {
+const hideBtn = (h: H, armed: string | null, id: string, cls = "", label = "Hide"): Html => {
   const key = `ph:hide:${id}`;
   return h.button(
-    [h.Class(`btn plain sm ph-hide ${armed === key ? "armed" : ""} ${cls}`), h.Type("button"), h.AriaLabel("Hide this photo"), h.OnClick(confirm(key, { t: "act", scope: "game", a: "phHide", photo: id }))],
-    [icon(h, "x"), h.span([h.Class("lbl")], [armed === key ? "Tap again to hide" : "Hide"])],
+    [h.Class(`btn plain sm ph-hide ${armed === key ? "armed" : ""} ${cls}`), h.Type("button"), h.AriaLabel(label === "Hide" ? "Hide this photo" : label), h.OnClick(confirm(key, { t: "act", scope: "game", a: "phHide", photo: id }))],
+    [icon(h, "x"), h.span([h.Class("lbl")], [armed === key ? "Tap again to hide" : label])],
   );
 };
 
@@ -310,8 +310,13 @@ export const phone = (m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html
 export const helper = (m: Model, h: H, g: V): Html[] => {
   switch (g.phase) {
     case "hunt": return [btn(h, "go sm", G({ a: "phStop" }), "Done hunting", "check"), btn(h, "plain sm", G({ a: "phNewChallenge" }), "New challenge", "shuffle")];
-    case "show": return [btn(h, "go sm", G({ a: "phVoteNow" }), "Vote now", "play")];
-    case "vote": return [btn(h, "go sm", G({ a: "phReveal" }), "Show votes", "check")];
+    case "show": {
+      // the photo on the TV right now can come off every screen, as from the TV
+      const cur = g.photos[showing(g, m.now)];
+      return [btn(h, "go sm", G({ a: "phVoteNow" }), "Vote now", "play"), cur ? hideBtn(h, m.armed, cur.id, "", "Hide this photo") : null];
+    }
+    case "vote":
+      return [btn(h, "go sm", G({ a: "phReveal" }), "Show votes", "check"), ...g.photos.map((c, i) => hideBtn(h, m.armed, c.id, "", `Hide #${i + 1}`))];
     case "results": return [btn(h, "go sm", G({ a: "phNext" }), g.round >= g.rounds ? "See who won" : "Next", "play")];
     case "over": return [btn(h, "go sm", G({ a: "phAgain" }), "Play again", "undo"), quit(m, h)];
   }

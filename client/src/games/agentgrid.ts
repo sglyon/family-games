@@ -336,7 +336,8 @@ const phone = (m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html[], Htm
           ],
           [btn(h, "stop block", G({ a: "agStop" }), "We're done", "stop", g.pausedLeft !== null)],
         ];
-      return [[clueBanner(h, r, g, "ag-on-phone"), say(h, `${t.name} are guessing`, "Watch the big screen!"), grid(h, r, g, { where: "phone", tappable: false, key: false })], []];
+      // the helper can tap for the guessing team, as the TV can (their phone fell asleep)
+      return [[clueBanner(h, r, g, "ag-on-phone"), say(h, `${t.name} are guessing`, s.controller ? "Watch the big screen! You can tap for them." : "Watch the big screen!"), grid(h, r, g, { where: "phone", tappable: s.controller, key: false })], []];
     }
     case "roundOver": {
       const [big, small] = endLine(r, g);

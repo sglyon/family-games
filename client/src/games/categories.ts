@@ -232,7 +232,11 @@ const helper = (m: Model, h: H, g: V): Html[] => {
   switch (g.phase) {
     case "roll": return [];
     case "write": return [btn(h, "stop sm", C({ a: "timesUp" }), "Pencils down", "stop")];
-    case "review": return [btn(h, "go sm", C({ a: "nextCat" }), g.review >= g.cats.length - 1 ? "Add up" : "Next", "play")];
+    case "review":
+      return [
+        g.review > 0 ? btn(h, "plain sm", C({ a: "prevCat" }), "Back", "undo") : null,
+        btn(h, "go sm", C({ a: "nextCat" }), g.review >= g.cats.length - 1 ? "Add up" : "Next", "play"),
+      ];
     case "result": return [btn(h, "go sm", C({ a: "nextRound" }), "Next round", "play")];
     case "gameOver":
       return [

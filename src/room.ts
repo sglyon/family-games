@@ -6,6 +6,7 @@ import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } f
 import { Refusal } from "./kit/refusal";
 import { syncReply } from "./kit/timesync";
 import { pickOne, rid, shuffleInPlace } from "./kit/rng";
+import * as Lobby from "./lobby";
 import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 import { cleanSub, send as sendPush, type VapidKeys } from "./push/webpush";
 import { turnPings } from "./push/turns";
@@ -266,7 +267,8 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "setVip":
-        if (actor.kind !== "host") throw new Refusal("Only the host screen can do that");
+        // the TV, or the helper handing the job to someone else
+        if (!ctl) throw new Refusal("Only the host screen or the helper can do that");
         if (s.players[msg.pid]?.hostedBy) throw new Refusal("The helper needs their own phone");
         if (s.players[msg.pid]) s.vip = msg.pid;
         return;
@@ -347,13 +349,27 @@ export class Room extends DurableObject<Env> {
         const g = GAMES[msg.game];
         if (!g) throw new Refusal("Unknown game");
         if (s.order.length < g.minPlayers) throw new Refusal("Need at least " + g.minPlayers + " players");
-        const opts = { ...g.defaultOpts, ...(msg.opts ?? {}) };
+        const opts = Lobby.startOpts(g, s.lastGameOpts[g.id], s.pick, msg.opts ?? {});
         s.lastGameOpts[g.id] = opts;
         for (const p of Object.values(s.players)) if (p.team === null || p.team >= s.teamCount) p.team = this.smallestTeam();
         s.gameId = g.id;
         s.game = g.start(this.roomCtx(), opts);
         return;
       }
+      case "pickGame":
+        if (!ctl) throw new Refusal("Not allowed");
+        if (s.gameId) throw new Refusal("Quit this game first");
+        s.pick = Lobby.pickGame(GAMES, msg.game);
+        return;
+      case "setOpt":
+        if (!ctl) throw new Refusal("Not allowed");
+        if (s.gameId) throw new Refusal("Quit this game first");
+        s.pick = Lobby.setOpt(GAMES, this.pick(), msg.key, msg.value);
+        return;
+      case "tv":
+        if (!ctl) throw new Refusal("Only the host screen or the helper can do that");
+        s.tv = Lobby.tvCommand(s.tv ?? Lobby.NO_TV, msg.cmd, msg.game ?? null, GAMES, actor.kind === "host" ? "tv" : "phone");
+        return;
       case "endGame":
         if (!ctl) throw new Refusal("Not allowed");
         s.gameId = null;
@@ -363,6 +379,11 @@ export class Room extends DurableObject<Env> {
   }
 
   // ---- helpers ----
+  pick(): Lobby.Pick {
+    const s = this.state!;
+    return s.pick && GAMES[s.pick.game] ? s.pick : Lobby.firstPick(Object.values(GAMES));
+  }
+
   game() {
     const s = this.state;
     return s?.gameId ? GAMES[s.gameId] : null;
@@ -567,7 +588,9 @@ export class Room extends DurableObject<Env> {
       hostConnected: conn.has("@host"),
       vip: s.vip,
       gameId: s.gameId,
-      games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, minPlayers: x.minPlayers, defaultOpts: s.lastGameOpts[x.id] ?? x.defaultOpts })),
+      games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, minPlayers: x.minPlayers, defaultOpts: { ...x.defaultOpts, ...s.lastGameOpts[x.id] } })),
+      pick: this.pick(),
+      tv: s.tv ?? Lobby.NO_TV,
       avatars: AVATARS,
     };
     const now = Date.now();

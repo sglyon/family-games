@@ -423,6 +423,7 @@ export const triviaHelper = (m: Model, h: H, g: TriviaView): Html[] => {
     case "final":
       return [
         btn(h, "go sm", T({ a: "quizAgain" }), "Play again", "undo"),
+        btn(h, "plain sm", T({ a: "quizSetup" }), "Add questions", "plus"),
         h.button([h.Class("btn plain sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))], [icon(h, "door"), m.armed === "endGame" ? "Tap again" : "Lobby"]),
       ];
   }

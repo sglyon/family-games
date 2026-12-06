@@ -45,7 +45,8 @@ export interface GameUi<V extends P.GameView> {
   tv(m: Model, h: H, s: P.State, g: V): [Html, Html[], string];
   /** Phone in-game: [main column, sticky footer]. */
   phone(m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html[], Html[]];
-  /** Extra buttons for the ⭐ helper's phone. */
+  /** Buttons for the ⭐ helper's phone: every in-game button `tv` has (the TV may be a display nobody
+   *  touches). The shell adds rules / Teach me / sound on the TV and Quit. */
   helper(m: Model, h: H, s: P.State, g: V): Html[];
 }
 

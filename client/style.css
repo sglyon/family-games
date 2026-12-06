@@ -237,6 +237,41 @@ button.tag:hover { background: var(--mustard); }
 .helper .lbl { width: 100%; font-size: 16px; display: flex; align-items: center; gap: 6px; color: var(--brown-soft); }
 .helper .btn { flex: 1; }
 .helper .btn.block { flex-basis: 100%; }
+.helper .ph-hide { position: static; opacity: 1; flex: 0 1 auto; }
+/* the helper's lobby: the whole TV lobby, phone-sized */
+.helper-lobby { align-items: stretch; }
+.helper-lobby > * { flex-basis: 100%; }
+.helper-pick > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; cursor: pointer; border-radius: 16px; border: 4px solid var(--brown); background: var(--mustard); }
+.helper-pick > summary::-webkit-details-marker { display: none; }
+.helper-pick > summary .gem { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--card); border: 3px solid var(--brown); font-size: 22px; }
+.helper-pick > summary .hat { --hat: 40px; }
+.helper-pick > summary .deck { --deck: 38px; }
+.helper-pick-t { flex: 1; display: flex; flex-direction: column; line-height: 1.05; }
+.helper-pick-t small { font-size: 13px; color: var(--brown-soft); }
+.helper-pick-t b { font-family: var(--display); font-weight: 400; font-size: 22px; }
+.helper-pick-c { font-size: 14px; text-decoration: underline; }
+.helper-pick[open] > summary .helper-pick-c { visibility: hidden; }
+.helper-pick .helper-games { margin-top: 8px; }
+.helper-h { margin: 6px 0 0; font-family: var(--display); font-weight: 400; font-size: 22px; }
+.helper-games.game-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.helper-games .game-card { min-height: 52px; padding: 4px 8px 4px 4px; gap: 6px; }
+.helper-games .game-card .gem { width: 38px; height: 38px; font-size: 21px; border-width: 3px; }
+.helper-games .game-card .hat { --hat: 38px; }
+.helper-games .game-card .deck { --deck: 36px; }
+.helper-games .game-card b { font-size: 17px; line-height: 1.05; white-space: normal; }
+.helper-opts.opts { padding: 10px 12px; gap: 8px 14px; }
+.helper-opts .game-blurb { flex-basis: 100%; margin: 0; font-size: 17px; color: var(--brown-soft); }
+.helper-opts .optlabel { font-size: 16px; flex-wrap: wrap; }
+.helper-opts .seg { flex-wrap: wrap; }
+.helper-opts .seg button { min-height: 40px; min-width: 40px; padding: 2px 9px; font-size: 18px; }
+.helper-tv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex-basis: 100%; }
+.helper-tv .btn { min-width: 0; padding-left: 8px; padding-right: 8px; font-size: 17px; }
+.helper-sub { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--brown-soft); }
+.helper-teams { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.helper-teams .btn { flex: 0 1 auto; }
+.helper-note { margin: 0; font-size: 15px; color: var(--brown-soft); }
+.helper-players { display: flex; flex-wrap: wrap; gap: 6px; }
+.helper-start { margin-top: 4px; }
 
 /* ================= TV ================= */
 html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }

@@ -72,8 +72,6 @@ export const Model = Schema.Struct({
   stash: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
   doodles: Schema.Record(Schema.String, Doodle.Model), // the same for Doodle Relay's pad and guess
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
-  pickedGame: Schema.String,
-  opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
   // changing a name or animal after joining (yours, or a guest's on this phone); `sent` once saved,
   // so the editor stays open until the room shows the change (or refuses it)
@@ -162,7 +160,6 @@ export const Message = defineMessageUnion({
   HeardTeachLine: { id: Schema.String, line: Schema.Number },
   StoppedTeach: {},
   ClickedStart: {},
-  ClickedStartGame: { id: Schema.String },
   ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
   // the view builds the act from the current text; update sends it and clears the field
   SubmittedText: { key: Schema.String, act: P.ClientMsg, clear: Schema.optional(Schema.Array(Schema.String)) },
@@ -558,7 +555,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodles: {}, doodle: Doodle.init,
-    pickedGame: "namegame", opts: {}, menuPid: null, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
+    menuPid: null, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
   };
@@ -666,7 +663,18 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
           return e.sent && p.name === e.name.trim() && p.avatar === e.avatar ? null : e; // saved
         },
       });
-      return { model, commands: cues(m, m.server, msg, Clock.offsetOr(msg.now - at)) };
+      const cueCmds = cues(m, m.server, msg, Clock.offsetOr(msg.now - at));
+      if (m.route._tag !== "Host") return { model, commands: cueCmds };
+      // the TV: play a new command from the helper's phone; on (re)connect, tell the room what
+      // this screen is really showing instead of replaying an old one
+      const prevTv = m.server?.room.tv;
+      if (!prevTv) {
+        const report = tvReport(msg.room.tv, model);
+        return { model, commands: [...(cueCmds ?? []), ...report] };
+      }
+      if (msg.room.tv.seq <= prevTv.seq || msg.room.tv.from !== "phone") return { model, commands: cueCmds };
+      const r = applyTv(model, msg.room.tv);
+      return { model: r.model, commands: [...(cueCmds ?? []), ...(r.commands ?? [])] };
     }
     case "error":
       // a refused rename keeps the editor open to try another name
@@ -678,7 +686,58 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
   }
 };
 
-export const update = (model: Model, message: Message): Ret =>
+/** The TV tells the room when its own buttons change what it shows (or its sound), so the
+ *  helper's phone can offer the matching buttons. Commands the TV got from the room aren't echoed. */
+export const update = (model: Model, message: Message): Ret => {
+  const r = step(model, message);
+  if (model.route._tag !== "Host" || message._tag === "ReceivedServerMsg" || model.conn._tag !== "Open" || !model.server) return r;
+  const report = tvReport(tvOf(model), r.model);
+  return report.length ? { ...r, commands: [...(r.commands ?? []), ...report] } : r;
+};
+
+/** This TV's own state, in the room's terms (to report only what changed). */
+const tvOf = (m: Model): Pick<P.TvView, "show" | "showGame" | "muted"> => {
+  const now = tvShowing(m);
+  return { show: now.show, showGame: now.game, muted: m.music.muted || m.music.level === 0 };
+};
+
+/** What this TV is showing, as the room's TvView describes it. */
+const tvShowing = (m: Model): { show: "rules" | "teach" | null; game: string | null } =>
+  m.teach ? { show: "teach", game: m.teach.id } : m.rules && m.rules !== "*" ? { show: "rules", game: m.rules } : { show: null, game: null };
+
+/** Acts that bring the room's idea of this TV in line with what it is really doing. */
+const tvReport = (tv: Pick<P.TvView, "show" | "showGame" | "muted">, m: Model) => {
+  const now = tvShowing(m);
+  const out: ReturnType<typeof send>[] = [];
+  if (now.show !== tv.show || (now.show && now.game !== tv.showGame)) out.push(send(roomAct(now.show ? { a: "tv", cmd: now.show, game: now.game! } : { a: "tv", cmd: "close" })));
+  const muted = m.music.muted || m.music.level === 0;
+  if (muted !== tv.muted) out.push(send(roomAct({ a: "tv", cmd: muted ? "mute" : "unmute" })));
+  return out;
+};
+
+/** The TV plays a command the helper's phone sent it (once: each has a new seq). */
+const applyTv = (m: Model, tv: P.TvView): Ret => {
+  switch (tv.cmd) {
+    case null: return { model: m };
+    case "rules":
+      return tv.game ? { model: modifyFields(m, { rules: () => tv.game, teach: () => null, menuPid: () => null }), commands: m.teach ? [Hush({})] : [] } : { model: m };
+    case "teach":
+      return !tv.game || m.teach?.id === tv.game ? { model: m } : teachAt(modifyFields(m, { rules: () => null }), tv.game, 0);
+    case "close":
+      return { model: modifyFields(m, { rules: () => null, teach: () => null }), commands: m.teach ? [Hush({})] : [] };
+    case "next":
+    case "back":
+      return m.teach ? teachAt(m, m.teach.id, Math.max(0, m.teach.line + (tv.cmd === "next" ? 1 : -1))) : { model: m };
+    case "mute":
+    case "unmute": {
+      if ((m.music.muted || m.music.level === 0) === (tv.cmd === "mute")) return { model: m };
+      const music = { level: m.music.level > 0 ? m.music.level : 0.6, muted: tv.cmd === "mute" };
+      return { model: modifyFields(m, { music: () => music }), commands: [SaveMusic(music)] };
+    }
+  }
+};
+
+const step = (model: Model, message: Message): Ret =>
   Message.match<Ret>(message, {
     ChangedCode: ({ value }) => ({ model: modifyFields(model, { codeInput: () => value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) }) }),
     SubmittedCode: () =>
@@ -778,8 +837,9 @@ export const update = (model: Model, message: Message): Ret =>
         ? { model: modifyFields(model, { armed: () => null }), commands: [send(act)] }
         : { model: modifyFields(model, { armed: () => key, arms: (n) => n + 1 }), commands: [Disarm({ key, n: model.arms + 1 })] },
     ElapsedConfirm: ({ key, n }) => ({ model: modifyFields(model, { armed: (a) => (a === key && n === model.arms ? null : a) }) }),
-    PickedGame: ({ id }) => ({ model: modifyFields(model, { pickedGame: () => id, opts: () => ({}) }) }),
-    SetOpt: ({ key, value }) => ({ model: modifyFields(model, { opts: (o) => ({ ...o, [key]: value }) }) }),
+    // the lobby's pick lives in the room, so the TV and the helper's phone show the same one
+    PickedGame: ({ id }) => ({ model, commands: [send(roomAct({ a: "pickGame", game: id }))] }),
+    SetOpt: ({ key, value }) => ({ model, commands: [send(roomAct({ a: "setOpt", key, value }))] }),
     OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
     ClosedPlayerMenu: () => ({ model: modifyFields(model, { menuPid: () => null }) }),
     OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null }) }),
@@ -790,18 +850,8 @@ export const update = (model: Model, message: Message): Ret =>
     HeardTeachLine: ({ id, line }) =>
       model.teach && model.teach.id === id && model.teach.line === line ? teachAt(model, id, line + 1) : { model },
     StoppedTeach: () => ({ model: modifyFields(model, { teach: () => null }), commands: [Hush({})] }),
-    ClickedStart: () => {
-      const s = model.server;
-      if (!s) return { model };
-      const g = s.room.games.find((x) => x.id === model.pickedGame) ?? s.room.games[0];
-      const opts = model.route._tag === "Host" ? { ...g.defaultOpts, ...model.opts } : g.defaultOpts;
-      return { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts }))] };
-    },
-    ClickedStartGame: ({ id }) => {
-      // the helper's phone: start a specific game with the options it last ran with
-      const g = model.server?.room.games.find((x) => x.id === id);
-      return g ? { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts: g.defaultOpts }))] } : { model };
-    },
+    // the picked game; the room adds the lobby's options (sent ahead of this on the same socket)
+    ClickedStart: () => (model.server ? { model, commands: [send(roomAct({ a: "startGame", game: model.server.room.pick.game, opts: {} }))] } : { model }),
     ClickedSpeak: ({ text }) => ({ model, commands: [Speak({ text })] }),
     ChangedText: ({ key, value, max }) => ({ model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: value.slice(0, max) }) }) }),
     SubmittedText: ({ key, act, clear }) =>
