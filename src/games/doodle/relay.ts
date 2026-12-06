@@ -39,8 +39,14 @@ export interface RelayState {
   deadline: number | null;
   show: { book: number; page: number }; // page -1 = the starter card
   reacted: Record<string, number>; // `${book}:${page}:${pid}` -> taps used
+  /** The latest canvas each drawer's phone has sent this step (see draftSketch). Optional:
+   *  rooms saved before drafts existed have none. */
+  drafts?: Record<string, Draft>;
   seq: number;
 }
+
+/** A sketch still on someone's pad: what goes in the book if the clock runs out first. */
+export interface Draft { book: string; page: number; sketch: Sketch }
 
 export const CHOICES = 3;
 export const GRACE_MS = 4000; // phones hand in what they have at the deadline; the server waits this long
@@ -139,7 +145,7 @@ export const newRelay = (players: ReadonlyArray<string>, opts: DoodleOpts, rnd =
   const order = shuffle([...players], rnd);
   const s: RelayState = {
     phase: "pick", opts, crews: formCrews(order, opts.crewSize), books: {}, bookOf: {}, choices: {},
-    gone: [], step: 0, deadline: null, show: { book: 0, page: -1 }, reacted: {}, seq: 0,
+    gone: [], step: 0, deadline: null, show: { book: 0, page: -1 }, reacted: {}, drafts: {}, seq: 0,
   };
   const deck = shuffle([...deckFor(opts.starters)], rnd);
   for (const pid of order) addReader(s, pid, deck);
@@ -192,6 +198,7 @@ function beginStep(s: RelayState, step: number, c: Clock) {
   s.step = step;
   const pace = PACES[s.opts.pace];
   s.deadline = pace ? c.now + pace[kindOf(step)] * 1000 : null;
+  s.drafts = {};
   s.seq++;
   for (const pid of s.gone) fillFor(s, pid);
   settle(s, c);
@@ -204,6 +211,7 @@ function settle(s: RelayState, c: Clock) {
   if (s.step + 1 >= stepsOf(s)) {
     s.phase = "reveal";
     s.deadline = null;
+    s.drafts = {};
     s.show = { book: 0, page: -1 };
     s.seq++;
     return;
@@ -217,8 +225,22 @@ export function submitSketch(s: RelayState, pid: string, bookId: string, page: n
   need(t.kind === "sketch", "This page needs a guess");
   need(sketchSize(sketch) <= MAX_SKETCH_CHARS, "That drawing is too big. Try fewer scribbles!");
   t.book.pages.push({ kind: "sketch", by: pid, sketch: sketch.strokes.length ? sketch : null, reactions: noReactions() });
+  if (s.drafts) delete s.drafts[pid];
   s.seq++;
   settle(s, c);
+}
+
+/** A drawer's phone keeps the room up to date with the canvas as it grows (on pen lifts,
+ *  and when the phone is put away or handed to a guest). Nothing on any screen changes, so
+ *  seq stays put; the draft only matters if the clock runs out before they tap Done: then
+ *  fillFor() hands it in for them. Stale or wrong-page drafts are ignored. */
+export function draftSketch(s: RelayState, pid: string, bookId: string, page: number, sketch: Sketch) {
+  const t = taskOf(s, pid);
+  if (!t || t.kind !== "sketch" || t.book.id !== bookId || t.page !== page) return;
+  if (sketchSize(sketch) > MAX_SKETCH_CHARS) return;
+  s.drafts ??= {};
+  if (sketch.strokes.length) s.drafts[pid] = { book: bookId, page, sketch };
+  else delete s.drafts[pid];
 }
 
 export function submitGuess(s: RelayState, pid: string, bookId: string, page: number, words: Words, c: Clock) {
@@ -232,11 +254,17 @@ export function submitGuess(s: RelayState, pid: string, bookId: string, page: nu
   settle(s, c);
 }
 
-/** A page nobody handed in: a blank sketch, or the words carried forward unchanged. */
+/** A page nobody handed in: whatever was on their pad when time ran out (a blank sketch if
+ *  nothing reached the room), or the words carried forward unchanged. */
 function fillFor(s: RelayState, pid: string) {
   const t = taskOf(s, pid);
   if (!t) return;
-  if (t.kind === "sketch") t.book.pages.push({ kind: "sketch", by: pid, sketch: null, reactions: noReactions() });
+  if (t.kind === "sketch") {
+    const d = s.drafts?.[pid];
+    const sketch = d && d.book === t.book.id && d.page === t.page ? d.sketch : null;
+    if (s.drafts) delete s.drafts[pid];
+    t.book.pages.push({ kind: "sketch", by: pid, sketch, reactions: noReactions() });
+  }
   else t.book.pages.push({ kind: "guess", by: pid, words: wordsBefore(t.book, t.page - 1), auto: true, reactions: noReactions() });
 }
 

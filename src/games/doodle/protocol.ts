@@ -132,6 +132,8 @@ export const DoodleAct = Schema.Union([
   act("writeStarter", { text: Schema.String }),
   act("pickForEveryone"),
   act("submitSketch", { book: Schema.String, page: Schema.Number, sketch: Sketch }),
+  /** The canvas so far, sent as it grows: handed in for the drawer if their clock runs out. */
+  act("draftSketch", { book: Schema.String, page: Schema.Number, sketch: Sketch }),
   act("submitGuess", { book: Schema.String, page: Schema.Number, words: Words }),
   act("hurry"),
   act("react", { reaction: Reaction }),

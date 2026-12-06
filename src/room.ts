@@ -172,6 +172,20 @@ export class Room extends DurableObject<Env> {
     const json = decodeEnvelope(text);
     if (Option.isNone(json) || !isEnvelope(json.value)) return; // not an action: drop it
     const g = this.game();
+    // a quiet game action (a draft): keep it, but don't run timers or re-send every screen
+    if (g && json.value.scope === "game") {
+      const act = g.decodeAct(json.value);
+      if (Option.isSome(act) && g.quiet?.(act.value)) {
+        try {
+          g.action(this.roomCtx(), s.game, actor, act.value);
+        } catch (e) {
+          if (!(e instanceof Refusal)) console.error(e);
+          return;
+        }
+        await this.touch();
+        return;
+      }
+    }
     try {
       if (g) g.tick(this.roomCtx(), s.game);
       if (json.value.scope === "game") {

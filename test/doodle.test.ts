@@ -4,6 +4,7 @@ import { DoodleRelay, viewOf } from "../src/games/doodle/module";
 import { DoodleAct, DoodleView, MAX_STROKES, type Sketch } from "../src/games/doodle/protocol";
 import * as Relay from "../src/games/doodle/relay";
 import * as Pad from "../client/src/games/doodle/pad";
+import * as Doodle from "../client/src/games/doodle/state";
 import type { Actor, RoomCtx, RoomState } from "../src/types";
 
 const pids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
@@ -290,5 +291,193 @@ describe("the module and the wire", () => {
     expect(() => DoodleRelay.action(ctx, s, { kind: "player", pid: "p2" }, next)).toThrow();
     DoodleRelay.action(ctx, s, { kind: "host" }, next);
     expect(s.show.page).toBe(0);
+  });
+});
+
+describe("a drawing still on the pad when time runs out", () => {
+  const other: Sketch = { strokes: [{ c: 3, w: 2, d: "M1 1L99 99" }] };
+  const started = (n = 3, pace: "quick" | "off" = "quick") => {
+    const s = Relay.newRelay(pids(n), opts({ pace }));
+    for (const pid of s.crews.flat()) Relay.pickChoice(s, pid, 0, clock());
+    return s;
+  };
+
+  it("goes in the book at the deadline instead of a blank page", () => {
+    const s = started();
+    const [a, b] = s.crews[0];
+    const ta = Relay.taskOf(s, a)!;
+    Relay.draftSketch(s, a, ta.book.id, ta.page, other);
+    Relay.draftSketch(s, a, ta.book.id, ta.page, scribble); // the latest draft wins
+    const tb = Relay.taskOf(s, b)!;
+    Relay.draftSketch(s, b, tb.book.id, tb.page, { strokes: [] }); // drew, then cleared
+    Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS));
+    expect(s.step).toBe(1);
+    expect(ta.book.pages[0]).toMatchObject({ kind: "sketch", by: a, sketch: scribble });
+    expect(tb.book.pages[0]).toMatchObject({ kind: "sketch", by: b, sketch: null });
+    expect(s.drafts).toEqual({});
+  });
+
+  it("changes nothing anyone sees until then", () => {
+    const s = started();
+    const [a] = s.crews[0];
+    const t = Relay.taskOf(s, a)!;
+    const seq = s.seq;
+    Relay.draftSketch(s, a, t.book.id, t.page, scribble);
+    expect(s.seq).toBe(seq);
+    expect(Relay.taskOf(s, a)).not.toBeNull(); // still theirs to finish
+    expect(t.book.pages).toHaveLength(0);
+  });
+
+  it("Done hands in what they tapped Done on, not an older draft", () => {
+    const s = started();
+    const [a] = s.crews[0];
+    const t = Relay.taskOf(s, a)!;
+    Relay.draftSketch(s, a, t.book.id, t.page, other);
+    Relay.submitSketch(s, a, t.book.id, t.page, scribble, clock());
+    expect(t.book.pages[0].kind === "sketch" && t.book.pages[0].sketch).toEqual(scribble);
+    expect(s.drafts?.[a]).toBeUndefined();
+  });
+
+  it("ignores drafts for the wrong page, a guess page, or after hand-in", () => {
+    const s = started();
+    const [a, b] = s.crews[0];
+    const ta = Relay.taskOf(s, a)!;
+    const tb = Relay.taskOf(s, b)!;
+    Relay.draftSketch(s, a, tb.book.id, 0, scribble); // someone else's book
+    Relay.draftSketch(s, a, ta.book.id, 1, scribble); // a page ahead
+    expect(s.drafts?.[a]).toBeUndefined();
+    Relay.submitSketch(s, a, ta.book.id, 0, other, clock());
+    Relay.draftSketch(s, a, ta.book.id, 0, scribble); // late, after Done
+    expect(s.drafts?.[a]).toBeUndefined();
+    expect(ta.book.pages[0].kind === "sketch" && ta.book.pages[0].sketch).toEqual(other);
+  });
+
+  it("a draft left from one sketch page never lands on a later one", () => {
+    const s = started(3);
+    const [a] = s.crews[0];
+    const t0 = Relay.taskOf(s, a)!;
+    Relay.draftSketch(s, a, t0.book.id, 0, scribble);
+    Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS)); // page 0 takes the draft
+    expect(s.drafts).toEqual({});
+    Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS)); // guesses carried forward
+    const t2 = Relay.taskOf(s, a)!;
+    expect(t2.kind).toBe("sketch");
+    Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS));
+    expect(t2.book.pages[2]).toMatchObject({ kind: "sketch", by: a, sketch: null });
+  });
+
+  it("hands in the drawing of a player who leaves mid-page", () => {
+    const s = started(4);
+    const [a] = s.crews[0];
+    const t = Relay.taskOf(s, a)!;
+    Relay.draftSketch(s, a, t.book.id, t.page, scribble);
+    Relay.leave(s, a, clock());
+    expect(t.book.pages[0]).toMatchObject({ kind: "sketch", by: a, sketch: scribble });
+  });
+
+  it("with no timer, the last call for a phone that dropped off hands in its drawing", () => {
+    const s = started(4, "off");
+    const [away, ...rest] = s.crews.flat();
+    const t = Relay.taskOf(s, away)!;
+    Relay.draftSketch(s, away, t.book.id, t.page, scribble);
+    for (const pid of rest) {
+      const x = Relay.taskOf(s, pid)!;
+      Relay.submitSketch(s, pid, x.book.id, x.page, other, clock());
+    }
+    Relay.lastCall(s, (pid) => pid !== away, clock(2_000));
+    Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS));
+    expect(s.step).toBe(1);
+    expect(t.book.pages[0]).toMatchObject({ kind: "sketch", by: away, sketch: scribble });
+  });
+
+  it("a guest on a shared phone gets their drawing in too (drafts are per seat)", () => {
+    const players = pids(4);
+    const ctx = ctxFor(players);
+    const s = DoodleRelay.start(ctx, { ...DoodleRelay.defaultOpts, pace: "quick" });
+    for (const pid of players) Relay.pickChoice(s, pid, 0, clock());
+    // p1 is a guest on p0's phone: the phone drafts as p1, then switches seats back to p0
+    const t1 = Relay.taskOf(s, "p1")!;
+    const draft = { t: "act", scope: "game", a: "draftSketch", book: t1.book.id, page: t1.page, sketch: scribble } as const;
+    expect(DoodleRelay.quiet?.(draft)).toBe(true);
+    DoodleRelay.action(ctx, s, { kind: "player", pid: "p1" }, draft);
+    const t0 = Relay.taskOf(s, "p0")!;
+    DoodleRelay.action(ctx, s, { kind: "player", pid: "p0" }, { ...draft, book: t0.book.id, sketch: other });
+    DoodleRelay.tick({ ...ctx, now: s.deadline! + Relay.GRACE_MS }, s);
+    expect(t1.book.pages[0]).toMatchObject({ by: "p1", sketch: scribble });
+    expect(t0.book.pages[0]).toMatchObject({ by: "p0", sketch: other });
+  });
+
+  it("only drafts are quiet; a hand-in still updates every screen", () => {
+    expect(DoodleRelay.quiet?.({ t: "act", scope: "game", a: "submitSketch", book: "b", page: 0, sketch: scribble })).toBe(false);
+  });
+
+  it("a saved room from before drafts still times out cleanly", () => {
+    const s = started();
+    delete s.drafts;
+    Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS));
+    expect(s.step).toBe(1);
+    for (const b of Object.values(s.books)) expect(b.pages[0]).toMatchObject({ kind: "sketch", sketch: null });
+  });
+});
+
+describe("the phone keeps the room up to date with its drawing", () => {
+  type Out = { _tag: string; act: { a: string; sketch?: Sketch } } | undefined;
+  const run = (m: Doodle.Model, msgs: Doodle.Message[]) => {
+    const outs: Out[] = [];
+    for (const msg of msgs) {
+      const r = Doodle.update(m, msg) as { model: Doodle.Model; outMessage?: unknown };
+      m = r.model;
+      if (r.outMessage) outs.push(r.outMessage as Out);
+    }
+    return { m, outs };
+  };
+  const pen = (message: Pad.Message) => Doodle.Message.GotPadMessage({ message });
+  const stroke = (x: number) => [pen(Pad.Message.PressedPen({ x, y: 10 })), pen(Pad.Message.MovedPen({ x: x + 50, y: 80 })), pen(Pad.Message.LiftedPen())];
+  const due = (at: number, now = false) => Doodle.Message.DueDraft({ book: "b1", page: 0, at, now });
+  const task = Doodle.Message.GotSketchTask({ book: "b1", page: 0 });
+
+  it("sends a quiet draft when the drawing changed, at most every few seconds", () => {
+    const { outs } = run(Doodle.init, [
+      task,
+      due(1_000), // nothing drawn yet
+      ...stroke(10), due(1_000),
+      ...stroke(100), due(2_000), // too soon
+      due(1_000 + Doodle.DRAFT_EVERY_MS), // the trailing send
+      due(9_000), // no change since
+    ]);
+    expect(outs.map((o) => [o?._tag, o?.act.a, o?.act.sketch?.strokes.length])).toEqual([
+      ["SendQuiet", "draftSketch", 1],
+      ["SendQuiet", "draftSketch", 2],
+    ]);
+  });
+
+  it("sends at once when the phone is put away or passed to a guest", () => {
+    const { outs } = run(Doodle.init, [task, ...stroke(10), due(1_000), ...stroke(100), due(1_100, true)]);
+    expect(outs).toHaveLength(2);
+  });
+
+  it("an undo or clear is a change too (a cleared pad drafts as blank)", () => {
+    const { outs } = run(Doodle.init, [task, ...stroke(10), due(1_000), pen(Pad.Message.ClickedClear()), due(9_000)]);
+    expect(outs[1]?.act.sketch?.strokes).toEqual([]);
+  });
+
+  it("stops drafting once the page is handed in", () => {
+    const { outs } = run(Doodle.init, [task, ...stroke(10), Doodle.Message.ClickedSubmitSketch({ book: "b1", page: 0 }), due(9_000, true)]);
+    expect(outs.map((o) => o?.act.a)).toEqual(["submitSketch"]);
+  });
+
+  it("a new page to draw starts a clean pad, keeping the pen", () => {
+    let { m } = run(Doodle.init, [task, pen(Pad.Message.PickedColor({ color: 4 })), ...stroke(10)]);
+    expect(Pad.isBlank(m.pad)).toBe(false);
+    ({ m } = run(m, [task])); // same page again: keep drawing
+    expect(Pad.isBlank(m.pad)).toBe(false);
+    ({ m } = run(m, [Doodle.Message.GotSketchTask({ book: "b9", page: 2 })]));
+    expect(Pad.isBlank(m.pad)).toBe(true);
+    expect(m.pad.color).toBe(4);
+  });
+
+  it("drafts decode at the trust boundary", () => {
+    const sketch = Pad.toSketch(run(Doodle.init, [task, ...stroke(10)]).m.pad);
+    expect(Option.isSome(Schema.decodeUnknownOption(DoodleAct)({ t: "act", scope: "game", a: "draftSketch", book: "b", page: 0, sketch }))).toBe(true);
   });
 });
