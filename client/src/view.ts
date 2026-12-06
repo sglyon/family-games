@@ -79,6 +79,7 @@ const landingView = (m: Model, h: H): Html =>
                 h.Placeholder("CODE"), h.Maxlength(4), h.Autocomplete("off"), h.Autocapitalize("characters"), h.Spellcheck(false), h.EnterKeyHint("go"),
               ]),
               h.button([h.Class("btn go block"), h.Type("submit")], [icon(h, "play"), "Join"]),
+              h.button([h.Class("btn ghost-ink sm block"), h.Type("button"), h.OnClick(Message.ClickedJoinAsTv())], [icon(h, "tv"), "Join as a second TV"]),
             ],
           ),
           btn(h, "plain block in2", Message.ClickedHost(), "Host on this screen", "tv"),
@@ -132,6 +133,7 @@ const qr = (h: H, url: string): Html => {
 };
 
 const tvView = (m: Model, h: H, s: P.State): Html => {
+  if (m.route._tag === "Host" && m.route.screen) return screenView(m, h, s);
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
@@ -144,6 +146,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
         [
           leaveBtn(h),
           h.div([h.Class("tv-brand")], [hat(h, null, "56px"), "Game Night"]),
+          secondTvChip(m, h, r, inGame),
           inGame ? h.div([h.Class("tv-join")], [h.span([], ["Join at ", h.b([], [m.host])]), codeLetters(h, r.code)]) : musicPanel(m, h),
         ],
       ),
@@ -165,6 +168,50 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
         ],
       ),
       menuView(m, h, s),
+    ],
+  );
+};
+
+/** The TV's top bar: in the lobby, where another house's TV joins; then how many are watching. */
+const secondTvChip = (m: Model, h: H, r: P.RoomView, inGame: boolean): Html =>
+  r.screens || !inGame
+    ? h.span([h.Class("tv-screens")], [
+        icon(h, "tv"),
+        r.screens ? h.b([], [`+${r.screens}`]) : null,
+        inGame ? null : h.span([], [r.screens ? "watching · another TV joins at " : "Another house? Their TV joins at ", h.b([], [`${m.host}/tv/${r.code}`])]),
+      ])
+    : null;
+
+/** A second TV, in another house on a video call: the TV's own picture, with nothing to press but
+ *  its own sound. The ⭐ helper's phone (in either house) runs the game. */
+const screenView = (m: Model, h: H, s: P.State): Html => {
+  const r = s.room;
+  const g = s.game;
+  const inGame = r.gameId !== null && g !== null;
+  const main = inGame ? uiFor(g).tv(m, h, s, g)[0] : tvLobby(m, h, s);
+  return h.div(
+    [h.Class("tv-screen tv-second")],
+    [
+      h.div(
+        [h.Class("tv-top")],
+        [
+          leaveBtn(h),
+          h.div([h.Class("tv-brand")], [hat(h, null, "56px"), "Game Night"]),
+          inGame ? h.div([h.Class("tv-join")], [h.span([], ["Join at ", h.b([], [m.host])]), codeLetters(h, r.code)]) : musicPanel(m, h),
+        ],
+      ),
+      // the TV's buttons show (so both houses see the same screen) but do nothing here
+      h.div([h.Class("tv-main"), h.Inert(true)], [main]),
+      h.div(
+        [h.Class("tv-foot")],
+        [
+          h.span([h.Class("hint")], [
+            r.hostConnected ? "Second screen. The ⭐ helper's phone runs the game." : "Second screen. Waiting for the main TV to come back…",
+          ]),
+          h.span([h.Class("spacer")], []),
+          inGame ? musicToggle(m, h, "btn ghost sm tv-mute") : null,
+        ],
+      ),
     ],
   );
 };

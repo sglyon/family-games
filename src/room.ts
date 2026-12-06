@@ -21,11 +21,14 @@ const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
 const STALE_ALARM_RETRY_MS = 30_000;
 const MAX_PLAYERS = 40;
 const MAX_GUESTS_PER_PHONE = 8;
+const MAX_SCREENS = 6; // second TVs in one room
 const BLOB = "blob:"; // storage key prefix for game blobs (photos)
 
 /** pid is the phone's owner; seat is who it is playing as (the owner, or one of their guests).
- *  hidden: the page is in the background (the socket can outlive that for a while). */
-interface Attachment { role: "host" | "player"; pid?: string; seat?: string; hidden?: boolean }
+ *  hidden: the page is in the background (the socket can outlive that for a while).
+ *  "screen" is a second TV (another house on a video call): it shows what the TV shows and plays
+ *  its own sound, but it can't change anything. Joining one needs only the room code. */
+interface Attachment { role: "host" | "player" | "screen"; pid?: string; seat?: string; hidden?: boolean }
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
@@ -119,6 +122,9 @@ export class Room extends DurableObject<Env> {
     if (role === "host") {
       if (tok !== s.hostToken) return reject(4001, "This screen isn't the host for that room.");
       att = { role: "host" };
+    } else if (role === "screen") {
+      if (this.screenCount() >= MAX_SCREENS) return reject(4009, "That room has all the screens it can take.");
+      att = { role: "screen" };
     } else {
       let p = tok ? Object.values(s.players).find((x) => x.token === tok) : undefined;
       const name = (url.searchParams.get("name") ?? "").trim().slice(0, 16);
@@ -145,7 +151,7 @@ export class Room extends DurableObject<Env> {
     }
 
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1], [att.role, att.pid ?? "host"]);
+    this.ctx.acceptWebSocket(pair[1], [att.role, att.pid ?? att.role]);
     pair[1].serializeAttachment(att);
     if (welcome) pair[1].send(JSON.stringify(welcome));
     await this.touch();
@@ -160,6 +166,7 @@ export class Room extends DurableObject<Env> {
     const time = syncReply(text, Date.now()); // clock sync: answer this socket alone, nothing changes
     if (time) { ws.send(time); return; }
     const att = ws.deserializeAttachment() as Attachment;
+    if (att.role === "screen") return; // a second TV only watches: drop it, and it isn't activity
     if (att.role === "player" && !s.players[att.pid!]) { ws.close(4003, "removed"); return; }
     const actor = this.actorOf(att);
     const json = decodeEnvelope(text);
@@ -397,9 +404,10 @@ export class Room extends DurableObject<Env> {
     return a.pid === s.vip || s.players[a.pid]?.hostedBy === s.vip;
   }
 
-  /** Who a socket is acting as: the TV, the phone's owner, or the guest it is seated as. */
+  /** Who a socket is acting as: the TV, the phone's owner, or the guest it is seated as. A second
+   *  TV sees what the TV sees (it never acts: webSocketMessage drops what it sends). */
   actorOf(att: Attachment): Actor {
-    if (att.role === "host") return { kind: "host" };
+    if (att.role === "host" || att.role === "screen") return { kind: "host" };
     const seat = att.seat && this.state?.players[att.seat]?.hostedBy === att.pid ? att.seat : att.pid!;
     return { kind: "player", pid: seat };
   }
@@ -410,6 +418,11 @@ export class Room extends DurableObject<Env> {
     const conn = this.connectedSet();
     const key = name.toLowerCase();
     return Object.values(s.players).find((x) => !x.hostedBy && x.name.toLowerCase() === key && !conn.has(x.id));
+  }
+
+  /** Second TVs connected now. */
+  screenCount(exclude?: WebSocket): number {
+    return this.ctx.getWebSockets("screen").filter((ws) => ws !== exclude && ws.readyState <= 1).length;
   }
 
   guestsOf(owner: string): string[] {
@@ -437,6 +450,7 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude || ws.readyState > 1) continue;
       const a = ws.deserializeAttachment() as Attachment;
+      if (a.role === "screen") continue; // not a player, and not the TV the room waits on
       set.add(a.role === "host" ? "@host" : a.pid!);
     }
     // a guest is awake whenever the phone carrying them is
@@ -586,6 +600,7 @@ export class Room extends DurableObject<Env> {
         return { id, name: p.name, avatar: p.avatar, team: p.team, connected: conn.has(id), vip: s.vip === id, guestOf: p.hostedBy ?? null };
       }),
       hostConnected: conn.has("@host"),
+      screens: this.screenCount(exclude),
       vip: s.vip,
       gameId: s.gameId,
       games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, minPlayers: x.minPlayers, defaultOpts: { ...x.defaultOpts, ...s.lastGameOpts[x.id] } })),
@@ -607,7 +622,8 @@ export class Room extends DurableObject<Env> {
         ? { owner: a.pid!, seat: viewer.pid, seats, waiting: seats.filter((id) => waiting.has(id)) }
         : null;
       const game = g ? g.view(ctx, s.game, viewer) : null;
-      const out: State = { t: "state", now, role: a.role, me: me ?? null, device, controller: this.isController(viewer), room, game };
+      const controller = a.role !== "screen" && this.isController(viewer);
+      const out: State = { t: "state", now, role: a.role, me: me ?? null, device, controller, room, game };
       try {
         ws.send(JSON.stringify(out));
       } catch { /* socket went away */ }

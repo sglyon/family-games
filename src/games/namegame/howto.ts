@@ -18,5 +18,6 @@ export const rules = defineRules({
     "By round 3 everybody knows the names, so it gets easier as it gets sillier.",
     "If the clock runs out in the middle of a name, it goes back in the hat.",
     "Time left over when the hat empties carries into the next round.",
+    "On a video call with another house? In round 3, act where their camera can see you.",
   ],
 });

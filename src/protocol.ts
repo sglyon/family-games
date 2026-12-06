@@ -80,6 +80,8 @@ export const RoomView = Schema.Struct({
   teams: Schema.Array(Team),
   players: Schema.Array(PlayerView),
   hostConnected: Schema.Boolean,
+  /** Second TVs watching (another house on a video call). */
+  screens: Schema.Number,
   vip: Schema.NullOr(Schema.String),
   gameId: Schema.NullOr(Schema.String),
   games: Schema.Array(GameInfo),
@@ -111,7 +113,7 @@ export type Device = typeof Device.Type;
 export const State = Schema.Struct({
   t: Schema.Literal("state"),
   now: Schema.Number,
-  role: Schema.Literals(["host", "player"]),
+  role: Schema.Literals(["host", "player", "screen"]),
   me: Schema.NullOr(PlayerView),
   device: Schema.NullOr(Device),
   controller: Schema.Boolean,

@@ -31,7 +31,7 @@ import { nativePlugin, serverUrl } from "./native";
 
 export const Route = defineTaggedUnion({
   Landing: {},
-  Host: { code: Schema.String },
+  Host: { code: Schema.String, screen: Schema.Boolean }, // screen: a second TV that only watches (/tv/CODE)
   Player: { code: Schema.String },
   Rules: { id: Schema.String }, // "" = the list of games
 });
@@ -115,6 +115,7 @@ export type Flags = typeof Flags.Type;
 export const Message = defineMessageUnion({
   ChangedCode: { value: Schema.String },
   SubmittedCode: {},
+  ClickedJoinAsTv: {}, // the landing's code, opened as a second TV
   ClickedHost: {},
   CreatedRoom: {},
   FailedCreateRoom: {},
@@ -520,7 +521,8 @@ const parseRoute = (path: string): Route => {
   const p = path.replace(/\/+$/, "");
   let m: RegExpMatchArray | null;
   if ((m = p.match(/^\/rules(?:\/([a-z0-9-]+))?$/))) return Route.Rules({ id: m[1] ?? "" });
-  if ((m = p.match(/^\/host\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase() });
+  if ((m = p.match(/^\/host\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase(), screen: false });
+  if ((m = p.match(/^\/tv\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase(), screen: true });
   if ((m = p.match(/^\/(?:join\/)?([A-Za-z]{4})$/))) return Route.Player({ code: m[1].toUpperCase() });
   return Route.Landing();
 };
@@ -561,6 +563,10 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
   };
   // only phones get turn alerts; look up whether this one already said yes
   const pushCheck = route._tag === "Player" && f.push === "off" ? [CheckPush()] : [];
+  if (route._tag === "Host" && route.screen) {
+    model = connect(model, wsUrl(model, route.code, { role: "screen" }));
+    return { model, commands: [KeepAwake()] };
+  }
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
     model = connect(model, wsUrl(model, route.code, { role: "host", token: f.hostToken }));
@@ -665,6 +671,10 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
       });
       const cueCmds = cues(m, m.server, msg, Clock.offsetOr(msg.now - at));
       if (m.route._tag !== "Host") return { model, commands: cueCmds };
+      if (m.route.screen) {
+        const r = followTv(model, m.server?.room.tv ?? null, msg.room.tv);
+        return { model: r.model, commands: [...(cueCmds ?? []), ...(r.commands ?? [])] };
+      }
       // the TV: play a new command from the helper's phone; on (re)connect, tell the room what
       // this screen is really showing instead of replaying an old one
       const prevTv = m.server?.room.tv;
@@ -686,11 +696,22 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
   }
 };
 
+/** A second TV follows what the TV shows: every new command, the TV's own included. On connect it
+ *  opens what the TV has open. Sound is each screen's own (each house has its own volume knob). */
+export const followTv = (m: Model, prev: P.TvView | null, tv: P.TvView): Ret => {
+  if (!prev) {
+    if (!tv.show || !tv.showGame) return { model: m };
+    return applyTv(m, { ...tv, cmd: tv.show, game: tv.showGame });
+  }
+  if (tv.seq <= prev.seq || tv.cmd === "mute" || tv.cmd === "unmute") return { model: m };
+  return applyTv(m, tv);
+};
+
 /** The TV tells the room when its own buttons change what it shows (or its sound), so the
  *  helper's phone can offer the matching buttons. Commands the TV got from the room aren't echoed. */
 export const update = (model: Model, message: Message): Ret => {
   const r = step(model, message);
-  if (model.route._tag !== "Host" || message._tag === "ReceivedServerMsg" || model.conn._tag !== "Open" || !model.server) return r;
+  if (model.route._tag !== "Host" || model.route.screen || message._tag === "ReceivedServerMsg" || model.conn._tag !== "Open" || !model.server) return r;
   const report = tvReport(tvOf(model), r.model);
   return report.length ? { ...r, commands: [...(r.commands ?? []), ...report] } : r;
 };
@@ -744,6 +765,10 @@ const step = (model: Model, message: Message): Ret =>
       /^[A-Z]{4}$/.test(model.codeInput)
         ? { model, commands: [Navigate({ path: `/${model.codeInput}` })] }
         : withToast(model, "Room codes are 4 letters"),
+    ClickedJoinAsTv: () =>
+      /^[A-Z]{4}$/.test(model.codeInput)
+        ? { model, commands: [Navigate({ path: `/tv/${model.codeInput}` })] }
+        : withToast(model, "Type the room code first"),
     ClickedHost: () => ({ model, commands: [CreateRoom()] }),
     CreatedRoom: () => ({ model }),
     FailedCreateRoom: () => withToast(model, "Couldn't make a room. Try again."),
