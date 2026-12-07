@@ -13,5 +13,5 @@ export const rules = defineRules({
     { text: "Every team acts once each round. The big screen shows the score." },
   ],
   scoring: ["1 point for every card your team guesses.", "The team with the most points at the end wins."],
-  tips: ["Point at things in the room, hold up fingers for how many words, and use big moves.", "Pick Easy cards when little ones are acting."],
+  tips: ["Point at things in the room, hold up fingers for how many words, and use big moves.", "Pick Easy cards when little ones are acting.", "Playing with another house on a video call? Act where their camera can see you."],
 });
