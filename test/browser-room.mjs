@@ -6,14 +6,25 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 /** Opens a TV and joins `names` from phones. `errors` collects page errors from every screen. */
-export async function openRoom(base, names = ["Mia", "Leo", "Ava", "Sam"], { phoneScale = 1 } = {}) {
+export async function openRoom(base, names = ["Mia", "Leo", "Ava", "Sam"], { phoneScale = 1, tvApp = false } = {}) {
   const errors = [];
   // silent: no speech or sound out of the machine running the tests
   const browser = await chromium.launch({ args: ["--mute-audio"] });
-  const tv = await (await quiet(await browser.newContext({ viewport: { width: 1600, height: 900 } }))).newPage();
+  // tvApp: the TV is the Apple TV app's web view, which marks itself and presses window.fgRemote
+  const tvCtx = await quiet(await browser.newContext({ viewport: tvApp ? { width: 1920, height: 1080 } : { width: 1600, height: 900 } }));
+  // Its sound starts without a tap, so no band there: Chromium holds a page change until the loop
+  // being rendered (OfflineAudioContext) is done, many seconds on a small test machine.
+  if (tvApp) await tvCtx.addInitScript(() => {
+    window.FG_TVAPP = true;
+    OfflineAudioContext.prototype.startRendering = () => new Promise(() => {});
+  });
+  const tv = await tvCtx.newPage();
   tv.on("pageerror", (e) => errors.push(`TV: ${e.message}`));
   await tv.goto(base);
-  await tv.getByText("Host on this screen").click();
+  if (tvApp) {
+    await tv.locator(".remote-ring:not([hidden])").waitFor();
+    await tv.evaluate(() => window.fgRemote("select")); // the ring starts on "Start a new room"
+  } else await tv.getByText("Host on this screen").click();
   await tv.waitForURL(/\/host\/[A-Z]{4}$/);
   const code = tv.url().split("/").pop();
   const phones = [];
