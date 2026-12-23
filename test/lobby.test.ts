@@ -48,6 +48,11 @@ describe("commands for the TV", () => {
     expect(() => tvCommand(NO_TV, "teach", "nope", GAMES)).toThrow(Refusal);
     expect(() => tvCommand(NO_TV, "rules", null, GAMES)).toThrow(Refusal);
   });
+  it("hears from the TV alone whether it can play sound", () => {
+    expect(NO_TV.audio).toBe(false);
+    expect(tvCommand(NO_TV, "audioOn", null, GAMES, "tv")).toMatchObject({ audio: true, show: null });
+    expect(() => tvCommand(NO_TV, "audioOn", null, GAMES, "phone")).toThrow("Only the TV");
+  });
   it("turns the TV's sound off and on without changing what it shows", () => {
     const t = tvCommand(tvCommand(NO_TV, "rules", "bingo", GAMES), "mute", null, GAMES);
     expect(t).toMatchObject({ muted: true, show: "rules", showGame: "bingo" });

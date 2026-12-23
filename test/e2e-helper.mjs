@@ -13,6 +13,7 @@ const [mia, leo] = phones; // the first phone in is the helper
 await tv.evaluate(() => { speechSynthesis.speak = () => {}; });
 
 const helper = mia.locator(".helper");
+const remote = mia.getByRole("region", { name: "TV walkthrough" }); // Back / Next / Stop while the TV teaches
 await helper.locator(".helper-pick > summary").click(); // the game list folds away under the pick
 await helper.getByRole("radiogroup", { name: "Pick a game" }).waitFor();
 assert((await leo.locator(".helper").count()) === 0, "only the helper's phone gets the controls");
@@ -36,15 +37,15 @@ assert(true, "a pick on the TV shows on the helper's phone");
 // Teach me on the TV, stepped from the phone
 await helper.getByRole("button", { name: "Teach me" }).click();
 await tv.locator(".teach-intro").waitFor();
-await helper.getByText("Teaching on the TV").waitFor();
+await remote.waitFor();
 assert(true, "Teach me from the phone plays on the TV");
 if (SHOTS) { await mia.screenshot({ path: `${SHOTS}/phone-teaching.png` }); await tv.screenshot({ path: `${SHOTS}/tv-teaching.png` }); }
-await helper.getByRole("button", { name: "Next" }).click();
+await remote.getByRole("button", { name: "Next" }).click();
 await tv.locator(".teach-step").waitFor();
-await helper.getByRole("button", { name: "Back" }).click();
+await remote.getByRole("button", { name: "Back" }).click();
 await tv.locator(".teach-intro").waitFor();
 assert(true, "Next and Back step the lesson on the TV");
-await helper.getByRole("button", { name: "Stop" }).click();
+await remote.getByRole("button", { name: "Stop" }).click();
 await tv.locator(".teach-card").waitFor({ state: "detached" });
 await helper.getByRole("button", { name: "Show rules" }).waitFor();
 assert(true, "Stop ends it on the TV");
@@ -58,10 +59,35 @@ assert(true, "the rules open and close on the TV from the phone");
 
 // what the TV's own buttons do shows on the phone
 await tv.locator(".tv-foot").getByRole("button", { name: "Teach me" }).click();
-await helper.getByText("Teaching on the TV").waitFor();
-await helper.getByRole("button", { name: "Stop" }).click();
+await remote.waitFor();
+await remote.getByRole("button", { name: "Stop" }).click();
 await tv.locator(".teach-card").waitFor({ state: "detached" });
 assert(true, "Teach me started on the TV shows on the phone, and the phone can stop it");
+
+// the instructions sheet on the helper's phone plays its walkthrough on the TV
+await mia.locator(".phone-foot").getByRole("button", { name: "How to play" }).click();
+await mia.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: /Two Truths/ }).click();
+await mia.getByRole("button", { name: "Play the walkthrough on the TV" }).click();
+await tv.getByRole("dialog", { name: "Learning Two Truths and a Lie" }).waitFor();
+await mia.getByRole("dialog", { name: "How to play" }).waitFor({ state: "detached" });
+await remote.getByText("Teaching Two Truths and a Lie on the TV").waitFor();
+assert(true, "a game's instructions on the helper's phone play their walkthrough on the TV, and the phone gets the remote");
+if (SHOTS) { await mia.waitForTimeout(800); await mia.screenshot({ path: `${SHOTS}/phone-remote.png` }); }
+await remote.getByRole("button", { name: "Stop" }).click();
+await tv.locator(".teach-card").waitFor({ state: "detached" });
+await mia.locator(".phone-foot").getByRole("button", { name: "How to play" }).click();
+await mia.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: /Two Truths/ }).click();
+if (SHOTS) { await mia.waitForTimeout(800); await mia.getByRole("button", { name: "Play the walkthrough on the TV" }).scrollIntoViewIfNeeded(); await mia.screenshot({ path: `${SHOTS}/phone-sheet.png` }); }
+await mia.getByRole("button", { name: "Show this sheet on the TV" }).click();
+await tv.getByRole("dialog", { name: "How to play" }).getByRole("heading", { name: "Two Truths and a Lie" }).waitFor();
+await helper.getByRole("button", { name: "Hide rules" }).click();
+await tv.getByRole("dialog", { name: "How to play" }).waitFor({ state: "detached" });
+assert(true, "the sheet itself shows on the TV from the phone");
+// other phones' sheets only teach on their own phone
+await leo.locator(".phone-foot").getByRole("button", { name: "How to play" }).click();
+await leo.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: /Two Truths/ }).click();
+assert((await leo.getByRole("button", { name: "Play the walkthrough on the TV" }).count()) === 0 && (await leo.getByRole("button", { name: "Teach me to play" }).count()) === 1, "only the helper's sheet sends to the TV");
+await leo.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close", exact: true }).click();
 
 // TV sound
 await helper.getByRole("button", { name: "TV sound off" }).click();

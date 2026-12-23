@@ -63,8 +63,8 @@ export interface KeptAlbum {
   gone?: boolean; // someone deleted it: don't offer it, don't save it again
 }
 
-export type TvCmd = "rules" | "teach" | "close" | "next" | "back" | "mute" | "unmute";
-export interface TvState { seq: number; cmd: TvCmd | null; from: "tv" | "phone"; game: string | null; show: "rules" | "teach" | null; showGame: string | null; muted: boolean }
+export type TvCmd = "rules" | "teach" | "close" | "next" | "back" | "mute" | "unmute" | "audioOn" | "audioOff";
+export interface TvState { seq: number; cmd: TvCmd | null; from: "tv" | "phone"; game: string | null; show: "rules" | "teach" | null; showGame: string | null; muted: boolean; audio: boolean }
 
 export type Actor = { kind: "host" } | { kind: "player"; pid: string };
 export type Viewer = Actor;

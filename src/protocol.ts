@@ -62,7 +62,8 @@ export const GameInfo = Schema.Struct({
 });
 
 /** What the TV was last told to do (`seq` counts commands), and what it is showing now. */
-export const TvCmd = Schema.Literals(["rules", "teach", "close", "next", "back", "mute", "unmute"]);
+/** audioOn / audioOff: the TV itself saying whether its browser lets sound out yet (only the TV sends them). */
+export const TvCmd = Schema.Literals(["rules", "teach", "close", "next", "back", "mute", "unmute", "audioOn", "audioOff"]);
 export type TvCmd = typeof TvCmd.Type;
 export const TvView = Schema.Struct({
   seq: Schema.Number,
@@ -72,6 +73,8 @@ export const TvView = Schema.Struct({
   show: Schema.NullOr(Schema.Literals(["rules", "teach"])),
   showGame: Schema.NullOr(Schema.String),
   muted: Schema.Boolean,
+  /** The TV's browser lets sound out (Safari and Chrome wait for a click on the TV, or a site setting). */
+  audio: Schema.Boolean,
 });
 export type TvView = typeof TvView.Type;
 
