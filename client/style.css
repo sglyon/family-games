@@ -929,11 +929,11 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .doodle-pad-sheet { border: var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--drop); background: #fff; }
 .doodle-pad-canvas { display: block; width: 100%; aspect-ratio: 1; touch-action: none; }
 .doodle-pad-tools { display: flex; flex-direction: column; gap: 10px; }
-.swatches { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+.swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .swatches button { aspect-ratio: 1; border-radius: 50%; background: var(--sw); border: 3px solid var(--brown); }
-.swatches button.on { outline: 4px solid var(--brown); outline-offset: 2px; scale: 1.08; }
+.swatches button.on { outline: 3px solid var(--brown); outline-offset: 1px; scale: 1.08; }
 .doodle-pad-row { display: flex; gap: 8px; align-items: center; }
-.doodle-pad-row .btn { flex: 1; }
+.doodle-pad-row .btn { flex: 1; min-width: 0; padding-inline: 8px; }
 .widths { display: flex; gap: 6px; }
 .widths button { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: var(--card); border: 3px solid var(--brown); }
 .widths button.on { background: var(--mustard); }

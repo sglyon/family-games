@@ -108,7 +108,19 @@ const shapesOf = (m: Model): Canvas.Shape[] => {
   ];
 };
 
-const COLOR_NAMES = ["Brown", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Pink", "White"];
+/** The pens in the order the pad shows them; `color` is the palette index a stroke stores. */
+export const PENS = [
+  { color: 0, name: "Black" },
+  { color: 9, name: "Brown" },
+  { color: 1, name: "Red" },
+  { color: 2, name: "Orange" },
+  { color: 3, name: "Yellow" },
+  { color: 4, name: "Green" },
+  { color: 5, name: "Teal" },
+  { color: 6, name: "Blue" },
+  { color: 7, name: "Pink" },
+  { color: 8, name: "White" },
+];
 
 export const view = Submodel.defineView<Model, Message>((m, h): Html =>
   h.div(
@@ -136,9 +148,9 @@ export const view = Submodel.defineView<Model, Message>((m, h): Html =>
         [
           h.div(
             [h.Class("swatches"), h.Role("radiogroup"), h.AriaLabel("Pen color")],
-            PALETTE.map((c, i) =>
+            PENS.map(({ color, name }) =>
               h.button(
-                [h.Type("button"), h.Class(i === m.color ? "on" : ""), h.Role("radio"), h.AriaChecked(i === m.color), h.AriaLabel(COLOR_NAMES[i]), h.Style({ "--sw": c }), h.OnClick(Message.PickedColor({ color: i }))],
+                [h.Type("button"), h.Class(color === m.color ? "on" : ""), h.Role("radio"), h.AriaChecked(color === m.color), h.AriaLabel(name), h.Style({ "--sw": PALETTE[color] }), h.OnClick(Message.PickedColor({ color }))],
                 [],
               ),
             ),
