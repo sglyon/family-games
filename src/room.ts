@@ -441,7 +441,7 @@ export class Room extends DurableObject<Env> {
         return;
       case "tv":
         if (!ctl) throw new Refusal("Only the host screen or the helper can do that");
-        s.tv = Lobby.tvCommand(s.tv ?? Lobby.NO_TV, msg.cmd, msg.game ?? null, GAMES, actor.kind === "host" ? "tv" : "phone");
+        s.tv = Lobby.tvCommand({ ...Lobby.NO_TV, ...s.tv }, msg.cmd, msg.game ?? null, GAMES, actor.kind === "host" ? "tv" : "phone");
         return;
       case "endGame":
         if (!ctl) throw new Refusal("Not allowed");
@@ -671,7 +671,7 @@ export class Room extends DurableObject<Env> {
       gameId: s.gameId,
       games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, minPlayers: x.minPlayers, defaultOpts: { ...x.defaultOpts, ...s.lastGameOpts[x.id] } })),
       pick: this.pick(),
-      tv: s.tv ?? Lobby.NO_TV,
+      tv: { ...Lobby.NO_TV, ...s.tv },
       avatars: AVATARS,
     };
     const now = Date.now();

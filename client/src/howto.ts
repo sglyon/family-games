@@ -13,8 +13,12 @@ type H = HtmlBuilder<Message>;
 const piece = (h: H, id: string, r: Rules, size: string): Html =>
   uiForId(id)?.piece(h, size) ?? h.span([h.Class("gem"), h.AriaHidden(true)], [r.emoji]);
 
-/** One game's sheet. `close` adds a close button (overlay); `standalone` adds links between sheets. */
-export const rulesSheet = (h: H, id: string, close: Message | null, standalone = false): Html => {
+/** On the ⭐ helper's phone: send a sheet's walkthrough, or the sheet itself, to the TV. */
+export interface HelperTv { readonly teach: (id: string) => Message; readonly show: (id: string) => Message; readonly note: Html }
+
+/** One game's sheet. `close` adds a close button (overlay); `standalone` adds links between sheets;
+ *  `tv` (the helper's phone) puts "Play it on the TV" first. */
+export const rulesSheet = (h: H, id: string, close: Message | null, standalone = false, tv: HelperTv | null = null): Html => {
   const r = rulesFor(id);
   if (!r) return h.div([h.Class("rules panel")], [h.h2([], ["No rules for that game yet."])]);
   return h.article(
@@ -31,7 +35,16 @@ export const rulesSheet = (h: H, id: string, close: Message | null, standalone =
       h.div([h.Class("rules-stripe"), h.AriaHidden(true)], []),
       h.div([h.Class("rules-lead")], [
         h.p([h.Class("rules-goal")], [h.b([], ["Goal "]), r.goal]),
-        btn(h, "go sm rules-teach", Message.ClickedTeach({ id }), "Teach me to play", "play"),
+        ...(tv
+          ? [
+              h.div([h.Class("rules-tv")], [
+                btn(h, "go sm rules-teach", tv.teach(id), "Play the walkthrough on the TV", "tv"),
+                btn(h, "plain sm", tv.show(id), "Show this sheet on the TV", "book"),
+                btn(h, "ghost-ink sm", Message.ClickedTeach({ id }), "Teach me on this phone", "play"),
+                tv.note,
+              ]),
+            ]
+          : [btn(h, "go sm rules-teach", Message.ClickedTeach({ id }), "Teach me to play", "play")]),
       ]),
       h.ol(
         [h.Class("rules-steps")],
@@ -135,7 +148,7 @@ export const teachView = (h: H, teach: { id: string; line: number }): Html => {
 };
 
 /** The overlay in a room: "*" is the list of games. */
-export const rulesOverlay = (h: H, open: string | null): Html =>
+export const rulesOverlay = (h: H, open: string | null, tv: HelperTv | null = null): Html =>
   open === null
     ? null
     : h.div(
@@ -144,7 +157,7 @@ export const rulesOverlay = (h: H, open: string | null): Html =>
           h.div([h.Class("scrim-bg"), h.OnClick(Message.ClosedRules())], []),
           h.div(
             [h.Class("rules-scroll in"), h.Role("dialog"), h.AriaModal(true), h.AriaLabel("How to play")],
-            [open === "*" ? rulesIndex(h, Message.ClosedRules()) : rulesSheet(h, open, Message.ClosedRules())],
+            [open === "*" ? rulesIndex(h, Message.ClosedRules()) : rulesSheet(h, open, Message.ClosedRules(), false, tv)],
           ),
         ],
       );

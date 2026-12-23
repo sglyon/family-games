@@ -70,6 +70,15 @@ mom.act("tv", { cmd: "back" });
 await sleep(150);
 assert(mom.errors.length === 3, "back/next with no lesson playing is refused");
 
+// only the TV says whether its browser lets sound out (the helper's phone shows a note until it does)
+assert(tv.state.room.tv.audio === false, "a new TV counts as silent until it says otherwise");
+mom.act("tv", { cmd: "audioOn" });
+await sleep(150);
+assert(mom.errors.at(-1) === "Only the TV can say that" && tv.state.room.tv.audio === false, "a phone can't claim the TV has sound");
+tv.act("tv", { cmd: "audioOn" });
+s = await mom.until((s) => s.room.tv.audio === true);
+assert(s.room.tv.from === "tv", "the TV reports it can play sound, and the helper sees it");
+
 // teams and players
 mom.act("setTeams", { n: 3 });
 s = await tv.until((s) => s.room.teamCount === 3);
