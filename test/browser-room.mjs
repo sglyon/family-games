@@ -16,6 +16,7 @@ export async function openRoom(base, names = ["Mia", "Leo", "Ava", "Sam"], { pho
   // being rendered (OfflineAudioContext) is done, many seconds on a small test machine.
   if (tvApp) await tvCtx.addInitScript(() => {
     window.FG_TVAPP = true;
+    delete window.DeviceOrientationEvent; // tvOS WebKit has none
     OfflineAudioContext.prototype.startRendering = () => new Promise(() => {});
   });
   const tv = await tvCtx.newPage();

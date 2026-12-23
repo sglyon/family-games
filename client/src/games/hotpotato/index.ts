@@ -61,7 +61,7 @@ const tiles = (h: H, t: Extract<PotatoTask, { kind: "tap" }>, opts: { live: bool
 
 /** Everyone round a circle; the potato sits on the holder. */
 const ring = (h: H, s: P.State, g: V): Html => {
-  const ids = g.seated;
+  const ids = g.seated.filter((pid) => playerOf(s.room, pid)); // anyone removed from the room leaves the circle
   const n = ids.length;
   const size = n > 20 ? "many" : n > 12 ? "some" : "";
   return h.div([h.Class(`hp-ring ${size}`)], ids.map((pid, i) => {
