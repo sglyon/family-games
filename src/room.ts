@@ -10,6 +10,7 @@ import * as Lobby from "./lobby";
 import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 import { cleanSub, send as sendPush, type VapidKeys } from "./push/webpush";
 import { turnPings } from "./push/turns";
+import type { Album } from "./albums/album";
 import { cleanApns, sendApns, type ApnsKeys } from "./push/apns";
 
 // Idle rooms hibernate: sockets use the Hibernation API (acceptWebSocket, attachments for per-socket
@@ -21,6 +22,7 @@ const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
 const STALE_ALARM_RETRY_MS = 30_000;
 const MAX_PLAYERS = 40;
 const MAX_GUESTS_PER_PHONE = 8;
+const MAX_ALBUMS = 20; // albums a room remembers it made; the albums themselves have no limit
 const MAX_SCREENS = 6; // second TVs in one room
 const BLOB = "blob:"; // storage key prefix for game blobs (photos)
 
@@ -32,6 +34,7 @@ interface Attachment { role: "host" | "player" | "screen"; pid?: string; seat?: 
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
+  ALBUMS: DurableObjectNamespace<Album>;
   VOICE?: R2Bucket;
   OPENAI_API_KEY?: string;
   /** Web Push sender keys (`npm run push:keys` makes and stores them). No keys, no pushes. */
@@ -203,6 +206,7 @@ export class Room extends DurableObject<Env> {
     }
     await this.touch();
     this.broadcast();
+    this.ctx.waitUntil(this.keep());
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string) {
@@ -229,6 +233,7 @@ export class Room extends DurableObject<Env> {
       } catch (e) { console.error(e); }
     }
     this.broadcast(ws);
+    this.ctx.waitUntil(this.keep());
   }
 
   async alarm() {
@@ -250,6 +255,53 @@ export class Room extends DurableObject<Env> {
     this.sweepBlobs();
     await this.save();
     await this.schedule(true);
+    this.broadcast();
+    this.ctx.waitUntil(this.keep());
+  }
+
+  // ---- albums: what a game leaves behind (GameModule.keepsake) ----
+  private keeping = "";
+
+  /** Save the running game's keepsake if there's one this room hasn't saved. It runs beside the
+   *  game, never holding it up; if it fails, the next thing that happens in the room tries again. */
+  async keep() {
+    const s = this.state;
+    const k = this.game()?.keepsake?.(this.roomCtx(), s!.game);
+    if (!s || !k) return;
+    let a = s.albums?.find((x) => x.run === k.run);
+    const what = `${k.run}:${k.rev}`;
+    if (this.keeping === what || (a && (a.gone || a.rev >= k.rev))) return;
+    this.keeping = what;
+    if (!a) {
+      a = { id: token(), key: token(), run: k.run, rev: 0, playedAt: Date.now(), for: [] };
+      s.albums = [...(s.albums ?? []), a].slice(-MAX_ALBUMS);
+    }
+    const here = [...s.order];
+    try {
+      const saved = await this.env.ALBUMS.get(this.env.ALBUMS.idFromName(a.id)).save({
+        key: a.key, room: s.code, playedAt: a.playedAt, rev: k.rev, first: a.rev === 0, content: k.content(),
+      });
+      if (saved) {
+        a.rev = Math.max(a.rev, k.rev);
+        a.for = [...new Set([...a.for, ...here])];
+      } else a.gone = true;
+    } catch (e) {
+      console.error(`room ${s.code}: album not saved`, e);
+      return;
+    } finally {
+      if (this.keeping === what) this.keeping = "";
+    }
+    if (this.state !== s) return;
+    await this.save();
+    this.broadcast();
+  }
+
+  /** RPC from the Worker: someone deleted an album made here. */
+  async albumDeleted(id: string): Promise<void> {
+    const a = this.state?.albums?.find((x) => x.id === id);
+    if (!a) return;
+    a.gone = true;
+    await this.save();
     this.broadcast();
   }
 
@@ -625,6 +677,8 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const waiting = new Set(g?.waitingOn?.(ctx, s.game) ?? []);
     this.pingTurns(waiting, exclude);
+    const run = g?.keepsake?.(ctx, s.game)?.run;
+    const albums = (s.albums ?? []).filter((x) => x.rev > 0 && !x.gone);
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude || ws.readyState !== 1) continue;
       const a = ws.deserializeAttachment() as Attachment;
@@ -637,7 +691,7 @@ export class Room extends DurableObject<Env> {
         : null;
       const game = g ? g.view(ctx, s.game, viewer) : null;
       const controller = a.role !== "screen" && this.isController(viewer);
-      const out: State = { t: "state", now, role: a.role, me: me ?? null, device, controller, room, game };
+      const out: State = { t: "state", now, role: a.role, me: me ?? null, device, controller, room, game, albums: albums.filter((x) => a.role !== "player" || x.for.includes(a.pid!)).map((x) => ({ id: x.id, key: a.role === "player" ? x.key : null, current: x.run === run })) };
       try {
         ws.send(JSON.stringify(out));
       } catch { /* socket went away */ }

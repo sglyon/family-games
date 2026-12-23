@@ -70,5 +70,24 @@ export default {
     const end = await h.untilTv((x) => x.phase === "over");
     h.ok(end.books.length === rv.bookCount && end.books.some((b) => b.starter.text === OWN), `the end: ${end.books.map((b) => `${b.starter.text} → ${b.ending?.text ?? "(drawing)"}`).join("; ")}`);
     await h.checkScreens();
+
+    // the drawings outlive the room: open the album on a phone, then find it again from the front door
+    const phone = h.p("Mia").screen.page;
+    await phone.getByRole("button", { name: "See the drawings" }).click();
+    await phone.locator(".alb-book").first().waitFor();
+    h.ok((await phone.locator(".alb-book").count()) === rv.bookCount, "the phone shows every sketchbook");
+    const box = await phone.locator(".alb").boundingBox();
+    h.ok(box.x >= 0 && box.x + box.width <= phone.viewportSize().width, "and the album fits the phone (its books scroll sideways inside it)");
+    h.ok(await phone.locator(".alb").getByText(OWN).first().isVisible(), "with what it started as");
+    const front = await phone.context().newPage();
+    await front.goto(new URL("/", phone.url()).href);
+    await front.getByRole("link", { name: "Old drawings" }).click();
+    await front.locator(".alb-card").first().click();
+    await front.locator(".alb-book").first().waitFor();
+    h.ok(/\/drawings\/[0-9a-f]{32}$/.test(front.url()), "Old drawings opens the album on its own page");
+    await front.getByRole("button", { name: "Delete these drawings" }).click();
+    await front.getByRole("button", { name: "Tap again to delete for everyone" }).click();
+    await front.getByText("No drawings here yet").waitFor();
+    await front.close();
   },
 };
