@@ -15,7 +15,7 @@ import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
 import * as Music from "./music";
 import { playPhoneCue, setPhoneSound, type PhoneCue } from "./phone-sound";
-import { setEffectsMuted } from "./sound";
+import { audio as audioCtx, setEffectsMuted } from "./sound";
 import * as Clock from "./clock";
 import * as Floor from "./music/floor";
 import { stampAct } from "../../src/kit/timesync";
@@ -164,6 +164,8 @@ export const Message = defineMessageUnion({
   ClosedPlayerMenu: {},
   OpenedRules: { id: Schema.String },
   ClosedRules: {},
+  // the helper's phone: play a rules sheet's walkthrough (or show the sheet) on the TV, and close it here
+  SentToTv: { cmd: Schema.Literals(["rules", "teach"]), id: Schema.String },
   ClickedTeach: { id: Schema.String },
   ClickedTeachLine: { line: Schema.Number }, // back / next
   HeardTeachLine: { id: Schema.String, line: Schema.Number },
@@ -814,9 +816,9 @@ export const update = (model: Model, message: Message): Ret => {
 };
 
 /** This TV's own state, in the room's terms (to report only what changed). */
-const tvOf = (m: Model): Pick<P.TvView, "show" | "showGame" | "muted"> => {
+const tvOf = (m: Model): Pick<P.TvView, "show" | "showGame" | "muted" | "audio"> => {
   const now = tvShowing(m);
-  return { show: now.show, showGame: now.game, muted: m.music.muted || m.music.level === 0 };
+  return { show: now.show, showGame: now.game, muted: m.music.muted || m.music.level === 0, audio: m.audioOn };
 };
 
 /** What this TV is showing, as the room's TvView describes it. */
@@ -824,19 +826,24 @@ const tvShowing = (m: Model): { show: "rules" | "teach" | null; game: string | n
   m.teach ? { show: "teach", game: m.teach.id } : m.rules && m.rules !== "*" ? { show: "rules", game: m.rules } : { show: null, game: null };
 
 /** Acts that bring the room's idea of this TV in line with what it is really doing. */
-const tvReport = (tv: Pick<P.TvView, "show" | "showGame" | "muted">, m: Model) => {
+const tvReport = (tv: Pick<P.TvView, "show" | "showGame" | "muted" | "audio">, m: Model) => {
   const now = tvShowing(m);
   const out: ReturnType<typeof send>[] = [];
   if (now.show !== tv.show || (now.show && now.game !== tv.showGame)) out.push(send(roomAct(now.show ? { a: "tv", cmd: now.show, game: now.game! } : { a: "tv", cmd: "close" })));
   const muted = m.music.muted || m.music.level === 0;
   if (muted !== tv.muted) out.push(send(roomAct({ a: "tv", cmd: muted ? "mute" : "unmute" })));
+  // so the helper's phone can say the TV is silent until someone clicks it (or allows auto-play)
+  if (m.audioOn !== tv.audio) out.push(send(roomAct({ a: "tv", cmd: m.audioOn ? "audioOn" : "audioOff" })));
   return out;
 };
 
 /** The TV plays a command the helper's phone sent it (once: each has a new seq). */
 const applyTv = (m: Model, tv: P.TvView): Ret => {
   switch (tv.cmd) {
-    case null: return { model: m };
+    case null:
+    case "audioOn":
+    case "audioOff":
+      return { model: m };
     case "rules":
       return tv.game ? { model: modifyFields(m, { rules: () => tv.game, teach: () => null, menuPid: () => null }), commands: m.teach ? [Hush({})] : [] } : { model: m };
     case "teach":
@@ -970,6 +977,7 @@ const step = (model: Model, message: Message): Ret =>
     ClosedPlayerMenu: () => ({ model: modifyFields(model, { menuPid: () => null }) }),
     OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null }) }),
     ClosedRules: () => ({ model: modifyFields(model, { rules: () => null }) }),
+    SentToTv: ({ cmd, id }) => ({ model: modifyFields(model, { rules: () => null }), commands: [send(roomAct({ a: "tv", cmd, game: id }))] }),
     ClickedTeach: ({ id }) => teachAt(modifyFields(model, { rules: () => null }), id, 0),
     ClickedTeachLine: ({ line }) => (model.teach ? teachAt(model, model.teach.id, line) : { model }),
     // a line finished: move on, unless someone already jumped (then this is the old line's end)
@@ -1176,7 +1184,8 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
       dependenciesToStream: ({ waiting }) =>
         waiting
           ? Stream.tick(Duration.millis(400)).pipe(
-              Stream.filter(() => Music.audioUnlocked()),
+              // a browser set to allow auto-play (Safari: Settings for this website) starts without a click
+              Stream.filter(() => (void audioCtx()?.resume().catch(() => {}), Music.audioUnlocked())),
               Stream.take(1),
               Stream.map(() => Message.UnlockedAudio()),
             )

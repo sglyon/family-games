@@ -10,7 +10,7 @@ import type { TvCmd, TvState } from "./types";
 export interface GameMeta { readonly id: string; readonly defaultOpts: Opts }
 export type Pick = { readonly game: string; readonly opts: Opts };
 
-export const NO_TV: TvState = { seq: 0, cmd: null, from: "tv", game: null, show: null, showGame: null, muted: false };
+export const NO_TV: TvState = { seq: 0, cmd: null, from: "tv", game: null, show: null, showGame: null, muted: false, audio: false };
 
 /** The pick a room starts with (and rooms made before picks were shared). */
 export const firstPick = (games: ReadonlyArray<GameMeta>): Pick => ({ game: games[0]?.id ?? "", opts: {} });
@@ -57,5 +57,8 @@ export const tvCommand = (tv: TvState, cmd: TvCmd, game: string | null, games: R
       return { ...next, muted: true };
     case "unmute":
       return { ...next, muted: false };
+    case "audioOn":
+    case "audioOff":
+      return from === "tv" ? { ...next, audio: cmd === "audioOn" } : refuse("Only the TV can say that");
   }
 };

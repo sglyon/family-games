@@ -7,7 +7,7 @@ import { uiFor, uiForId } from "./games";
 import { Message, R, confirm, roomAct, type Model } from "./main";
 import { albumOverlay, drawingsPage } from "./drawings";
 import { albumBtn } from "./games/doodle/view";
-import { rulesBtn, rulesOverlay, rulesPage, teachView } from "./howto";
+import { rulesBtn, rulesOverlay, rulesPage, teachView, type HelperTv } from "./howto";
 import { backButton, btn, hat, icon, plural, say, seg, tag, teamOf } from "./ui";
 import { isNative } from "./native";
 
@@ -45,12 +45,18 @@ export const view = (m: Model, h: H): Document => {
           ? h.button([h.Class("update-pill"), h.Type("button"), h.OnClick(Message.ClickedUpdate())], [icon(h, "star"), "New version! Tap to refresh"])
           : null,
         albumOverlay(m, h),
-        m.teach ? teachView(h, m.teach) : rulesOverlay(h, m.rules),
+        m.teach ? teachView(h, m.teach) : rulesOverlay(h, m.rules, helperTv(m, h)),
         m.toast ? h.div([h.Key(`toast-${m.toastId}`), h.Class("toast in"), h.Role("status")], [m.toast]) : null,
       ],
     ),
   };
 };
+
+/** On the helper's phone, a rules sheet can play its walkthrough (or itself) on the TV. */
+const helperTv = (m: Model, h: H): HelperTv | null =>
+  m.route._tag === "Player" && m.server?.controller && m.server.role === "player"
+    ? { teach: (id) => Message.SentToTv({ cmd: "teach", id }), show: (id) => Message.SentToTv({ cmd: "rules", id }), note: tvSoundNote(h, m.server) }
+    : null;
 
 // ---------- little screens ----------
 
@@ -391,7 +397,8 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const editing = m.editing && s.device?.seats.includes(m.editing.pid) ? m.editing : null;
   const [main, foot] = editing ? editView(h, s, editing) : !inGame ? phoneLobby(m, h, s, me) : uiFor(g).phone(m, h, s, me, g);
   return h.div(
-    [h.Class("phone-ground"), h.Style({ "--team": t.color })],
+    // room under the TV remote bar while the TV teaches, so it never hides this phone's buttons
+    [h.Class(`phone-ground ${s.controller && s.role === "player" && s.room.tv.show === "teach" ? "tv-remote-on" : ""}`), h.Style({ "--team": t.color })],
     [
       h.div(
         [h.Class("phone")],
@@ -413,6 +420,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
       ),
       // the helper's player menu (move, make helper, remove), the same one the TV has
       s.controller ? menuView(m, h, s) : null,
+      tvRemote(h, s),
     ],
   );
 };
@@ -481,20 +489,48 @@ const tvButtons = (h: H, s: P.State, id: string): Html[] => {
   const T = (cmd: P.TvCmd) => R(cmd === "rules" || cmd === "teach" ? { a: "tv", cmd, game: id } : { a: "tv", cmd });
   const teaching = tv.show === "teach";
   const sound = tv.muted ? btn(h, "plain sm", T("unmute"), "TV sound on", "note") : btn(h, "plain sm", T("mute"), "TV sound off", "mute");
-  if (teaching)
-    return [
-      h.span([h.Class("helper-sub")], [icon(h, "tv"), "Teaching on the TV"]),
+  // while it teaches, Back / Next / Stop sit in the remote bar at the bottom of the phone
+  if (teaching) return [h.span([h.Class("helper-sub")], [icon(h, "tv"), "Teaching on the TV (buttons at the bottom)"]), sound, tvSoundNote(h, s)];
+  return [
+    h.span([h.Class("helper-sub")], [icon(h, "tv"), "On the TV"]),
+    tv.show === "rules" ? btn(h, "plain sm", T("close"), "Hide rules", "x") : btn(h, "plain sm", T("rules"), "Show rules", "book"),
+    btn(h, "plain sm", T("teach"), "Teach me", "talk"),
+    sound,
+    tvSoundNote(h, s),
+  ];
+};
+
+/** The TV is in another room: say when it can't be heard, and how to fix that for good. */
+export const tvSoundNote = (h: H, s: P.State): Html => {
+  const tv = s.room.tv;
+  if (!s.room.hostConnected) return h.p([h.Class("tv-note"), h.Role("status")], [icon(h, "tv"), "The TV isn't connected right now."]);
+  if (tv.audio || tv.muted) return null;
+  return h.p([h.Class("tv-note"), h.Role("status")], [
+    icon(h, "mute"),
+    h.span([], [
+      h.b([], ["The TV can't play sound yet"]),
+      ", so the walkthrough plays without talking. Click once anywhere on the TV's screen. To never need that click: in Safari on that computer, choose ",
+      h.b([], ["Safari › Settings for this website › Auto-Play › Allow All Auto-Play"]),
+      ", then reload the TV page.",
+    ]),
+  ]);
+};
+
+/** While the TV teaches a game, the helper's remote for it, pinned to the bottom of the phone. */
+const tvRemote = (h: H, s: P.State): Html => {
+  const tv = s.room.tv;
+  if (!s.controller || s.role !== "player" || tv.show !== "teach") return null;
+  const title = s.room.games.find((x) => x.id === tv.showGame)?.title ?? "the game";
+  const T = (cmd: "back" | "next" | "close") => R({ a: "tv", cmd });
+  return h.div([h.Class("tv-remote in"), h.Role("region"), h.AriaLabel("TV walkthrough")], [
+    h.span([h.Class("tv-remote-t")], [icon(h, "tv"), `Teaching ${title} on the TV`]),
+    h.div([h.Class("tv-remote-btns")], [
       btn(h, "plain sm", T("back"), "Back", "back"),
       btn(h, "go sm", T("next"), "Next", "play"),
       btn(h, "stop sm", T("close"), "Stop", "stop"),
-      sound,
-    ];
-  return [
-    h.span([h.Class("helper-sub")], [icon(h, "tv"), "On the TV"]),
-    tv.show === "rules" && tv.showGame === id ? btn(h, "plain sm", T("close"), "Hide rules", "x") : btn(h, "plain sm", T("rules"), "Show rules", "book"),
-    btn(h, "plain sm", T("teach"), "Teach me", "talk"),
-    sound,
-  ];
+    ]),
+    tvSoundNote(h, s),
+  ]);
 };
 
 /** The lobby on the helper's phone: pick the game and its options, teach it on the TV, sort the
