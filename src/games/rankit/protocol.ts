@@ -25,9 +25,8 @@ export const RankItView = Schema.Struct({
     Schema.Struct({
       answer: Schema.NullOr(Order),
       avg: Schema.NullOr(Schema.Array(Schema.Number)),
-      spotHits: Schema.Array(Schema.Array(Schema.String)),
-      /** Only the viewer's own row on a phone; everyone's on the TV. */
-      rows: Schema.Record(Schema.String, Schema.Struct({ hits: Schema.Array(Schema.Boolean), points: Schema.Number })),
+      /** What each guesser put. A phone gets only its own row; the ranker's phone and the TV get everyone's. */
+      rows: Schema.Record(Schema.String, Schema.Struct({ order: Order, hits: Schema.Array(Schema.Boolean), points: Schema.Number })),
       best: Schema.Array(Schema.String),
       deltas: Schema.Record(Schema.String, Schema.Number),
     }),

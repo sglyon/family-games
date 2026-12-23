@@ -27,7 +27,7 @@ test("topics: every topic can deal five distinct items, each with a picture", ()
 });
 
 test("grade: a point per spot, a bonus for all of them", () => {
-  assert.deepEqual(D.grade([2, 0, 1, 3], [2, 0, 3, 1]), { hits: [true, true, false, false], points: 2 });
+  assert.deepEqual(D.grade([2, 0, 1, 3], [2, 0, 3, 1]), { order: [2, 0, 3, 1], hits: [true, true, false, false], points: 2 });
   assert.equal(D.grade([2, 0, 1, 3], [2, 0, 1, 3]).points, 4 + D.POINTS.perfect);
   assert.equal(D.grade([2, 0, 1, 3], [3, 1, 0, 2]).points, 0);
 });
@@ -56,7 +56,7 @@ test("guess mode: the round waits for the ranker, then scores guessers; ranker e
   assert.deepEqual(r.answer, [0, 1, 2, 3]);
   assert.deepEqual(r.best, ["leo"]);
   assert.deepEqual(r.deltas, { leo: 6, ava: 2, mia: 6 });
-  assert.deepEqual(r.spotHits, [["leo", "ava"], ["leo", "ava"], ["leo"], ["leo"]]);
+  assert.deepEqual(r.rows.ava, { order: [0, 1, 3, 2], hits: [true, true, false, false], points: 2 }, "what they put, spot by spot");
   assert.ok(!("mia" in r.rows), "the ranker isn't graded against themselves");
 });
 
@@ -158,7 +158,7 @@ test("swap keeps the ranker; swap and pass only work while ranking", () => {
   assert.throws(() => D.passRanker(c, ids, 0, seeded()), Refusal);
 });
 
-test("view: while ranking nobody sees another order; after, phones see only their own row", () => {
+test("view: while ranking nobody sees another order; after, a guesser's phone sees only its own row", () => {
   let g = D.newGame(rules(), ids, 0, seeded());
   g = rank(g, "mia", [3, 2, 1, 0]);
   g = rank(g, "leo", [0, 1, 2, 3]);
@@ -173,6 +173,8 @@ test("view: while ranking nobody sees another order; after, phones see only thei
   assert.equal(g.phase, "reveal");
   const ava = viewFor(g, { kind: "player", pid: "ava" }, ids);
   assert.deepEqual(Object.keys(ava.result!.rows), ["ava"]);
+  assert.deepEqual(ava.result!.rows.ava.order, [3, 2, 1, 0]);
+  assert.deepEqual(Object.keys(viewFor(g, { kind: "player", pid: "mia" }, ids).result!.rows).sort(), ["ava", "leo", "sam"], "the ranker sees every guess");
   assert.deepEqual(Object.keys(viewFor(g, { kind: "host" }, ids).result!.rows).sort(), ["ava", "leo", "sam"]);
 });
 

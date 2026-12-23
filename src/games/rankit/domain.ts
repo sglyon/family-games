@@ -31,6 +31,8 @@ export interface Rules {
 }
 
 export interface Row {
+  /** What this player put, #1 first. */
+  readonly order: Order;
   /** Which spots this player's order hit, top first. */
   readonly hits: ReadonlyArray<boolean>;
   readonly points: number;
@@ -41,8 +43,6 @@ export interface Result {
   readonly answer: Order | null;
   /** Crowd mode: each item's average spot (1-based), by item index. */
   readonly avg: ReadonlyArray<number> | null;
-  /** Per spot of the answer: who put the right item there. */
-  readonly spotHits: ReadonlyArray<ReadonlyArray<string>>;
   /** Everyone who handed in a full order (the ranker too, in crowd mode). */
   readonly rows: Readonly<Record<string, Row>>;
   /** Best guessers this round (several on a tie; empty if nobody hit anything). */
@@ -99,7 +99,7 @@ export function crowdOrder(n: number, orders: ReadonlyArray<Order>): { answer: n
 export function grade(answer: Order, order: Order): Row {
   const hits = answer.map((item, spot) => order[spot] === item);
   const n = hits.filter(Boolean).length;
-  return { hits, points: n * POINTS.spot + (n === answer.length ? POINTS.perfect : 0) };
+  return { order: [...order], hits, points: n * POINTS.spot + (n === answer.length ? POINTS.perfect : 0) };
 }
 
 /**
@@ -116,7 +116,7 @@ export function score(mode: Mode, n: number, seated: ReadonlyArray<string>, draf
       : full.length
         ? crowdOrder(n, full.map((p) => drafts[p]))
         : { answer: null, avg: null };
-  if (truth.answer === null) return { answer: null, avg: null, spotHits: [], rows: {}, best: [], deltas: {} };
+  if (truth.answer === null) return { answer: null, avg: null, rows: {}, best: [], deltas: {} };
   const answer = truth.answer;
   const rows = Object.fromEntries(guessers.map((p) => [p, grade(answer, drafts[p])]));
   const top = Math.max(0, ...guessers.map((p) => rows[p].points));
@@ -127,7 +127,6 @@ export function score(mode: Mode, n: number, seated: ReadonlyArray<string>, draf
   return {
     answer,
     avg: truth.avg,
-    spotHits: answer.map((_, spot) => guessers.filter((p) => rows[p].hits[spot])),
     rows,
     best,
     deltas,
