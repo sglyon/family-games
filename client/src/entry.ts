@@ -3,6 +3,7 @@ import { Runtime } from "foldkit";
 import { AVATARS } from "../../src/deck";
 import { Flags, Model, init, managedResources, subscriptions, update } from "./main";
 import { audio } from "./sound";
+import { localRefs } from "./albums";
 import { unlockVoice } from "./voice";
 import { installMotionPermissionHook, motionAtStart } from "./games/thinkingcap/tilt";
 import { view } from "./view";
@@ -30,6 +31,7 @@ const flags: Effect.Effect<Flags> = Effect.sync(() => ({
   push: pushAtStart(),
   installHint: installHintAtStart(),
   music: musicPrefs(),
+  albums: localRefs(),
 }));
 
 installMotionPermissionHook();

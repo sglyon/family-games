@@ -5,6 +5,8 @@ import { AVATARS } from "../../src/deck";
 import type * as P from "../../src/protocol";
 import { uiFor, uiForId } from "./games";
 import { Message, R, confirm, roomAct, type Model } from "./main";
+import { albumOverlay, drawingsPage } from "./drawings";
+import { albumBtn } from "./games/doodle/view";
 import { rulesBtn, rulesOverlay, rulesPage, teachView } from "./howto";
 import { backButton, btn, hat, icon, plural, say, seg, tag, teamOf } from "./ui";
 import { isNative } from "./native";
@@ -24,6 +26,7 @@ export const view = (m: Model, h: H): Document => {
     switch (m.route._tag) {
       case "Landing": return landingView(m, h);
       case "Rules": return rulesPage(h, m.route.id);
+      case "Drawings": return drawingsPage(m, h, m.route.id);
       case "Host": return m.server ? tvView(m, h, m.server) : waitingView(h);
       case "Player":
         if (m.server?.me) return phoneView(m, h, m.server, m.server.me);
@@ -32,7 +35,7 @@ export const view = (m: Model, h: H): Document => {
   })();
   const offline = m.server !== null && (m.conn._tag === "Waiting" || m.conn._tag === "Connecting");
   return {
-    title: m.route._tag === "Landing" ? "Game Night" : m.route._tag === "Rules" ? "How to play · Game Night" : `Game Night · ${m.route.code}`,
+    title: m.route._tag === "Landing" ? "Game Night" : m.route._tag === "Rules" ? "How to play · Game Night" : m.route._tag === "Drawings" ? "Old drawings · Game Night" : `Game Night · ${m.route.code}`,
     body: h.div(
       [h.Class("root")],
       [
@@ -41,6 +44,7 @@ export const view = (m: Model, h: H): Document => {
         m.pwa.update && !offline
           ? h.button([h.Class("update-pill"), h.Type("button"), h.OnClick(Message.ClickedUpdate())], [icon(h, "star"), "New version! Tap to refresh"])
           : null,
+        albumOverlay(m, h),
         m.teach ? teachView(h, m.teach) : rulesOverlay(h, m.rules),
         m.toast ? h.div([h.Key(`toast-${m.toastId}`), h.Class("toast in"), h.Role("status")], [m.toast]) : null,
       ],
@@ -85,6 +89,7 @@ const landingView = (m: Model, h: H): Html =>
           btn(h, "plain block in2", Message.ClickedHost(), "Host on this screen", "tv"),
           installHint(m, h),
           h.a([h.Class("btn ghost-ink sm block in2"), h.Href("/rules")], [icon(h, "book"), "How to play"]),
+          h.a([h.Class("btn ghost-ink sm block in2"), h.Href("/drawings")], [icon(h, "pencil"), "Old drawings"]),
         ],
       ),
     ],
@@ -418,6 +423,7 @@ const phoneLobby = (m: Model, h: H, s: P.State, me: P.PlayerView): [Html[], Html
     say(h, "You're in!", "Look at the big screen.", "h1"),
     btn(h, "plain sm edit-me", Message.OpenedEdit({ pid: me.id }), "Change name or animal", "pencil"),
     h.p([h.Class("count-note")], [`${plural(s.room.players.length, "player")} here`]),
+    albumBtn(h, s.albums.at(-1), "Last game's drawings"),
     inviteBtn(h, "plain sm"),
     guestPanel(m, h, s),
     turnAlerts(m, h),

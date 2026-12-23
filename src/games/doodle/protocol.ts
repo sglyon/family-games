@@ -10,6 +10,7 @@ export const SKETCH_SIZE = 500;
 /** Strokes store an index into this list, so add new colors at the end: moving one would
  *  recolor saved drawings and drawings from phones still running an older app. */
 export const PALETTE = ["#3b2314", "#c8372d", "#e2572b", "#f6c63c", "#7a9a2a", "#2f8f83", "#3a6fb0", "#ff5fa2", "#fff6df", "#935a2b"] as const;
+/** Stored by index too: same rule. */
 export const WIDTHS = [7, 16, 34] as const;
 export const MAX_STROKES = 400;
 export const MAX_SKETCH_CHARS = 24_000;

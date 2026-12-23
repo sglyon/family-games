@@ -2,6 +2,7 @@ import type { Option } from "effect";
 import type { GameView, Opts } from "./protocol";
 import type { PushSub } from "./push/webpush";
 import type { ApnsSub } from "./push/apns";
+import type { AlbumContent } from "./albums/protocol";
 
 export interface Player {
   id: string;
@@ -47,6 +48,19 @@ export interface RoomState {
   pushLog?: { waiting: string[]; sent: Record<string, number> };
   /** Ids of the blobs (photos) stored for the running game; see BlobStore. */
   blobs?: string[];
+  /** Albums saved from this room's games, oldest first (see GameModule.keepsake). */
+  albums?: KeptAlbum[];
+}
+
+/** An album this room has saved. The album itself is its own Durable Object (src/albums/). */
+export interface KeptAlbum {
+  id: string;
+  key: string;
+  run: string;
+  rev: number; // the last Keepsake.rev saved; 0 = not saved yet
+  playedAt: number;
+  for: string[]; // who was in the room: their phones get the id and key
+  gone?: boolean; // someone deleted it: don't offer it, don't save it again
 }
 
 export type TvCmd = "rules" | "teach" | "close" | "next" | "back" | "mute" | "unmute";
@@ -76,6 +90,15 @@ export interface BlobStore {
 }
 
 
+/** Something a game wants kept after the room is gone. */
+export interface Keepsake {
+  /** This playthrough: the same for every rev of one album. */
+  run: string;
+  /** Goes up when there is more to keep; the room saves each rev once. */
+  rev: number;
+  content(): AlbumContent;
+}
+
 export interface GameModule<S = any, A extends { a: string } = any> {
   id: string;
   title: string;
@@ -104,5 +127,7 @@ export interface GameModule<S = any, A extends { a: string } = any> {
   onLeave?(ctx: RoomCtx, s: S, pid: string): void;
   /** Blob ids (see BlobStore) the game still uses. Any other blob it stored is deleted. */
   blobs?(s: S): ReadonlyArray<string>;
+  /** What to keep as an album right now, or null while there is nothing finished. */
+  keepsake?(ctx: RoomCtx, s: S): Keepsake | null;
   view(ctx: RoomCtx, s: S, viewer: Viewer): GameView;
 }

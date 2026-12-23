@@ -101,6 +101,16 @@ while (host.state.game.phase === "play") {
 }
 assert(host.state.game.phase === "reveal", `the relay ends in the show after ${steps} steps`);
 
+// The album is saved as the show starts, with a key for phones and none for the TV.
+await players[0].until((s) => s.albums.length === 1);
+const { id: albumId, key: albumKey } = players[0].state.albums[0];
+const album = async (id = albumId) => { const r = await fetch(`${BASE}/api/albums/${id}`); return r.ok ? r.json() : r.status; };
+const del = (id, key) => fetch(`${BASE}/api/albums/${id}/delete`, { method: "POST", body: key }).then((r) => r.status);
+await host.until((s) => s.albums.length === 1);
+assert(albumKey && host.state.albums[0].key === null, "phones get the album's key, the TV doesn't");
+const early = await album();
+assert(early.books.length === N && early.people[goneId]?.name === `D${N - 1}`, "the album has every book, and names the player who left");
+
 let pages = 0;
 let draftShown = false;
 while (host.state.game.phase === "reveal") {
@@ -120,8 +130,20 @@ assert(draftShown, "the removed player's unfinished drawing is in the book");
 assert(host.state.game.favorites.length > 0, "the crowd has favorites");
 assert(host.state.game.books.length === N, "every sketchbook is listed at the end");
 
+const laughs = (a) => a.books.flatMap((b) => b.pages).reduce((n, p) => n + p.reactions.laugh, 0);
+for (let i = 0; i < 20 && !laughs(await album()); i++) await sleep(100);
+assert(laughs(await album()) > 0, "the end of the show adds everyone's reactions");
+assert(await album("0".repeat(32)) === 404, "a made-up album id finds nothing");
+
 host.g("playAgain");
 await host.until((s) => s.game.phase === "pick");
+assert((await album()).books?.length === N && !players[0].state.albums[0].current, "the album outlives the game");
+const shelf = await fetch(`${BASE}/api/albums/shelf`, { method: "POST", body: JSON.stringify([{ id: albumId, key: albumKey }]) });
+const back = await fetch(`${BASE}/api/albums/shelf`, { method: "POST", body: "[]", headers: { cookie: shelf.headers.get("set-cookie").split(";")[0] } });
+assert((await back.json()).refs[0]?.key === albumKey, "a phone with cleared storage gets its albums back from the cookie");
+assert(await del(albumId, "0".repeat(32)) === 403 && (await album()).books, "the wrong key can't delete it");
+assert(await del(albumId, albumKey) === 200 && await album() === 404, "the right key deletes it");
+await players[1].until((s) => s.albums.length === 0);
 assert(host.state.game.crews.flatMap((c) => c.members).length === N - 1, "play again reseats the players still here");
 host.act("endGame");
 await host.until((s) => s.game === null);

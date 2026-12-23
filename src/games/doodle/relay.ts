@@ -35,6 +35,8 @@ export interface RelayState {
   bookOf: Record<string, string>; // owner pid -> book id
   choices: Record<string, Words[]>;
   gone: string[]; // players removed mid-game; their pages fill themselves
+  /** Their names, for the album: the room forgets a player who leaves. */
+  left?: Record<string, { name: string; avatar: string }>;
   step: number;
   deadline: number | null;
   show: { book: number; page: number }; // page -1 = the starter card
@@ -367,8 +369,9 @@ export function join(s: RelayState, pid: string) {
   s.seq++;
 }
 
-export function leave(s: RelayState, pid: string, c: Clock) {
+export function leave(s: RelayState, pid: string, c: Clock, who?: { name: string; avatar: string }) {
   if (!isPlaying(s, pid) || s.gone.includes(pid)) return;
+  if (who) s.left = { ...s.left, [pid]: { name: who.name, avatar: who.avatar } };
   s.gone.push(pid);
   if (s.phase === "pick") {
     const b = s.books[s.bookOf[pid]];

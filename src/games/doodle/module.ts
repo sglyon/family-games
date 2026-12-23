@@ -3,13 +3,9 @@
 import { Schema } from "effect";
 import { askerOf, CONTROLLER_ONLY, rosterOf, viewerPid } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
-import { DoodleAct, type BookView, type DoodleView, type PageView } from "./protocol";
+import { DoodleAct, type BookView, type DoodleView } from "./protocol";
+import { keepsakeOf, pageView } from "./keepsake";
 import * as Relay from "./relay";
-
-const pageView = (p: Relay.Page): PageView =>
-  p.kind === "sketch"
-    ? { kind: "sketch", by: p.by, sketch: p.sketch, reactions: p.reactions }
-    : { kind: "guess", by: p.by, words: p.words, auto: p.auto, reactions: p.reactions };
 
 export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   id: "doodle",
@@ -32,6 +28,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   waitingOn: (_ctx, s) => (s.phase === "pick" ? Object.values(s.books).filter((b) => !b.starter).map((b) => b.owner) : s.phase === "play" ? s.crews.flat().filter((p) => Relay.taskOf(s, p) !== null) : []),
   nextAlarm: Relay.nextAlarm,
   quiet: (msg) => msg.a === "draftSketch",
+  keepsake: keepsakeOf,
 
   action(ctx, s, actor, msg) {
     const who = askerOf(ctx, actor);
@@ -86,7 +83,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   },
 
   onLeave(ctx, s, pid) {
-    Relay.leave(s, pid, ctx);
+    Relay.leave(s, pid, ctx, ctx.state.players[pid]);
   },
 
   view(ctx, s, viewer) {

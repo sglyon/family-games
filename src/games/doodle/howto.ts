@@ -12,5 +12,5 @@ export const rules = defineRules({
     { text: "The big screen shows each sketchbook, page by page. Tap 😂 😍 😮 on your phone for the pages you love.", shot: "show" },
   ],
   scoring: ["No points. The end screen shows everyone's favorite pages."],
-  tips: ["Can't write yet? Pick your guess from the pictures.", "Stick figures are great. Nobody has to be an artist!"],
+  tips: ["Every finished game is saved. Look under Old drawings on your phone.", "Can't write yet? Pick your guess from the pictures.", "Stick figures are great. Nobody has to be an artist!"],
 });

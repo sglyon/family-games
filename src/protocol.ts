@@ -2,6 +2,7 @@
 // Both sides import this file: the server decodes every incoming action with it, the
 // client decodes every server message with it and keeps the decoded state in its Model.
 import { Schema } from "effect";
+import { RoomAlbum } from "./albums/protocol";
 import { DoodleAct, DoodleView } from "./games/doodle/protocol";
 import { MoonlightAct, MoonlightView } from "./games/moonlight/protocol";
 import { ThinkingCapAct, ThinkingCapView } from "./games/thinkingcap/protocol";
@@ -119,6 +120,8 @@ export const State = Schema.Struct({
   controller: Schema.Boolean,
   room: RoomView,
   game: Schema.NullOr(GameView),
+  /** Albums saved from this room's games, for the phones that were there (keys for phones only). */
+  albums: Schema.Array(RoomAlbum),
 });
 export type State = typeof State.Type;
 export const ErrorMsg = Schema.Struct({ t: Schema.Literal("error"), msg: Schema.String });

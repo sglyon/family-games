@@ -88,23 +88,29 @@ const crewBoard = (h: H, s: P.State, g: DoodleView): Html =>
     ),
   );
 
-const reactionRow = (h: H, r: PageView["reactions"]): Html => {
+export const reactionRow = (h: H, r: PageView["reactions"]): Html => {
   const shown = (Object.keys(REACTION_FACES) as Reaction[]).filter((k) => r[k] > 0);
   if (!shown.length) return null;
   return h.div([h.Class("reacts")], shown.map((k) => h.span([h.Key(`${k}-${r[k]}`), h.Class("react bump")], [REACTION_FACES[k], h.b([], [String(r[k])])])));
 };
 
-const guessCard = (h: H, s: P.State, p: Extract<PageView, { kind: "guess" }>, cls = ""): Html =>
+export const guessCard = (h: H, by: { name: string; avatar: string }, p: Extract<PageView, { kind: "guess" }>, cls = ""): Html =>
   h.div(
     [h.Class(`guess-card ${cls}`)],
     [
-      h.span([h.Class("by")], [`${who(s, p.by).avatar} ${who(s, p.by).name} ${p.auto ? "ran out of time:" : "guessed"}`]),
+      h.span([h.Class("by")], [`${by.avatar} ${by.name} ${p.auto ? "ran out of time:" : "guessed"}`]),
       h.div([h.Class("words")], [wordsText(p.words)]),
     ],
   );
 
-const starterCard = (h: H, w: Words, cls = ""): Html =>
+export const starterCard = (h: H, w: Words, cls = ""): Html =>
   h.div([h.Class(`starter-card ${cls}`)], [w.emoji ? h.div([h.Class("pic")], [w.emoji]) : null, h.div([h.Class("words")], [w.text])]);
+
+/** This game's album, once the room has saved it. */
+const savedAlbum = (s: P.State) => s.albums.find((a) => a.current);
+/** Opens an album over the room. */
+export const albumBtn = (h: H, a: { id: string } | undefined, label = "See the drawings"): Html =>
+  a ? btn(h, "plain", Message.OpenedAlbum({ id: a.id }), label, "book") : null;
 
 // ---------- TV ----------
 
@@ -148,7 +154,7 @@ export const tvDoodle = (m: Model, h: H, s: P.State, g: DoodleView): [Html, Html
     case "reveal":
       return [tvReveal(h, s, g), [btn(h, "plain", A({ a: "skipBook" }), "Skip this book", "skip"), btn(h, "go", A({ a: "nextPage" }), revealNextLabel(g), "play")], ""];
     case "over":
-      return [tvOver(h, s, g), [btn(h, "go", A({ a: "playAgain" }), "Play again", "undo")], "Same players, new crews, new cards."];
+      return [tvOver(h, s, g), [btn(h, "go", A({ a: "playAgain" }), "Play again", "undo")], savedAlbum(s) ? "Drawings saved. Find them under Old drawings on your phone." : "Same players, new crews, new cards."];
   }
 };
 
@@ -182,7 +188,7 @@ const tvReveal = (h: H, s: P.State, g: Reveal): Html => {
                 reactionRow(h, current.reactions),
               ])
             : h.div([h.Key(`${b.id}-${b.shown}`), h.Class("show-page dropped")], [
-                guessCard(h, s, current, "big"),
+                guessCard(h, who(s, current.by), current, "big"),
                 reactionRow(h, current.reactions),
                 ending ? h.div([h.Class("ending in2")], [starterCard(h, b.starter, "sm"), h.span([h.Class("arrow-to")], ["→"]), starterCard(h, ending, "sm")]) : null,
               ]),
@@ -207,7 +213,7 @@ const tvOver = (h: H, s: P.State, g: Over): Html =>
           g.favorites.map((f, i) =>
             h.div([h.Class(`panel fav in`), h.Style({ "animation-delay": `${i * 120}ms` })], [
               h.span([h.Class("ribbon")], [RIBBONS[i] ?? "⭐"]),
-              f.page.kind === "sketch" ? sketchSvg(h, f.page.sketch, "fav-sketch") : guessCard(h, s, f.page),
+              f.page.kind === "sketch" ? sketchSvg(h, f.page.sketch, "fav-sketch") : guessCard(h, who(s, f.page.by), f.page),
               h.p([h.Class("fav-by")], [f.page.kind === "sketch" ? `by ${who(s, f.page.by).name}` : "", ` · started as ${wordsText(f.starter)}`]),
               reactionRow(h, f.page.reactions),
             ]),
@@ -241,7 +247,7 @@ export const phoneDoodle = (m: Model, h: H, s: P.State, g: DoodleView): [Html[],
     case "reveal":
       return phoneReveal(h, s, g);
     case "over":
-      return [[h.div([h.Class("big-pic in")], ["🎨"]), say(h, "What a show!", "Look at the big screen for the favorites.", "h1")], []];
+      return [[h.div([h.Class("big-pic sm in")], ["🎨"]), say(h, "What a show!", "Look at the big screen for the favorites.", "h1"), albumBtn(h, savedAlbum(s))], []];
   }
 };
 
@@ -326,7 +332,7 @@ const phoneReveal = (h: H, s: P.State, g: Reveal): [Html[], Html[]] => {
       ? starterCard(h, b.starter, "in")
       : current.kind === "sketch"
         ? sketchSvg(h, current.sketch, "to-guess")
-        : guessCard(h, s, current),
+        : guessCard(h, who(s, current.by), current),
     yours ? h.div([h.Class("center-row")], [h.span([h.Class("pill"), h.Style({ "--team": "var(--orange)" })], ["That's yours!"])]) : null,
   ];
   if (!current) return [top, []];

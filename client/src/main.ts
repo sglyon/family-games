@@ -26,6 +26,8 @@ import * as Pwa from "./pwa";
 import * as FoldkitFile from "foldkit/file";
 import { PHOTO_BUSY, shrinkPhoto } from "./games/photohunt/camera";
 import { nativePlugin, serverUrl } from "./native";
+import * as Albums from "./albums";
+import { Album, AlbumRef, Shelf } from "../../src/albums/protocol";
 
 // ---------- MODEL ----------
 
@@ -34,6 +36,7 @@ export const Route = defineTaggedUnion({
   Host: { code: Schema.String, screen: Schema.Boolean }, // screen: a second TV that only watches (/tv/CODE)
   Player: { code: Schema.String },
   Rules: { id: Schema.String }, // "" = the list of games
+  Drawings: { id: Schema.String }, // one saved album; "" = the ones this device remembers
 });
 export type Route = typeof Route.Type;
 
@@ -92,6 +95,10 @@ export const Model = Schema.Struct({
   // a "live" act (a dial being dragged) waiting to go out; sends are spaced LIVE_MS apart
   live: Schema.NullOr(P.GameAct),
   liveBusy: Schema.Boolean,
+  // saved drawings (client/src/albums.ts)
+  kept: Schema.Array(AlbumRef), // the albums this device remembers
+  shelf: Schema.Struct({ load: Schema.Literals(["loading", "ready", "failed"]), albums: Shelf.fields.albums }), // the same, with dates and covers, for the list
+  album: Schema.NullOr(Schema.Struct({ id: Schema.String, load: Schema.Literals(["loading", "ready", "gone", "failed"]), album: Schema.NullOr(Album) })), // the one being looked at
 });
 export type Model = typeof Model.Type;
 
@@ -107,6 +114,7 @@ export const Flags = Schema.Struct({
   music: Schema.Struct({ level: Schema.Number, muted: Schema.Boolean }),
   push: PushState,
   installHint: Schema.Boolean,
+  albums: Schema.Array(AlbumRef),
 });
 export type Flags = typeof Flags.Type;
 
@@ -181,6 +189,15 @@ export const Message = defineMessageUnion({
   ClickedLeave: {},
   ClickedInvite: {},
   FailedSend: {},
+  OpenedAlbum: { id: Schema.String },
+  ClosedAlbum: {},
+  GotAlbum: { id: Schema.String, load: Schema.Literals(["ready", "gone", "failed"]), album: Schema.NullOr(Album) },
+  GotShelf: { shelf: Schema.NullOr(Shelf) },
+  ClickedReloadShelf: {},
+  ClickedShareAlbum: { id: Schema.String },
+  SharedAlbum: { how: Schema.Literals(["shared", "copied", "failed"]) },
+  ClickedDeleteAlbum: { id: Schema.String },
+  DeletedAlbum: { id: Schema.String, ok: Schema.Boolean },
   Completed: {},
   HidToast: { id: Schema.Number },
 });
@@ -511,6 +528,45 @@ const HideInstallHint = Command.define("HideInstallHint", {
   execute: Effect.sync(() => (Pwa.dismissInstallHint(), Message.Completed())),
 });
 
+const FetchAlbum = Command.define("FetchAlbum", {
+  args: { id: Schema.String },
+  messages: [Message.GotAlbum],
+  execute: ({ id }) =>
+    Effect.promise(() => Albums.fetchAlbum(id)).pipe(
+      Effect.map((a) => Message.GotAlbum(a === "gone" ? { id, load: "gone", album: null } : a ? { id, load: "ready", album: a } : { id, load: "failed", album: null })),
+    ),
+});
+const SyncShelf = Command.define("SyncShelf", {
+  args: { add: Schema.Array(AlbumRef) },
+  messages: [Message.GotShelf],
+  execute: ({ add }) => Effect.promise(() => Albums.syncShelf(add)).pipe(Effect.map((shelf) => Message.GotShelf({ shelf }))),
+});
+const ShareAlbum = Command.define("ShareAlbum", {
+  args: { url: Schema.String },
+  messages: [Message.SharedAlbum],
+  execute: ({ url }) => Effect.promise(() => Albums.shareAlbum(url)).pipe(Effect.map((how) => Message.SharedAlbum({ how }))),
+});
+const DeleteAlbum = Command.define("DeleteAlbum", {
+  args: { id: Schema.String, key: Schema.String },
+  messages: [Message.DeletedAlbum],
+  execute: ({ id, key }) => Effect.promise(() => Albums.deleteAlbum(id, key)).pipe(Effect.map((ok) => Message.DeletedAlbum({ id, ok }))),
+});
+
+/** Remember albums this device hasn't got yet (or has without the key it now knows). */
+const keepAlbums = (m: Model, refs: ReadonlyArray<AlbumRef>): Ret => {
+  const add = refs.filter((r) => !m.kept.some((k) => k.id === r.id && (k.key !== null || r.key === null)));
+  if (!add.length) return { model: m };
+  const ids = new Set(add.map((r) => r.id));
+  return {
+    model: modifyFields(m, { kept: (k) => [...add.map(({ id, key }) => ({ id, key })), ...k.filter((x) => !ids.has(x.id))] }),
+    commands: [SyncShelf({ add: add.map(({ id, key }) => ({ id, key })) })],
+  };
+};
+const openAlbum = (m: Model, id: string): Ret => ({
+  model: modifyFields(m, { album: () => ({ id, load: "loading" as const, album: null }) }),
+  commands: [FetchAlbum({ id })],
+});
+
 /** Tell the room this phone's push subscription, if it has one and the socket is up. */
 const shareSub = (m: Model): Ret["commands"] =>
   m.route._tag === "Player" && m.conn._tag === "Open" && m.pwa.sub ? [sendQuiet(roomAct({ a: "pushSub", sub: m.pwa.sub }))] : [];
@@ -521,6 +577,7 @@ const parseRoute = (path: string): Route => {
   const p = path.replace(/\/+$/, "");
   let m: RegExpMatchArray | null;
   if ((m = p.match(/^\/rules(?:\/([a-z0-9-]+))?$/))) return Route.Rules({ id: m[1] ?? "" });
+  if ((m = p.match(/^\/drawings(?:\/([0-9a-f]{32}))?$/))) return Route.Drawings({ id: m[1] ?? "" });
   if ((m = p.match(/^\/host\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase(), screen: false });
   if ((m = p.match(/^\/tv\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase(), screen: true });
   if ((m = p.match(/^\/(?:join\/)?([A-Za-z]{4})$/))) return Route.Player({ code: m[1].toUpperCase() });
@@ -583,7 +640,10 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     menuPid: null, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
+    kept: f.albums, shelf: { load: "loading", albums: [] }, album: null,
   };
+  // the list, or one album (GotAlbum then puts it on this device's shelf)
+  if (route._tag === "Drawings") return route.id ? openAlbum(model, route.id) : { model, commands: [SyncShelf({ add: [] })] };
   // only phones get turn alerts; look up whether this one already said yes
   const pushCheck = route._tag === "Player" && f.push === "off" ? [CheckPush()] : [];
   if (route._tag === "Host" && route.screen) {
@@ -664,6 +724,15 @@ const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number)
 };
 
 const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
+  const r = applyServerMsg(m, msg, at);
+  return msg.t === "state" ? andThen(r, (x) => keepAlbums(x, msg.albums)) : r;
+};
+
+/** Someone reading old drawings when a game gets going again needs their phone back. */
+const gameMovedOn = (prev: P.State | null, next: P.State) =>
+  next.game !== null && next.game.phase !== "over" && (prev?.game?.kind !== next.game.kind || prev.game.phase !== next.game.phase);
+
+const applyServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
   switch (msg.t) {
     case "welcome": {
       const code = codeOf(m.route);
@@ -685,6 +754,7 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         offset: () => Clock.offsetOr(msg.now - at),
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
+        album: (a) => (gameMovedOn(m.server, msg) ? null : a),
         editing: (e) => {
           if (!e) return e;
           const p = msg.room.players.find((x) => x.id === e.pid);
@@ -839,7 +909,7 @@ const step = (model: Model, message: Message): Ret =>
       model.conn._tag === "Waiting" ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }) }) } : { model },
     BecameVisible: () => {
       const back = model.route._tag === "Player" && model.conn._tag === "Open" ? [sendQuiet(roomAct({ a: "presence", hidden: false }))] : [];
-      const commands = model.route._tag === "Landing" ? back : [KeepAwake(), ...back];
+      const commands = model.route._tag === "Landing" || model.route._tag === "Drawings" ? back : [KeepAwake(), ...back];
       return model.conn._tag === "Waiting"
         ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }), retry: () => 0 }), commands }
         : { model, commands };
@@ -929,7 +999,41 @@ const step = (model: Model, message: Message): Ret =>
         : { model: modifyFields(model, { liveBusy: () => false }) },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     ClickedLeave: () => ({ model, commands: [LeaveRoom()] }),
-    ClickedInvite: () => (model.route._tag === "Landing" || model.route._tag === "Rules" ? { model } : { model, commands: [Invite({ code: model.route.code, origin: model.origin })] }),
+    ClickedInvite: () => (model.route._tag !== "Host" && model.route._tag !== "Player" ? { model } : { model, commands: [Invite({ code: model.route.code, origin: model.origin })] }),
+    OpenedAlbum: ({ id }) => openAlbum(model, id),
+    ClosedAlbum: () => ({ model: modifyFields(model, { album: () => null }) }),
+    GotAlbum: ({ id, load, album }) => {
+      if (model.album?.id !== id) return { model }; // closed, or another one opened since
+      const m = modifyFields(model, { album: () => ({ id, load, album }) });
+      if (load === "ready") {
+        // a new phone gets an album back by opening its link. Always sync on the album's own page:
+        // the server's cookie may know its key when this browser's storage was cleared
+        const known = m.kept.find((k) => k.id === id);
+        if (!known) return keepAlbums(m, [{ id, key: null }]);
+        return m.route._tag === "Drawings" && known.key === null ? { model: m, commands: [SyncShelf({ add: [] })] } : { model: m };
+      }
+      return load === "gone" ? { model: modifyFields(m, { kept: (k) => k.filter((x) => x.id !== id) }) } : { model: m };
+    },
+    GotShelf: ({ shelf }) =>
+      shelf
+        ? { model: modifyFields(model, { kept: () => shelf.refs, shelf: () => ({ load: "ready" as const, albums: shelf.albums }) }) }
+        : { model: modifyFields(model, { shelf: (x) => ({ ...x, load: "failed" as const }) }) },
+    ClickedReloadShelf: () => ({ model: modifyFields(model, { shelf: (x) => ({ ...x, load: "loading" as const }) }), commands: [SyncShelf({ add: [] })] }),
+    ClickedShareAlbum: ({ id }) => ({ model, commands: [ShareAlbum({ url: `${model.origin}/drawings/${id}` })] }),
+    SharedAlbum: ({ how }) => (how === "copied" ? withToast(model, "Link copied") : how === "failed" ? withToast(model, "Couldn't share it. Try again.") : { model }),
+    ClickedDeleteAlbum: ({ id }) => {
+      const key = model.kept.find((k) => k.id === id)?.key;
+      if (!key) return { model };
+      const arm = `album:${id}`;
+      return model.armed === arm
+        ? { model: modifyFields(model, { armed: () => null }), commands: [DeleteAlbum({ id, key })] }
+        : { model: modifyFields(model, { armed: () => arm, arms: (n) => n + 1 }), commands: [Disarm({ key: arm, n: model.arms + 1 })] };
+    },
+    DeletedAlbum: ({ id, ok }) => {
+      if (!ok) return withToast(model, "Couldn't delete them. Try again.");
+      const m = modifyFields(model, { kept: (k) => k.filter((x) => x.id !== id) });
+      return m.route._tag === "Drawings" ? { model: m, commands: [Navigate({ path: "/drawings" })] } : withToast(modifyFields(m, { album: () => null }), "Drawings deleted");
+    },
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
