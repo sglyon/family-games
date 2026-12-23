@@ -118,6 +118,16 @@ Turn alerts are Web Push (`src/push/webpush.ts`: VAPID and RFC 8291 encryption o
 
 Pushes need a key pair: `npm run push:keys` makes one and stores it as Worker secrets (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`); `npm run push:keys -- --dev` writes `.dev.vars` instead. Without keys the button doesn't show. `npm run e2e:pwa -- http://localhost:8787` checks all of this in a browser.
 
+## Apple TV app
+
+`tvos/` is a small Apple TV app that shows the host page full screen, so the TV doesn't need AirPlay. Open `tvos/GameNightTV.xcodeproj` in Xcode, pick your Apple TV (pair it once: Apple TV Settings > Remotes and Devices > Remote App and Devices, then Xcode > Window > Devices) and press Run. Set your own signing team, bundle id and `FG_SERVER` build setting for your own copy.
+
+- **It uses private API.** tvOS ships WebKit but gives apps no headers for it, so `FGWebEngine.m` finds `WKWebView` by name at run time. That can't go on the App Store, and a tvOS update could break it.
+- **Every screen is the web client's**, so a deploy updates the app. The app marks the page with `window.FG_TVAPP` and hands each remote press to `window.fgRemote(key)` in `client/src/remote.ts`, which moves a ring around whatever buttons the page has. Games need nothing special: anything clickable on the TV can be reached.
+- **Remote**: arrows or swipes move, press the center to choose, Back closes a panel or opens Players and the way out of the room, Play/Pause opens the same panel. "Players" (also in the browser TV's footer and on the helper's phone) removes someone mid-game.
+- **Storage**: tvOS apps can only write caches, so the page's `localStorage` lives in memory and the app saves a copy in its preferences. That is how "Back to room ABCD" survives a restart.
+- `npm run e2e:remote -- http://localhost:8787` drives the page in Chromium with remote presses only.
+
 ## Fair timing across phones
 
 `src/kit/timesync.ts` syncs each socket's clock with the room, NTP style (the quickest of recent round trips wins; `client/src/clock.ts` runs it), and the client stamps every game act with `sentAt`, its server-clock send time. Other games ignore the field. A game that judges speed can trust it within a bound of the arrival time (Freeze Dance: `tapTime`, up to 600 ms early), so a phone on slow Wi-Fi isn't judged slow. The client's `offset` (server minus device clock) uses the synced estimate too.
@@ -154,6 +164,7 @@ npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
 npm run e2e:screen -- http://localhost:8787        # browser: a second TV follows the helper, the rules, Teach me and the game
+npm run e2e:remote -- http://localhost:8787        # browser: a game night driven by the Apple TV remote alone, removing players mid-game
 npm run e2e:smoke -- http://localhost:8787         # browser: start and quit every game (TV + 5 phones)
 npm run e2e:play                                   # optional, slower: play every game to the end in Chromium (TV + 4 phones + a guest)
 npm run e2e:play -- --browser=webkit wouldyou      # WebKit (iPhone/iPad Safari engine; `npx playwright install webkit` once), one game

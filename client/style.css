@@ -178,6 +178,11 @@ button.tag:hover { background: var(--mustard); }
 .sheet-menu .who { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
 .sheet-menu .who .av { width: 64px; height: 64px; font-size: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--team); border: 4px solid var(--brown); }
 .sheet-menu h2 { font-size: 34px; }
+.sheet-menu.people { width: min(720px, 100%); max-height: 92vh; }
+.tv-screen .people { width: min(900px, 100%); }
+.tv-screen .people .helper-note { font-size: 22px; }
+.tv-screen .people .tag { font-size: 26px; }
+.people .tags { display: flex; flex-wrap: wrap; gap: 12px 10px; min-height: 0; overflow-y: auto; padding: 4px; }
 
 /* ---------- landing, connecting, fatal ---------- */
 .center-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px 16px; text-align: center; }
@@ -2897,6 +2902,16 @@ button.rk-ing.armed { transform: rotate(-4deg) scale(1.05); outline: 5px dashed 
 .alb-card > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .alb-card b { font-family: var(--display); font-weight: 400; font-size: 22px; line-height: 1.1; }
 .alb-card small { font-size: 16px; color: var(--brown-soft); line-height: 1.25; }
+
+/* ================= APPLE TV APP ================= */
+/* the remote's cursor: one ring laid over whatever is picked (client/src/remote.ts) */
+.remote-ring { position: fixed; z-index: 100; pointer-events: none; border: 7px solid var(--orange); border-radius: 26px; box-shadow: 0 0 0 4px var(--card), 0 0 0 8px var(--brown); transition: left .12s var(--ease-out), top .12s var(--ease-out), width .12s var(--ease-out), height .12s var(--ease-out); }
+.remote-ring[hidden] { display: none; }
+[data-tvapp] .tv-music-vol, [data-tvapp] .tv-music-hint { display: none; }
+[data-tvapp] .tv-music { padding-right: 6px; }
+/* a TV across the room: the players stay visible above the long game list */
+[data-tvapp] .lobby-right .teams { min-height: 190px; }
+.tv-landing .landing-in { max-width: 640px; }
 
 /* the helper's phone driving the TV's walkthrough (rules sheet buttons, remote bar, sound note) */
 .rules-tv { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }

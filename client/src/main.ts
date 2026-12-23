@@ -76,6 +76,9 @@ export const Model = Schema.Struct({
   doodles: Schema.Record(Schema.String, Doodle.Model), // the same for Doodle Relay's pad and guess
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   menuPid: Schema.NullOr(Schema.String),
+  people: Schema.Boolean, // the "Players" panel over a game (the TV and the helper): someone has to go home
+  tvApp: Schema.Boolean, // inside the Apple TV app (client/src/remote.ts)
+  lastRoom: Schema.NullOr(Schema.String), // Apple TV app: the room this TV hosted last, offered on the landing page
   // changing a name or animal after joining (yours, or a guest's on this phone); `sent` once saved,
   // so the editor stays open until the room shows the change (or refuses it)
   editing: Schema.NullOr(Schema.Struct({ pid: Schema.String, name: Schema.String, avatar: Schema.String, sent: Schema.Boolean })),
@@ -115,6 +118,8 @@ export const Flags = Schema.Struct({
   push: PushState,
   installHint: Schema.Boolean,
   albums: Schema.Array(AlbumRef),
+  tvApp: Schema.Boolean,
+  lastRoom: Schema.NullOr(Schema.String),
 });
 export type Flags = typeof Flags.Type;
 
@@ -162,6 +167,9 @@ export const Message = defineMessageUnion({
   SetOpt: { key: Schema.String, value: P.OptValue },
   OpenedPlayerMenu: { pid: Schema.String },
   ClosedPlayerMenu: {},
+  OpenedPeople: {},
+  ClosedPeople: {},
+  ClickedLastRoom: {},
   OpenedRules: { id: Schema.String },
   ClosedRules: {},
   // the helper's phone: play a rules sheet's walkthrough (or show the sheet) on the TV, and close it here
@@ -362,6 +370,7 @@ const CreateRoom = Command.define("CreateRoom", {
     if (!r.ok) throw new Error(String(r.status));
     const { code, hostToken } = (await r.json()) as { code: string; hostToken: string };
     storage.set(`fg:host:${code}`, { hostToken });
+    storage.set("fg:lastRoom", { code, at: Date.now() });
     location.assign(`/host/${code}`);
     return Message.CreatedRoom();
   }).pipe(Effect.catch(() => Effect.succeed(Message.FailedCreateRoom()))),
@@ -639,7 +648,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodles: {}, doodle: Doodle.init,
-    menuPid: null, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
+    menuPid: null, people: false, tvApp: f.tvApp, lastRoom: f.lastRoom, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
     kept: f.albums, shelf: { load: "loading", albums: [] }, album: null,
@@ -975,7 +984,10 @@ const step = (model: Model, message: Message): Ret =>
     SetOpt: ({ key, value }) => ({ model, commands: [send(roomAct({ a: "setOpt", key, value }))] }),
     OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
     ClosedPlayerMenu: () => ({ model: modifyFields(model, { menuPid: () => null }) }),
-    OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null }) }),
+    OpenedPeople: () => ({ model: modifyFields(model, { people: () => true, menuPid: () => null }) }),
+    ClosedPeople: () => ({ model: modifyFields(model, { people: () => false, menuPid: () => null }) }),
+    ClickedLastRoom: () => (model.lastRoom ? { model, commands: [Navigate({ path: `/host/${model.lastRoom}` })] } : { model }),
+    OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null, people: () => false }) }),
     ClosedRules: () => ({ model: modifyFields(model, { rules: () => null }) }),
     SentToTv: ({ cmd, id }) => ({ model: modifyFields(model, { rules: () => null }), commands: [send(roomAct({ a: "tv", cmd, game: id }))] }),
     ClickedTeach: ({ id }) => teachAt(modifyFields(model, { rules: () => null }), id, 0),

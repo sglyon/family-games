@@ -42,7 +42,7 @@ assert(true, "the rules open and close on the second TV too");
 await tv.locator(".tv-foot").getByRole("button", { name: "Teach me" }).click();
 await far.locator(".teach-card").waitFor();
 assert(true, "Teach me started on the TV plays on the second TV");
-await helper.getByRole("button", { name: "Stop" }).click();
+await mia.getByRole("region", { name: "TV walkthrough" }).getByRole("button", { name: "Stop" }).click();
 await far.locator(".teach-card").waitFor({ state: "detached" });
 await tv.locator(".teach-card").waitFor({ state: "detached" });
 if (SHOTS) { await far.screenshot({ path: `${SHOTS}/second-tv-lobby.png` }); await tv.screenshot({ path: `${SHOTS}/tv-lobby.png` }); }

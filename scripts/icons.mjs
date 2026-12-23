@@ -62,4 +62,48 @@ for (const [name, svg, px] of files) {
   await writeFile(dest(name), await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: px, height: px } }));
   console.log("wrote", dest(name));
 }
+
+// ---------- the Apple TV app (tvos/): a wide icon in two layers, so the hat floats over the lid ----------
+const TV = "tvos/GameNightTV/Assets.xcassets";
+const wide = (W, H, part) => {
+  const h = H * 0.62, k = h / 190, w = 220 * k, x = (W - w) / 2, y = (H - h) / 2, sh = h * 0.17, sy = y + h * 0.28;
+  const lid = `<rect width="${W}" height="${H}" fill="#f4e7c8"/>${["#e2572b", "#f29a24", "#f6c63c", "#2f8f83"].map((c, i) => `<rect y="${sy + i * sh}" width="${W}" height="${sh + 0.5}" fill="${c}"/>`).join("")}`;
+  const top = `<g transform="translate(${x} ${y}) scale(${k})">${HAT}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${part === "front" ? "" : lid}${part === "back" ? "" : top}</svg>`;
+};
+const json = async (dir, body) => {
+  await mkdir(`${TV}/${dir}`, { recursive: true });
+  await writeFile(`${TV}/${dir}/Contents.json`, JSON.stringify({ ...body, info: { author: "xcode", version: 1 } }, null, 2) + "\n");
+};
+/** An image set: the drawing at each scale. */
+const imageset = async (dir, W, H, part, scales) => {
+  await json(dir, { images: scales.map((x) => ({ idiom: "tv", scale: `${x}x`, filename: `${x}x.png` })) });
+  for (const x of scales) {
+    const [w, h] = [W * x, H * x];
+    await page.setViewportSize({ width: w, height: h });
+    await page.setContent(`<style>html,body{margin:0;background:transparent}svg{width:${w}px;height:${h}px;display:block}</style>${wide(W, H, part)}`);
+    await writeFile(`${TV}/${dir}/${x}x.png`, await page.screenshot({ omitBackground: true }));
+  }
+};
+const BRAND = "App Icon & Top Shelf Image.brandassets";
+await json("", {});
+await json(BRAND, {
+  assets: [
+    { filename: "App Icon.imagestack", idiom: "tv", role: "primary-app-icon", size: "400x240" },
+    { filename: "App Icon - App Store.imagestack", idiom: "tv", role: "primary-app-icon", size: "1280x768" },
+    { filename: "Top Shelf Image Wide.imageset", idiom: "tv", role: "top-shelf-image-wide", size: "2320x720" },
+    { filename: "Top Shelf Image.imageset", idiom: "tv", role: "top-shelf-image", size: "1920x720" },
+  ],
+});
+for (const [name, W, H, scales] of [["App Icon", 400, 240, [1, 2]], ["App Icon - App Store", 1280, 768, [1]]]) {
+  const stack = `${BRAND}/${name}.imagestack`;
+  await json(stack, { layers: [{ filename: "Front.imagestacklayer" }, { filename: "Back.imagestacklayer" }] });
+  for (const layer of ["Front", "Back"]) {
+    await json(`${stack}/${layer}.imagestacklayer`, {});
+    await imageset(`${stack}/${layer}.imagestacklayer/Content.imageset`, W, H, layer.toLowerCase(), scales);
+  }
+}
+await imageset(`${BRAND}/Top Shelf Image Wide.imageset`, 2320, 720, "all", [1]);
+await imageset(`${BRAND}/Top Shelf Image.imageset`, 1920, 720, "all", [1]);
+console.log("wrote", TV);
 await browser.close();

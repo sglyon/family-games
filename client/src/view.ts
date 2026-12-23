@@ -24,7 +24,7 @@ export const view = (m: Model, h: H): Document => {
   const body = (() => {
     if (m.conn._tag === "Fatal") return fatalView(h, m.conn.msg);
     switch (m.route._tag) {
-      case "Landing": return landingView(m, h);
+      case "Landing": return m.tvApp ? tvLandingView(m, h) : landingView(m, h);
       case "Rules": return rulesPage(h, m.route.id);
       case "Drawings": return drawingsPage(m, h, m.route.id);
       case "Host": return m.server ? tvView(m, h, m.server) : waitingView(h);
@@ -71,6 +71,25 @@ const fatalView = (h: H, msg: string): Html =>
 
 const codeLetters = (h: H, code: string): Html =>
   h.div([h.Class("code"), h.AriaLabel(`Room code ${code.split("").join(" ")}`)], code.split("").map((c) => h.span([], [c])));
+
+/** The Apple TV app's first screen: everything reachable with the remote, nothing that needs a phone. */
+const tvLandingView = (m: Model, h: H): Html =>
+  h.div([h.Class("landing tv-landing")], [
+    h.div([h.Class("landing-in")], [
+      h.div([h.Class("brand-mark")], [hat(h, null, "190px", "bob"), h.h1([], ["Game Night"])]),
+      m.lastRoom ? btn(h, "go block", Message.ClickedLastRoom(), `Back to room ${m.lastRoom}`, "play") : null,
+      btn(h, `${m.lastRoom ? "plain" : "go"} block`, Message.ClickedHost(), "Start a new room", "tv"),
+      h.a([h.Class("btn plain sm block"), h.Href("/rules")], [icon(h, "book"), "How to play"]),
+      h.form([h.Class("panel joinbox"), h.OnSubmit(Message.ClickedJoinAsTv())], [
+        h.label([h.For("code")], ["Watching another house's game?"]),
+        h.input([
+          h.Id("code"), h.Class("field code-field"), h.Value(m.codeInput), h.OnInput((value) => Message.ChangedCode({ value })),
+          h.Placeholder("CODE"), h.Maxlength(4), h.Autocomplete("off"), h.Spellcheck(false), h.AriaLabel("Room code"),
+        ]),
+        btn(h, "plain sm block", Message.ClickedJoinAsTv(), "Join as a second TV", "tv"),
+      ]),
+    ]),
+  ]);
 
 const landingView = (m: Model, h: H): Html =>
   h.div(
@@ -168,6 +187,8 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
           h.span([h.Class("hint")], [hint]),
           h.span([h.Class("spacer")], []),
           ...controls,
+          // the lobby shows every player already; the Apple TV app also leaves the room from here
+          inGame || m.tvApp ? peopleBtn(h, m.tvApp && !inGame ? "Menu" : "Players", "ghost sm") : null,
           inGame && r.gameId ? rulesBtn(h, r.gameId, "ghost sm", "Rules") : null,
           inGame ? musicToggle(m, h, "btn ghost sm tv-mute") : null,
           inGame
@@ -178,6 +199,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
             : null,
         ],
       ),
+      peopleView(m, h, s),
       menuView(m, h, s),
     ],
   );
@@ -360,6 +382,24 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
   );
 };
 
+const peopleBtn = (h: H, label: string, cls: string): Html => btn(h, `${cls} tv-people`, Message.OpenedPeople(), label, "person");
+
+/** "Players", over a running game: tap whoever has to go home (or switch teams). The Apple TV app
+ *  opens it with the remote's back button, so there it also holds the way out of the room. */
+const peopleView = (m: Model, h: H, s: P.State): Html =>
+  !m.people
+    ? null
+    : h.div([h.Class("scrim")], [
+        h.div([h.Class("scrim-bg"), h.OnClick(Message.ClosedPeople())], []),
+        h.div([h.Class("panel sheet-menu people in"), h.Role("dialog"), h.AriaModal(true), h.AriaLabel("Players")], [
+          h.h2([], [`Players in ${s.room.code}`]),
+          h.p([h.Class("helper-note")], [s.room.players.length ? "Pick anyone who has to leave, or to switch teams." : "Nobody's here yet."]),
+          h.div([h.Class("tags")], s.room.players.map((p) => tag(h, p, s.room, [h.OnClick(Message.OpenedPlayerMenu({ pid: p.id }))], "button"))),
+          btn(h, "go sm block", Message.ClosedPeople(), s.game ? "Back to the game" : "Back", "play"),
+          m.tvApp ? btn(h, "ghost-ink sm block", Message.ClickedHome(), "Leave this room", "door") : null,
+        ]),
+      ]);
+
 const menuView = (m: Model, h: H, s: P.State): Html => {
   const p = s.room.players.find((x) => x.id === m.menuPid);
   if (!p) return null;
@@ -380,7 +420,10 @@ const menuView = (m: Model, h: H, s: P.State): Html => {
                 ),
           ),
           p.vip || p.guestOf ? null : btn(h, "plain sm block", R({ a: "setVip", pid: p.id }), "Make helper", "star"),
-          btn(h, "stop sm block", R({ a: "kick", pid: p.id }), "Remove", "x"),
+          // mid-game a slip would cost someone their place, so it takes a second tap
+          s.game
+            ? btn(h, "stop sm block", confirm(`kick:${p.id}`, roomAct({ a: "kick", pid: p.id })), m.armed === `kick:${p.id}` ? "Tap again to remove" : "Remove", "x")
+            : btn(h, "stop sm block", R({ a: "kick", pid: p.id }), "Remove", "x"),
           btn(h, "ghost-ink sm block", Message.ClosedPlayerMenu(), "Close"),
         ],
       ),
@@ -419,6 +462,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
         ],
       ),
       // the helper's player menu (move, make helper, remove), the same one the TV has
+      s.controller ? peopleView(m, h, s) : null,
       s.controller ? menuView(m, h, s) : null,
       tvRemote(h, s),
     ],
@@ -475,6 +519,7 @@ const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
     ...own,
     h.div([h.Class("helper-tv")], [
       ...tvButtons(h, s, id),
+      peopleBtn(h, "Players", "plain sm"),
       h.button(
         [h.Class("btn plain sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))],
         [icon(h, "door"), m.armed === "endGame" ? "Tap again to quit" : "Quit game"],

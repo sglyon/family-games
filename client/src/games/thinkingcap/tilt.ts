@@ -60,7 +60,8 @@ export const ASK_MOTION_ATTR = "data-ask-motion";
  *  runs after the tap has finished. So taps on any element marked data-ask-motion ask
  *  right here, synchronously, and the answer comes back to the app as a window event. */
 export const installMotionPermissionHook = () => {
-  const ask = (DeviceOrientationEvent as IOSOrientation | undefined)?.requestPermission;
+  if (!("DeviceOrientationEvent" in window)) return; // Apple TV's WebKit has no such name
+  const ask = (DeviceOrientationEvent as IOSOrientation).requestPermission;
   if (typeof ask !== "function") return;
   document.addEventListener(
     "click",

@@ -8,6 +8,7 @@ import { unlockVoice } from "./voice";
 import { installMotionPermissionHook, motionAtStart } from "./games/thinkingcap/tilt";
 import { view } from "./view";
 import { installHintAtStart, pushAtStart, registerServiceWorker } from "./pwa";
+import { installRemote, isTvApp } from "./remote";
 import { SERVER, isNative, openTappedPushes, watchRail } from "./native";
 
 const read = (k: string): any => {
@@ -16,6 +17,11 @@ const read = (k: string): any => {
 const musicPrefs = () => {
   const m = read("fg:music");
   return typeof m?.level === "number" && typeof m?.muted === "boolean" ? { level: m.level, muted: m.muted } : { level: 0.6, muted: false };
+};
+/** The room this TV hosted last, while it may still be there (rooms are wiped after 12 quiet hours). */
+const lastRoom = (): string | null => {
+  const r = read("fg:lastRoom");
+  return typeof r?.code === "string" && Date.now() - r.at < 12 * 3600_000 && read(`fg:host:${r.code}`)?.hostToken ? r.code : null;
 };
 const code = location.pathname.replace(/\/+$/, "").split("/").pop()?.toUpperCase() ?? "";
 
@@ -29,9 +35,11 @@ const flags: Effect.Effect<Flags> = Effect.sync(() => ({
   avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
   motion: motionAtStart(),
   push: pushAtStart(),
-  installHint: installHintAtStart(),
+  installHint: !isTvApp() && installHintAtStart(),
   music: musicPrefs(),
   albums: localRefs(),
+  tvApp: isTvApp(),
+  lastRoom: isTvApp() ? lastRoom() : null,
 }));
 
 installMotionPermissionHook();
@@ -41,6 +49,9 @@ registerServiceWorker(() => window.dispatchEvent(new Event("fg:sw-update")));
 // Browsers only start audio after a gesture (iOS Safari wants a touchend or click).
 const unlock = () => { void audio()?.resume(); unlockVoice(); };
 for (const ev of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(ev, unlock, { passive: true, capture: true });
+
+// The Apple TV app allows sound from the start, and drives the page with its remote.
+if (isTvApp()) unlock(), installRemote();
 
 Runtime.run(
   Runtime.makeApplication({ Model, Flags, init, update, view, subscriptions, managedResources, container: document.getElementById("app") }),
