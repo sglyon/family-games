@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option, Schema } from "effect";
 import { DoodleRelay, viewOf } from "../src/games/doodle/module";
-import { DoodleAct, DoodleView, MAX_STROKES, type Sketch } from "../src/games/doodle/protocol";
+import { DoodleAct, DoodleView, MAX_STROKES, PALETTE, type Sketch } from "../src/games/doodle/protocol";
 import * as Relay from "../src/games/doodle/relay";
 import * as Pad from "../client/src/games/doodle/pad";
 import * as Doodle from "../client/src/games/doodle/state";
@@ -274,6 +274,14 @@ describe("the module and the wire", () => {
     const sketch = Pad.toSketch(pad);
     expect(sketch.strokes).toHaveLength(MAX_STROKES);
     expect(Option.isSome(decodeAct({ t: "act", scope: "game", a: "submitSketch", book: "b", page: 0, sketch }))).toBe(true);
+  });
+
+  it("the pad offers every palette color once, and the room accepts each", () => {
+    expect(Pad.PENS.map((p) => p.color).sort((a, b) => a - b)).toEqual(PALETTE.map((_, i) => i));
+    for (const { color } of Pad.PENS) {
+      const sketch: Sketch = { strokes: [{ ...scribble.strokes[0], c: color }] };
+      expect(Option.isSome(decodeAct({ t: "act", scope: "game", a: "submitSketch", book: "b", page: 0, sketch }))).toBe(true);
+    }
   });
 
   it("drops malformed sketches at the trust boundary", () => {
