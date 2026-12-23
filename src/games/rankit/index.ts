@@ -42,7 +42,7 @@ export function viewFor(g: D.RankIt, viewer: Viewer, players: ReadonlyArray<stri
     me: { seated: pid !== null && D.isSeated(g, pid), draft: pid !== null ? D.draftOf(g, pid) : [], locked: pid !== null && D.isLocked(g, pid) },
     result: r && {
       ...r,
-      rows: pid === null ? r.rows : pid in r.rows ? { [pid]: r.rows[pid] } : {},
+      rows: pid === null || pid === g.ranker ? r.rows : pid in r.rows ? { [pid]: r.rows[pid] } : {},
     },
     standings: D.standings(g, players.filter((p) => p in g.scores)),
   };

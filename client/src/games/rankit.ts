@@ -1,6 +1,5 @@
 // Rank It screens. TV: the topic and its items laid out like cards on the table, then the answer
-// climbs a ladder from the last spot to #1 with the avatars of everyone who got each rung. Phone:
-// tap the items from top to bottom (tap a placed one to take it back), then lock it in.
+// next to everyone's guess, spot by spot from the last to #1, right ones checked. Phone: tap the items from top to bottom (tap a placed one to take it back), then lock it in.
 // Everything renders a view the server already filtered for this screen.
 import type { Html } from "foldkit/html";
 import type * as P from "../../../src/protocol";
@@ -65,25 +64,58 @@ const tvRank = (m: Model, h: H, s: P.State, g: V): Html => {
   ]);
 };
 
-/** The answer as a ladder, #1 on top. Rungs land from the bottom up. */
+/** Most guesses the TV can show side by side and still read; past that, the best ones. */
+const MAX_COLUMNS = 10;
+
+type Row = NonNullable<V["result"]>["rows"][string];
+
+/** Everyone's guess, best first. */
+const guesses = (g: V): [string, Row][] => Object.entries(g.result!.rows).sort(([, a], [, b]) => b.points - a.points);
+
+/** What someone put in one spot, marked right or wrong. */
+const guessTile = (h: H, g: V, row: Row, spot: number, words: boolean): Html => {
+  const it = g.items[row.order[spot]];
+  const hit = row.hits[spot];
+  return h.span([h.Class(`rank-tile ${hit ? "hit" : "miss"}`), h.Title(it.text)], [
+    words ? chip(h, it) : h.span([h.Class("pic")], [it.emoji ?? it.text]),
+    h.span([h.Class("mark"), h.AriaLabel(hit ? "right" : "wrong")], [icon(h, hit ? "check" : "x")]),
+  ]);
+};
+
+/** The answer next to everyone's guess: one line per spot, one column per guesser. Lines land from the bottom up. */
 const ladder = (h: H, s: P.State, g: V): Html => {
   const r = g.result!;
   const n = r.answer!.length;
-  return h.div(
-    [h.Class("rank-ladder")],
-    r.answer!.map((item, spot) => {
-      const hit = r.spotHits[spot] ?? [];
-      return h.div([h.Class(`rank-rung ${spot === 0 ? "top" : ""}`), h.Style({ "animation-delay": `${200 + (n - 1 - spot) * 650}ms` })], [
-        h.span([h.Class("rank-num")], [String(spot + 1)]),
-        chip(h, g.items[item]),
-        r.avg ? h.span([h.Class("rank-avg")], [`avg ${r.avg[item].toFixed(1)}`]) : h.span([], []),
-        h.span(
-          [h.Class(`rank-hits ${hit.length > 10 ? "many" : ""}`)],
-          hit.length ? hit.map((id) => h.span([h.Class("rank-av xs"), h.Title(nameOf(s.room, id))], [avatarOf(s.room, id)])) : [h.span([h.Class("none")], ["nobody"])],
-        ),
-      ]);
-    }),
-  );
+  const all = guesses(g);
+  const cols = all.slice(0, MAX_COLUMNS);
+  const size = cols.length <= 3 ? "few" : cols.length <= 6 ? "some" : "lots";
+  const who = guessing(g) ? "guessed" : "put";
+  return h.div([h.Class(`rank-ladder ${size}`), h.Style({ "--cols": String(Math.max(1, cols.length)) })], [
+    h.div([h.Class("rank-cols")], [
+      h.div([h.Class("rank-col answer")], [
+        h.span([h.Class("rank-av")], [guessing(g) ? avatarOf(s.room, g.ranker) : g.topic.emoji]),
+        h.b([], [guessing(g) ? `${nameOf(s.room, g.ranker)}'s order` : "The family's order"]),
+      ]),
+      ...cols.map(([id]) =>
+        h.div([h.Class("rank-col")], [
+          h.span([h.Class("rank-av sm")], [avatarOf(s.room, id)]),
+          h.b([], [nameOf(s.room, id)]),
+          size === "few" ? h.small([], [who]) : null,
+        ]),
+      ),
+    ]),
+    ...r.answer!.map((item, spot) =>
+      h.div([h.Class("rank-rung"), h.Style({ "animation-delay": `${200 + (n - 1 - spot) * 650}ms` })], [
+        h.div([h.Class("rank-answer")], [
+          h.span([h.Class("rank-num")], [String(spot + 1)]),
+          chip(h, g.items[item]),
+          r.avg ? h.span([h.Class("rank-avg")], [`avg ${r.avg[item].toFixed(1)}`]) : null,
+        ]),
+        ...(cols.length ? cols.map(([, row]) => guessTile(h, g, row, spot, size === "few")) : [h.span([h.Class("none")], [spot === 0 ? "No guesses" : ""])]),
+      ]),
+    ),
+    all.length > cols.length ? h.p([h.Class("rank-more")], [`The ${cols.length} best of ${all.length}. Yours is on your phone.`]) : null,
+  ]);
 };
 
 const verdict = (s: P.State, g: V): string => {
@@ -99,20 +131,17 @@ const verdict = (s: P.State, g: V): string => {
 
 const tvReveal = (h: H, s: P.State, g: V): Html => {
   const r = g.result!;
-  const head = guessing(g) ? `${nameOf(s.room, g.ranker)}'s order` : "The family's order";
   return h.div([h.Class("rank-tv reveal")], [
     h.div([h.Class("rank-split")], [
       h.div([h.Class("rank-board")], [
         h.div([h.Class("rank-board-head")], [
-          guessing(g) ? h.span([h.Class("rank-av")], [avatarOf(s.room, g.ranker)]) : h.span([h.Class("rank-av")], [g.topic.emoji]),
-          h.h2([], [head]),
-          h.span([h.Class("rank-range")], [`${g.topic.title}: ${g.topic.hi} ➜ ${g.topic.lo}`]),
+          h.h2([], [`${g.topic.emoji} ${g.topic.title}`]),
+          h.span([h.Class("rank-range")], [`${g.topic.hi} ➜ ${g.topic.lo}`]),
         ]),
         r.answer ? ladder(h, s, g) : h.div([h.Class("panel rank-void")], ["⏰"]),
       ]),
-      scoreboard(h, s, g, 8),
+      h.div([h.Class("rank-aside")], [scoreboard(h, s, g, 8), h.p([h.Class("subline rank-verdict")], [verdict(s, g)])]),
     ]),
-    h.p([h.Class("subline rank-verdict")], [verdict(s, g)]),
   ]);
 };
 
@@ -214,21 +243,26 @@ const phoneReveal = (h: H, s: P.State, me: P.PlayerView, g: V): Html[] => {
         : mine
           ? mine.hits.every(Boolean) ? "You got every spot!" : mine.points ? `You got ${plural(mine.hits.filter(Boolean).length, "spot")} right.` : guessing(g) ? `${nameOf(s.room, g.ranker)} surprised you!` : "Your order is all your own!"
           : "You didn't lock in this time.";
+  // your guess, or on the ranker's phone their best guesser's
+  const [byId, row] = (iRank ? guesses(g)[0] : mine && [me.id, mine]) ?? [];
   const pic = r.answer === null ? "⏰" : iRank ? "🪜" : mine?.hits.every(Boolean) ? "🎯" : pts ? "👍" : "🙈";
   return [
-    h.div([h.Class("big-pic in"), h.Style({ "--team": pts ? "var(--teal)" : "var(--amber)" })], [pic]),
+    h.div([h.Class("big-pic in rank-pic"), h.Style({ "--team": pts ? "var(--teal)" : "var(--amber)" })], [pic]),
     say(h, big, small, "h1"),
     r.answer
-      ? h.div(
-          [h.Class("rank-mine")],
-          r.answer.map((item, spot) =>
-            h.div([h.Class(`row ${mine ? (mine.hits[spot] ? "hit" : "miss") : ""}`)], [
+      ? h.div([h.Class(`rank-mine ${row ? "two" : ""}`)], [
+          h.div([h.Class("heads")], [
+            h.b([], [iRank ? "Your order" : guessing(g) ? `${nameOf(s.room, g.ranker)}'s order` : "The family's order"]),
+            row ? h.b([], [byId !== me.id ? `${nameOf(s.room, byId)}'s guess` : guessing(g) ? "Your guess" : "Your order"]) : null,
+          ]),
+          ...r.answer.map((item, spot) =>
+            h.div([h.Class("row")], [
               h.span([h.Class("rank-num")], [String(spot + 1)]),
               chip(h, g.items[item]),
-              mine ? h.span([h.Class("mark")], [mine.hits[spot] ? icon(h, "check") : icon(h, "x")]) : null,
+              row ? guessTile(h, g, row, spot, true) : null,
             ]),
           ),
-        )
+        ])
       : null,
     h.p([h.Class("count-note")], [`You have ${plural(g.standings.find((x) => x.pid === me.id)?.score ?? 0, "point")}`]),
   ];

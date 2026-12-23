@@ -30,6 +30,10 @@ export default {
       h.ok(rev.result.answer.join() === answer.join(), `round ${r}: the reveal shows ${ranker.name}'s order`);
       const mia = h.p("Mia");
       if (mia !== ranker) h.ok(rev.result.rows[mia.pid].hits.every(Boolean) && rev.result.best.includes(mia.pid), `round ${r}: Mia matched every spot and is best`);
+      for (const pl of h.players.filter((p) => p !== ranker)) {
+        const v = await h.view(pl, (x) => x.phase === "reveal" && x.round === r);
+        h.ok(v.result.rows[pl.pid].order.join() === (pl.name === "Mia" ? answer : [...answer].reverse()).join(), `round ${r}: ${pl.name}'s phone shows what they guessed`);
+      }
       await h.tvTap(r === h.players.length ? "See who won" : "Next round");
     }
     const end = await h.gameOver();
