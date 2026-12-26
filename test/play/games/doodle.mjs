@@ -15,7 +15,7 @@ const pad = (page) => page.getByRole("button", { name: "Done!" });
 export default {
   id: "doodle",
   async play(h) {
-    await h.start("Doodle Relay", { Timer: "No timer", "Pages per book": 4, Cards: "Simple" });
+    await h.start("Doodle Relay", { Timer: "No timer", "Pages per book": 6, Cards: "Simple", Passing: "Mixed up" });
     const OWN = "A cat on the moon";
     h.guard(OWN, ["Mia"], "Mia's starter", { fine: (x) => x.task?.words?.text === OWN, when: (x) => x.phase === "reveal" || x.phase === "over" });
     for (const pl of h.players) {

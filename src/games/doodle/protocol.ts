@@ -52,7 +52,11 @@ export type Pace = typeof Pace.Type;
 export const StarterDeck = Schema.Literals(["simple", "silly"]);
 export type StarterDeck = typeof StarterDeck.Type;
 
-export const DoodleOpts = Schema.Struct({ pace: Pace, crewSize: Schema.Number, starters: StarterDeck });
+export const Passing = Schema.Literals(["circle", "mixed"]);
+export type Passing = typeof Passing.Type;
+
+/** `passing` is optional: games saved before it existed have none, and pass in a circle. */
+export const DoodleOpts = Schema.Struct({ pace: Pace, crewSize: Schema.Number, starters: StarterDeck, passing: Schema.optional(Passing) });
 export type DoodleOpts = typeof DoodleOpts.Type;
 
 /** Who has handed in their page this step, crew by crew (shown as pawns on the TV). */

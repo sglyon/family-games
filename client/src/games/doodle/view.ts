@@ -148,7 +148,9 @@ export const tvDoodle = (m: Model, h: H, s: P.State, g: DoodleView): [Html, Html
           h.p([h.Class("subline")], [left ? `Waiting for ${plural(left, "player")}…` : "Passing the sketchbooks…"]),
         ]),
         [btn(h, "plain", A({ a: "hurry" }), "Hurry up (20 s)", "skip")],
-        "Each sketchbook moves one seat along after every page.",
+        g.opts.passing === "mixed" && g.crews.some((c) => c.members.length > 3)
+          ? "Mixed passing: the player who hands you a sketchbook keeps changing."
+          : "Each sketchbook moves one seat along after every page.",
       ];
     }
     case "reveal":
@@ -384,6 +386,7 @@ export const DoodleUi: GameUi<DoodleView> = {
     seg(h, "Timer", ["quick", "normal", "relaxed", "off"], o.pace, set("pace"), (v) => PACE_NAMES[String(v)]),
     seg(h, "Pages per book", [4, 6, 8], o.crewSize, set("crewSize")),
     seg(h, "Cards", ["simple", "silly"], o.starters, set("starters"), (v) => (v === "silly" ? "Silly" : "Simple")),
+    seg(h, "Passing", ["circle", "mixed"], o.passing, set("passing"), (v) => (v === "mixed" ? "Mixed up" : "Same order")),
   ],
   tv: tvDoodle,
   phone: (m, h, s, _me, g) => phoneDoodle(m, h, s, g),
