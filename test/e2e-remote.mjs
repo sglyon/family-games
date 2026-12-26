@@ -96,6 +96,7 @@ assert((await tv.getByRole("button", { name: "Quit game" }).count()) === 1, "bac
 
 // the helper's phone does the same
 const helper = phones[0];
+await helper.getByRole("button", { name: "Helper controls" }).click();
 await helper.locator(".helper").getByRole("button", { name: "Players" }).click();
 await helper.getByRole("dialog", { name: "Players" }).getByRole("button", { name: "Ava" }).click();
 await helper.getByRole("button", { name: "Remove", exact: true }).click();

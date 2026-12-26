@@ -43,7 +43,7 @@ for (const id of ids) {
     wait: (ms) => tv.waitForTimeout(ms),
     /** Saves the phone as public/rules/<id>/<name>.jpg (the ⭐ helper's box hidden). */
     async snap(page, name) {
-      await page.addStyleTag({ content: ".helper{display:none!important} .toast{display:none!important} *{caret-color:transparent!important}" });
+      await page.addStyleTag({ content: ".helper,.helper-bar{display:none!important} .toast{display:none!important} *{caret-color:transparent!important}" });
       await page.evaluate(() => document.activeElement?.blur?.());
       await page.waitForTimeout(700); // let entrance animations settle
       await page.screenshot({ path: `${out}/${name}.jpg`, type: "jpeg", quality: 72 });

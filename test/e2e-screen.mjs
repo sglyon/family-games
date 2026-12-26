@@ -71,6 +71,7 @@ await tv.locator(".tv-foot").getByRole("button", { name: "Turn sound off" }).wai
 assert(true, "its sound is its own: the TV keeps playing");
 if (SHOTS) await far.screenshot({ path: `${SHOTS}/second-tv-game.png` });
 
+await mia.getByRole("button", { name: "Helper controls" }).click();
 await mia.locator(".helper").getByRole("button", { name: "Quit game" }).click();
 await mia.locator(".helper").getByRole("button", { name: "Tap again to quit" }).click();
 await far.locator(".tv-second .join-card").waitFor();

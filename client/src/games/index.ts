@@ -75,6 +75,7 @@ const FamilyGameUi: GameUi<P.FamilyGameView> = {
       Message.SubmittedText({ key: "answer", act: { t: "act", scope: "game", a: "answer", text: text.trim() } }), guest);
   },
   helper: (m, h, _s, g) => Family.helper(h, g, m.armed),
+  helperNeeds: (g) => (g.phase === "guess" && g.asking ? "Yes or no?" : null),
   cues: (prev, g, { onTv, state }) =>
     Family.cues(onTv, prev, g, state).map((c): Cue => (c.kind === "beep" ? { ...c, wave: c.wave as OscillatorType } : c)),
 };
