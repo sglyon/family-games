@@ -6,12 +6,14 @@
 //   Page       what one player adds to a book on one Step: a Sketch of the words before it,
 //              or a Guess (words) of the sketch before it
 //   Step       one pass of every book to the next crew member; all crews move in lockstep
+//   Passing    the path books take: "circle" (always to the same neighbor) or "mixed" (the
+//              player who hands you a book changes from step to step)
 //   Show       the reveal on the TV, one page at a time, while phones send Reactions
 //
 // The RelayState is the aggregate root, persisted by the room as plain JSON. Every rule
 // lives in the command functions below; the GameModule adapter (./module.ts) only routes.
 import { int, oneOf, options, Refusal, shuffleInPlace as shuffle } from "../../kit";
-import { MAX_SKETCH_CHARS, type DoodleOpts, type Pace, type Reaction, type Reactions, type Sketch, type Words } from "./protocol";
+import { MAX_SKETCH_CHARS, type DoodleOpts, type Pace, type Passing, type Reaction, type Reactions, type Sketch, type Words } from "./protocol";
 import { deckFor } from "./starters";
 
 export { Refusal };
@@ -30,7 +32,7 @@ export type Phase = "pick" | "play" | "reveal" | "over";
 export interface RelayState {
   phase: Phase;
   opts: DoodleOpts;
-  crews: string[][]; // pass order within each crew
+  crews: string[][]; // seating within each crew; opts.passing says how books move around it
   books: Record<string, Book>; // keyed by book id
   bookOf: Record<string, string>; // owner pid -> book id
   choices: Record<string, Words[]>;
@@ -72,6 +74,7 @@ export const Options = options({
   pace: oneOf(["quick", "normal", "relaxed", "off"], "normal"),
   crewSize: int(3, 10, 6),
   starters: oneOf(["simple", "silly"], "simple"),
+  passing: oneOf(["circle", "mixed"], "circle"),
 });
 
 export const parseOpts = (raw: Record<string, unknown>): DoodleOpts => Options.parse(raw);
@@ -88,15 +91,32 @@ export const formCrews = (pids: ReadonlyArray<string>, target: number): string[]
 export const stepsOf = (s: Pick<RelayState, "crews">) => Math.max(0, ...s.crews.map((c) => c.length));
 export const kindOf = (step: number): "sketch" | "guess" => (step % 2 === 0 ? "sketch" : "guess");
 
-/** Who fills page `step` of a book: the member `step` seats after the owner. */
-export const holderOf = (crew: ReadonlyArray<string>, owner: string, step: number) =>
-  crew[(crew.indexOf(owner) + step) % crew.length];
+/** How many seats past its owner a book sits on each step, for a crew of `n`. Every offset
+ *  appears once, so a book meets everyone once and nobody ever holds two.
+ *
+ *  Mixed zigzags (0, 1, n-1, 2, n-2, ...) so the size of the hop keeps changing, and with it who
+ *  hands you a book. In an even crew no hop repeats: you never get a book from the same player
+ *  twice. An odd crew can't manage that, and its zigzag has two equal hops in a row in the
+ *  middle, so start it from there instead: then it's never the same player twice running.
+ *  (Three players have only one way to pass each game, so mixed changes nothing for them.) */
+export const seatOffsets = (n: number, passing: Passing = "circle"): number[] => {
+  const seats = Array.from({ length: n }, (_, k) => k);
+  if (passing === "circle" || n < 4) return seats;
+  const zigzag = seats.map((k) => (k % 2 ? (k + 1) / 2 : (n - k / 2) % n));
+  if (n % 2 === 0) return zigzag;
+  const cut = (n - 1) / 2;
+  return [...zigzag.slice(cut), ...zigzag.slice(0, cut)].map((z) => (z - zigzag[cut] + n) % n);
+};
+
+/** Who fills page `step` of a book. */
+export const holderOf = (crew: ReadonlyArray<string>, owner: string, step: number, passing?: Passing) =>
+  crew[(crew.indexOf(owner) + seatOffsets(crew.length, passing)[step]) % crew.length];
 
 /** Which book a player holds on a step (null when their crew has already finished). */
 export const bookHeldBy = (s: RelayState, pid: string, step = s.step): Book | null => {
   const crew = s.crews.find((c) => c.includes(pid));
   if (!crew || step >= crew.length) return null;
-  const owner = crew[(crew.indexOf(pid) - step + crew.length * 2) % crew.length];
+  const owner = crew[(crew.indexOf(pid) - seatOffsets(crew.length, s.opts.passing)[step] + crew.length) % crew.length];
   return s.books[s.bookOf[owner]] ?? null;
 };
 

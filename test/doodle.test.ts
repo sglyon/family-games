@@ -47,7 +47,7 @@ describe("crews", () => {
   });
 
   it("clamps options", () => {
-    expect(Relay.parseOpts({ pace: "warp", crewSize: 99, starters: "x" })).toEqual({ pace: "normal", crewSize: 10, starters: "simple" });
+    expect(Relay.parseOpts({ pace: "warp", crewSize: 99, starters: "x", passing: "x" })).toEqual({ pace: "normal", crewSize: 10, starters: "simple", passing: "circle" });
   });
 });
 
@@ -98,6 +98,66 @@ describe("a full relay", () => {
     const p = s.crews[0][0];
     const t = Relay.taskOf(s, p)!;
     expect(() => Relay.submitGuess(s, p, t.book.id, 0, { text: "cat" }, clock())).toThrow(Relay.Refusal);
+  });
+});
+
+describe("mixed passing", () => {
+  /** Who handed `pid` their book before each step after the first. */
+  const givers = (crew: string[], pid: string) =>
+    crew.slice(1).map((_, k) => {
+      const owner = crew.find((o) => Relay.holderOf(crew, o, k + 1, "mixed") === pid)!;
+      return Relay.holderOf(crew, owner, k, "mixed");
+    });
+
+  it("every book still meets everyone once, whatever the crew size", () => {
+    for (let n = 1; n <= 31; n++) {
+      const offsets = Relay.seatOffsets(n, "mixed");
+      expect(offsets[0]).toBe(0); // you draw your own starter first
+      expect([...offsets].sort((a, b) => a - b)).toEqual(Array.from({ length: n }, (_, k) => k));
+    }
+  });
+
+  it("never the same giver twice running, and in an even crew never the same giver twice", () => {
+    for (let n = 4; n <= 31; n++) {
+      const crew = pids(n);
+      for (const pid of crew) {
+        const from = givers(crew, pid);
+        from.forEach((g, k) => k && expect(g, `crew of ${n}, step ${k + 1}`).not.toBe(from[k - 1]));
+        if (n % 2 === 0) expect(new Set(from).size).toBe(from.length);
+      }
+    }
+  });
+
+  it("plays a full relay across uneven crews, with a late joiner and someone leaving", () => {
+    const s = Relay.newRelay(pids(8), opts({ crewSize: 5, passing: "mixed" }));
+    Relay.join(s, "late");
+    for (const pid of s.crews.flat()) Relay.pickChoice(s, pid, 0, clock());
+    Relay.leave(s, s.crews[0][1], clock());
+    const crews = s.crews.map((c) => c.length).sort();
+    expect(crews).toEqual([4, 5]);
+    while (s.phase === "play") {
+      for (const pid of s.crews.flat()) {
+        const t = Relay.taskOf(s, pid);
+        if (t?.kind === "sketch") Relay.submitSketch(s, pid, t.book.id, t.page, scribble, clock());
+        else if (t) Relay.submitGuess(s, pid, t.book.id, t.page, { text: `guess by ${pid}` }, clock());
+      }
+    }
+    for (const crew of s.crews)
+      for (const owner of crew) {
+        const by = s.books[s.bookOf[owner]].pages.map((p) => p.by);
+        expect(by[0]).toBe(owner);
+        expect([...by].sort()).toEqual([...crew].sort());
+        expect(by).toEqual(crew.map((_, k) => Relay.holderOf(crew, owner, k, "mixed")));
+      }
+  });
+
+  it("a game saved before the setting existed keeps passing in a circle", () => {
+    const s = Relay.newRelay(pids(5), opts());
+    const { passing: _, ...old } = s.opts;
+    s.opts = old;
+    playThrough(s);
+    const [crew] = s.crews;
+    expect(s.books[s.bookOf[crew[0]]].pages.map((p) => p.by)).toEqual(crew);
   });
 });
 

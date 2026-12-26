@@ -1,6 +1,6 @@
 // End-to-end Doodle Relay against a running worker: N simulated phones in two crews,
 // a timed-out page, a player removed mid-game, the whole show with reactions, play again.
-// Usage: node test/sim-doodle.mjs [baseUrl] [players]
+// Usage: node test/sim-doodle.mjs [baseUrl] [players] [circle|mixed]
 import WebSocket from "ws";
 const BASE = process.argv[2] || "http://127.0.0.1:8787";
 const N = Number(process.argv[3] || 9);
@@ -41,7 +41,7 @@ for (let i = 0; i < N; i++) {
 await host.until((s) => s.room.players.length === N);
 assert(host.state.room.games.some((g) => g.id === "doodle"), "Doodle Relay is in the lobby list");
 
-host.act("startGame", { game: "doodle", opts: { pace: "off", crewSize: 5, starters: "silly" } });
+host.act("startGame", { game: "doodle", opts: { pace: "off", crewSize: 5, starters: "silly", passing: process.argv[4] || "circle" } });
 await host.until((s) => s.game?.kind === "doodle" && s.game.phase === "pick");
 const crewSizes = host.state.game.crews.map((c) => c.members.length).sort();
 assert(crewSizes.join() === "4,5", `9 players make two crews (${crewSizes})`);
