@@ -141,6 +141,7 @@ export class Harness {
   /** Pick the game on the TV, set lobby options by their labels ({ Questions: 5 }), set teams, start. */
   async start(title, opts = {}, { teams } = {}) {
     const tv = this.tv.page;
+    await tv.getByRole("button", { name: /Change game$/ }).click();
     await tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio", { name: new RegExp(`${esc(title)}$`) }).click();
     if (teams) await tv.getByRole("radiogroup", { name: "Teams" }).getByRole("radio", { name: String(teams), exact: true }).click();
     for (const [label, v] of Object.entries(opts)) {

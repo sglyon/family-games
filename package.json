@@ -18,6 +18,7 @@
     "sim:familygame": "node test/sim-familygame.mjs",
     "sim:guests": "node test/sim-guests.mjs",
     "sim:screen": "node test/sim-screen.mjs",
+    "e2e:lobby": "node test/e2e-lobby.mjs",
     "e2e:screen": "node test/e2e-screen.mjs",
     "sim:rename": "node test/sim-rename.mjs",
     "sim:oddoneout": "node test/sim-oddoneout.mjs",

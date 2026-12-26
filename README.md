@@ -164,6 +164,7 @@ npm run typecheck      # server and client
 npm test               # unit tests (vitest + @effect/vitest)
 npm run e2e:thinkingcap -- http://localhost:8787   # browser run of Thinking Cap (TV + 4 phones, fake tilts)
 npm run e2e:screen -- http://localhost:8787        # browser: a second TV follows the helper, the rules, Teach me and the game
+npm run e2e:lobby -- http://localhost:8787         # browser: 8 and 30 players show whole on every TV size, for every game; the game list
 npm run e2e:remote -- http://localhost:8787        # browser: a game night driven by the Apple TV remote alone, removing players mid-game
 npm run e2e:smoke -- http://localhost:8787         # browser: start and quit every game (TV + 5 phones)
 npm run e2e:play                                   # optional, slower: play every game to the end in Chromium (TV + 4 phones + a guest)

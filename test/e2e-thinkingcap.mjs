@@ -1,6 +1,7 @@
 // Browser run of Thinking Cap against a dev server: TV + 4 phones, tilts via fake
 // device-orientation events on the guesser's phone. Usage: node test/e2e-thinkingcap.mjs [base] [shotDir]
 import { createRequire } from "node:module";
+import { pickGame } from "./browser-room.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const BASE = process.argv[2] || "http://localhost:8787";
 const SHOTS = process.argv[3] || null;
@@ -32,7 +33,7 @@ for (const n of names) {
 assert(true, "4 phones joined");
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-await tv.getByRole("radio", { name: /Thinking Cap/ }).click();
+await pickGame(tv, "Thinking Cap");
 await tv.getByText("Turns each team").waitFor();
 await tv.getByRole("radio", { name: "30", exact: true }).click();
 await tv.getByRole("radio", { name: "1", exact: true }).click();

@@ -262,26 +262,9 @@ button.tag:hover { background: var(--mustard); }
 /* the helper's lobby: the whole TV lobby, phone-sized */
 .helper-lobby { align-items: stretch; }
 .helper-lobby > * { flex-basis: 100%; }
-.helper-pick > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; cursor: pointer; border-radius: 16px; border: 4px solid var(--brown); background: var(--mustard); }
-.helper-pick > summary::-webkit-details-marker { display: none; }
-.helper-pick > summary .gem { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--card); border: 3px solid var(--brown); font-size: 22px; }
-.helper-pick > summary .hat { --hat: 40px; }
-.helper-pick > summary .deck { --deck: 38px; }
-.helper-pick-t { flex: 1; display: flex; flex-direction: column; line-height: 1.05; }
-.helper-pick-t small { font-size: 13px; color: var(--brown-soft); }
-.helper-pick-t b { font-family: var(--display); font-weight: 400; font-size: 22px; }
-.helper-pick-c { font-size: 14px; text-decoration: underline; }
-.helper-pick[open] > summary .helper-pick-c { visibility: hidden; }
-.helper-pick .helper-games { margin-top: 8px; }
 .helper-h { margin: 6px 0 0; font-family: var(--display); font-weight: 400; font-size: 22px; }
-.helper-games.game-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.helper-games .game-card { min-height: 52px; padding: 4px 8px 4px 4px; gap: 6px; }
-.helper-games .game-card .gem { width: 38px; height: 38px; font-size: 21px; border-width: 3px; }
-.helper-games .game-card .hat { --hat: 38px; }
-.helper-games .game-card .deck { --deck: 36px; }
-.helper-games .game-card b { font-size: 17px; line-height: 1.05; white-space: normal; }
-.helper-opts.opts { padding: 10px 12px; gap: 8px 14px; }
-.helper-opts .game-blurb { flex-basis: 100%; margin: 0; font-size: 17px; color: var(--brown-soft); }
+.helper-opts.opts { gap: 8px 14px; }
+.helper .game-blurb { margin: 0; font-size: 17px; color: var(--brown-soft); }
 .helper-opts .optlabel { font-size: 16px; flex-wrap: wrap; }
 .helper-opts .seg { flex-wrap: wrap; }
 .helper-opts .seg button { min-height: 40px; min-width: 40px; padding: 2px 9px; font-size: 18px; }
@@ -323,9 +306,9 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .tv-foot .hint:empty { display: none; }
 
 /* lobby */
-.lobby { width: 100%; height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(340px, 30%) minmax(0, 1fr); gap: 3vw; align-items: stretch; }
-.join-card { padding: 4vh 2.2vw 3vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; text-align: center; rotate: -1deg; }
-.join-card h2 { font-size: clamp(34px, 3vw, 54px); color: var(--orange); text-shadow: 3px 3px 0 var(--brown); }
+.lobby { width: 100%; height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(340px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 3vw; align-items: stretch; }
+.join-card { margin: 8px; padding: 4vh 2.2vw 3vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; text-align: center; rotate: -1deg; }
+.join-card h2 { white-space: nowrap; font-size: clamp(32px, 3vw, 54px); color: var(--orange); text-shadow: 3px 3px 0 var(--brown); }
 .join-card .url { font-size: clamp(20px, 1.6vw, 28px); }
 /* second TV (another house): how many are watching, on the main TV */
 .tv-screens { display: inline-flex; align-items: center; gap: 8px; font-size: clamp(14px, 1.1vw, 19px); padding: 4px 12px; border: 3px solid var(--brown); border-radius: 999px; background: var(--card); }
@@ -333,10 +316,14 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .tv-screens > b { font-size: 1.15em; }
 .join-card .qr { width: min(82%, 32vh); aspect-ratio: 1; padding: 12px; background: #fff; border: 4px solid var(--brown); border-radius: 14px; }
 .join-card .qr svg { width: 100%; height: 100%; display: block; }
-.join-card .code { font-size: clamp(64px, 6vw, 108px); }
-.lobby-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2vh; overflow-y: auto; padding: 0 8px 10px 0; }
-.lobby-right .teams { flex: 1 1 0; min-height: 110px; }
-.lobby-right .team-sheet { overflow-y: auto; }
+.join-card .code { font-size: clamp(56px, 5.6vw, 108px); }
+.lobby-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2vh; padding: 0 8px 10px 0; }
+/* names keep a readable height; when that's too much with a long list of options, the options scroll */
+.lobby-right > .lobby-head { flex: none; }
+.lobby-right .teams { flex: 1 0 calc(80px + var(--rows) * 24px); min-height: 0; }
+.lobby-right .game-pick { flex: 0 1 auto; min-height: 0; }
+.pick-btn { flex: none; }
+.game-pick .opts { min-height: 0; overflow-y: auto; }
 .tv-main:has(.lobby) { align-items: stretch; min-height: 0; overflow: hidden; }
 .lobby-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .lobby-head h2 { flex: 1; font-size: clamp(40px, 3.4vw, 62px); }
@@ -346,28 +333,53 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .optlabel { display: inline-flex; align-items: center; gap: 10px; font-size: 21px; }
 .teams { flex: 1; min-height: 0; display: grid; gap: 1.6vw; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); }
 .team-sheet { padding: 0 1.2vw 2vh; display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; overflow: hidden; }
-.team-sheet h3 { display: flex; align-items: center; gap: 12px; margin: 0 -1.2vw; padding: 1.4vh 1.2vw; background: var(--team); color: var(--card); border-bottom: var(--line); font-size: clamp(30px, 2.4vw, 44px); text-shadow: 2px 2px 0 var(--brown); }
+.team-sheet h3 { display: flex; align-items: center; gap: 12px; margin: 0 -1.2vw; padding: 1.4vh 1.2vw; background: var(--team); color: var(--card); border-bottom: var(--line); font-size: min(clamp(30px, 2.4vw, 44px), 5.8vw / var(--n, 1)); text-shadow: 2px 2px 0 var(--brown); }
 .team-sheet h3 .badge { display: grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--card); border: 4px solid var(--brown); font-size: .8em; text-shadow: none; }
 .team-sheet h3 small { margin-left: auto; font: 900 26px var(--ui); }
-.team-sheet .tags { display: flex; flex-wrap: wrap; gap: 10px 8px; align-content: flex-start; }
-.team-sheet .tag { font-size: 26px; }
-.team-sheet .tag .av { width: 50px; height: 50px; font-size: 30px; }
+/* the roster always fits: --rows rows of names share the height the sheet has (rosterGrid in view.ts) */
+.roster { flex: 1; min-height: 0; container-type: size; }
+.team-sheet .tags { --gap: min(12px, 6cqh / var(--rows)); --h: min(84px, 30cqw / var(--cols), (100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows)); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: var(--h); gap: var(--gap) 8px; }
+.team-sheet .tag { justify-self: start; max-width: 100%; height: 100%; padding: 0 calc(var(--h) * .22) 0 calc(var(--h) * .06); gap: calc(var(--h) * .16); font-size: calc(var(--h) * .42); }
+.team-sheet .tag .av { flex: none; width: calc(var(--h) * .78); height: calc(var(--h) * .78); font-size: calc(var(--h) * .48); }
+.team-sheet .tag .nm { overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.team-sheet .tag :is(.star, .zz) { flex: none; }
 .team-sheet .empty { font-size: 22px; color: var(--brown-soft); }
-/* game picker: one compact box per game, the picked one lifted and mustard */
-.game-pick { display: flex; flex-direction: column; gap: 1.4vh; }
-.game-cards { display: flex; flex-wrap: wrap; gap: 12px; }
-.game-card { padding: 6px 18px 6px 6px; display: flex; align-items: center; gap: 10px; text-align: left; min-height: 62px; transition: transform .2s var(--ease-settle), background .15s; }
-.game-card .hat { --hat: 46px; }
-.game-card .deck { --deck: 44px; }
-.game-card .gem { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; background: var(--card); border: 4px solid var(--brown); font-size: 26px; }
-.game-card b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(20px, 1.6vw, 26px); white-space: nowrap; }
-.game-card:not(.on) { box-shadow: none; border-width: 4px; }
-.game-card.on { background: var(--mustard); rotate: -1.5deg; }
-.game-pick .opts .game-blurb { flex-basis: 100%; grid-column: 1 / -1; font-size: 20px; color: var(--brown-soft); }
-.opts { padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+/* the picked game: its name (the button that opens the shelf), blurb and options */
+.game-pick { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.pick-btn { display: flex; align-items: center; gap: 14px; width: 100%; padding: 6px 8px 6px 10px; text-align: left; background: var(--mustard); border: 4px solid var(--brown); border-radius: 16px; }
+.pick-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: clamp(16px, 1.15vw, 22px); }
+.pick-btn b { font-family: var(--display); font-weight: 400; font-size: clamp(24px, 2.1vw, 38px); line-height: 1.1; }
+.pick-more { flex: none; padding: 8px 16px; font-family: var(--display); font-size: clamp(17px, 1.3vw, 24px); background: var(--card); border: 3px solid var(--brown); border-radius: 12px; }
+.pick-btn .hat, .game-card .hat { --hat: 46px; }
+.pick-btn .deck, .game-card .deck { --deck: 44px; }
+.pick-btn .gem, .game-card .gem { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; background: var(--card); border: 4px solid var(--brown); font-size: 26px; }
+.opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+.opts:empty { display: none; }
 .opts .optlabel { font-size: 18px; gap: 8px; }
-.opts .seg { border-width: 3px; padding: 3px; }
+.opts .seg { flex-wrap: wrap; border-width: 3px; padding: 3px; }
 .opts .seg button { min-height: 38px; min-width: 42px; padding: 2px 10px; font-size: 20px; }
+/* the shelf: every game, over the lobby */
+.shelf { position: relative; width: min(1500px, 100%); max-height: 100%; padding: clamp(14px, 2vw, 32px); display: flex; flex-direction: column; gap: clamp(12px, 2vh, 24px); }
+.shelf-scrim { grid-template-rows: minmax(0, 1fr); padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+.shelf-head { display: flex; align-items: center; justify-content: space-between; }
+.shelf-head h2 { font-size: clamp(30px, 3.4vw, 60px); }
+.shelf-head .x { display: grid; place-items: center; width: 52px; height: 52px; font-size: 28px; }
+.game-cards { min-height: 0; overflow-y: auto; padding: 4px 6px 8px 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 230px), 1fr)); gap: clamp(8px, 1.5vh, 16px); }
+.game-card { min-width: 0; min-height: clamp(52px, 9vh, 92px); padding: 6px 12px 6px 8px; display: flex; align-items: center; gap: 10px; text-align: left; transition: background .15s; }
+.game-card b { min-width: 0; font-family: var(--display); font-weight: 400; font-size: clamp(17px, 1.5vw, 28px); line-height: 1.05; }
+@media (max-width: 700px) {
+  .helper-lobby .pick-more { padding: 0; border: 0; background: none; font: 800 14px var(--ui); text-decoration: underline; }
+  .helper-lobby .pick-btn { gap: 8px; padding: 6px 10px 6px 6px; }
+  .shelf-scrim { padding-left: 8px; padding-right: 8px; }
+  .shelf { padding: 12px 8px 12px 12px; }
+  .shelf .game-card { min-height: 62px; padding: 4px 4px 4px 5px; gap: 6px; }
+  .shelf .game-card .gem { width: 34px; height: 34px; font-size: 19px; border-width: 3px; }
+  .shelf .game-card .hat { --hat: 36px; }
+  .shelf .game-card .deck { --deck: 34px; }
+  .shelf .game-card b { font-size: 16px; }
+}
+.game-card:not(.on) { box-shadow: none; border-width: 4px; }
+.game-card.on { background: var(--mustard); }
 .tv-foot .btn.xl { white-space: nowrap; min-height: 88px; font-size: clamp(30px, 2.6vw, 46px); }
 
 /* in game */
@@ -401,21 +413,17 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 @media (max-width: 1000px) {
   html:has(.tv-screen), body:has(.tv-screen) { overflow: auto; }
   .tv-screen { height: auto; min-height: 100dvh; }
-  .lobby, .stage, .game-pick { grid-template-columns: 1fr; }
+  .lobby, .stage { grid-template-columns: 1fr; }
+  .tv-screen:has(.lobby), .lobby { grid-template-columns: minmax(0, 1fr); }
+  .lobby { grid-template-rows: none; }
+  .lobby-right .teams { flex: none; }
+  .tv-screen:has(.lobby) .tv-foot { flex-wrap: wrap; }
+  /* the page scrolls, so names keep their size */
+  .roster { flex: none; container-type: normal; }
+  .team-sheet .tags { --h: 50px; --gap: 10px; }
 }
 .turn-side { display: flex; flex-direction: column; align-items: center; gap: 3vh; max-width: 34vw; }
 .stage-center { gap: 2vh; }
-
-/* ================= GAME PICKER ================= */
-.lobby .game-pick { display: flex; flex-direction: column; gap: 1.2vh; }
-.game-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-.game-cards .game-card { max-width: none; min-width: 0; padding: 5px 12px 5px 5px; }
-.game-cards .game-card b { font-size: clamp(18px, 1.35vw, 24px); line-height: 1.05; white-space: normal; }
-/* lots of games: the team sheets give up height first, so the start button stays on screen */
-.lobby-right { min-height: 0; }
-.lobby-right > :not(.teams) { flex: none; }
-.team-sheet { overflow-y: auto; }
-.opts .seg { flex-wrap: wrap; }
 
 /* ================= THINKING CAP ================= */
 .cap-how { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
@@ -567,10 +575,6 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .btn.picked { --p: var(--mustard); }
 .moon-sheet { --team: var(--night); }
 .moon-sheet .tag .av { background: var(--lid-deep); }
-.lobby-right:has(.moon-sheet) .opts { gap: 10px 20px; padding: 12px 16px; }
-.lobby-right:has(.moon-sheet) .opts .seg button { min-height: 40px; font-size: 20px; padding: 2px 10px; }
-.lobby-right:has(.moon-sheet) .teams { flex: 1 1 0; min-height: 110px; }
-.lobby-right:has(.moon-sheet) .opts { display: grid; grid-template-columns: repeat(2, max-content); }
 /* no teams in Moonlight Village */
 .moon-mark { display: none; }
 .phone-ground:has(.moon-mark) { --team: var(--night-2); }
@@ -683,17 +687,26 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .fg-badge .mini { display: grid; place-items: center; width: 52px; height: 52px; margin-left: -12px; border-radius: 50%; background: color-mix(in srgb, var(--fam) 45%, var(--card)); border: 3px solid var(--brown); font-size: 30px; }
 @media (max-width: 1000px) { .fg-play { grid-template-columns: 1fr; } }
 
-/* short TVs and laptops: smaller picker so the options stay on screen */
-@media (max-height: 800px) {
-  .lobby-right .teams { min-height: 96px; }
-  .game-pick .opts { padding: 8px 14px; gap: 6px 18px; }
-  .game-pick .opts .seg button { min-height: 34px; }
-  .game-cards { gap: 8px; }
-  .game-card { min-height: 52px; padding: 4px 14px 4px 4px; }
-  .game-card .hat { --hat: 38px; } .game-card .deck { --deck: 36px; } .game-card .gem { width: 38px; height: 38px; font-size: 21px; }
-  .game-card b { font-size: 18px; }
-  .game-pick .opts .game-blurb { font-size: 17px; }
+/* small TVs and laptops: a tighter lobby, so the players keep the room */
+@media (min-width: 1001px) and (max-height: 800px), (min-width: 1001px) and (max-width: 1500px) {
+  .join-card { padding: 2vh 1.6vw; gap: 1.4vh; }
+  .join-card .qr { width: min(82%, 30vh); }
+  .lobby-head h2 { font-size: 34px; }
+  .lobby-right { gap: 1.4vh; }
+  .lobby .team-sheet { gap: 8px; padding-bottom: 8px; }
+  .lobby .team-sheet h3 { font-size: min(24px, 5.8vw / var(--n)); padding-top: 4px; padding-bottom: 4px; }
+  /* one sheet for everyone already says how many are here */
+  .lobby-right:has(.moon-sheet) .lobby-head { display: none; }
+  .lobby-right .teams { flex-basis: calc(62px + var(--rows) * 24px); }
+  .lobby-right .teams.long { flex-basis: calc(62px + var(--half) * 24px); }
+  .teams.long .roster { --cols: 2; --rows: var(--half); }
+  .game-pick { padding: 8px 12px; gap: 6px; }
+  .game-pick .opts { gap: 6px 16px; }
+  .game-pick .optlabel { font-size: 16px; }
+  .game-pick .opts .seg button { min-height: 30px; min-width: 36px; font-size: 16px; }
 }
+/* no room beside the buttons for the lobby's tip */
+@media (max-width: 1500px) { .tv-screen:has(.lobby) .tv-foot .hint { display: none; } }
 
 /* ================= BUZZER TRIVIA ================= */
 /* level colors */
@@ -2925,8 +2938,6 @@ button.rk-ing.armed { transform: rotate(-4deg) scale(1.05); outline: 5px dashed 
 .remote-ring[hidden] { display: none; }
 [data-tvapp] .tv-music-vol, [data-tvapp] .tv-music-hint { display: none; }
 [data-tvapp] .tv-music { padding-right: 6px; }
-/* a TV across the room: the players stay visible above the long game list */
-[data-tvapp] .lobby-right .teams { min-height: 190px; }
 .tv-landing .landing-in { max-width: 640px; }
 
 /* the helper's phone driving the TV's walkthrough (rules sheet buttons, remote bar, sound note) */

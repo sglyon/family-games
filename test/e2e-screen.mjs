@@ -2,7 +2,7 @@
 // it shows the TV's lobby (with the QR code, so that house's phones can join), follows the helper's
 // picks, the rules and Teach me (the TV's own too), shows the game, and has nothing to press but its
 // own sound. Usage: node test/e2e-screen.mjs [base] [shotDir]
-import { openRoom } from "./browser-room.mjs";
+import { gamePicker, openRoom, openShelf } from "./browser-room.mjs";
 const BASE = process.argv[2] || "http://localhost:8787";
 const SHOTS = process.argv[3] || null;
 const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } console.log("ok -", m); };
@@ -29,9 +29,9 @@ assert((await far.locator(".tv-main[inert]").count()) === 1, "the second TV's pi
 assert((await far.locator(".tv-foot").getByRole("button").count()) === 0, "nothing to press in the lobby footer");
 
 const helper = mia.locator(".helper");
-await helper.locator(".helper-pick > summary").click();
-await helper.getByRole("radio", { name: "Would You Rather" }).click();
-await far.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio", { name: "Would You Rather", checked: true }).waitFor();
+await openShelf(mia);
+await gamePicker(mia).filter({ hasText: "Would You Rather" }).click();
+await far.locator(".pick-btn", { hasText: "Would You Rather" }).waitFor();
 assert(true, "the helper's pick shows on the second TV");
 
 await helper.getByRole("button", { name: "Show rules" }).click();

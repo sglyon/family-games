@@ -2,7 +2,7 @@
 // lobby, every screen renders it without a page error, and the TV quits back to the lobby.
 // Each game's how-to-play sheet opens from the lobby and from a phone in game.
 // Usage: node test/e2e-smoke.mjs [base] [shotDir]
-import { diag, gamePicker, openRoom, quitGame, text } from "./browser-room.mjs";
+import { diag, gamePicker, openRoom, openShelf, quitGame, text } from "./browser-room.mjs";
 const BASE = process.argv[2] || "http://localhost:8787";
 const SHOTS = process.argv[3] || null;
 const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } console.log("ok -", m); };
@@ -10,11 +10,15 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1);
 const { browser, tv, phones, code, errors } = await openRoom(BASE, ["Mia", "Leo", "Ava", "Sam", "Zoe"]);
 assert(true, `room ${code}, ${phones.length} phones in`);
 
-const titles = await gamePicker(tv).allInnerTexts();
+await openShelf(tv);
+const titles = await gamePicker(tv).locator("b").allInnerTexts();
 assert(titles.length >= 13, `lobby offers ${titles.length} games`);
 for (let i = 0; i < titles.length; i++) {
+  if (i) await openShelf(tv);
   await gamePicker(tv).nth(i).click();
-  await tv.waitForFunction((k) => document.querySelectorAll('[aria-label="Pick a game"] [role=radio]')[k]?.getAttribute("aria-checked") === "true", i);
+  // the shelf shuts and the lobby shows the pick
+  await tv.locator(".pick-btn b").getByText(titles[i].trim(), { exact: true }).waitFor();
+  await tv.getByRole("dialog", { name: "Games" }).waitFor({ state: "detached" });
   await tv.waitForTimeout(100);
   const start = tv.getByRole("button", { name: /^Start / });
   const title = (await start.innerText()).trim().replace(/^Start /, "");
