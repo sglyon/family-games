@@ -67,8 +67,20 @@ const reach = await tv.evaluate(async () => {
 });
 assert(reach.missed.length === 0, `arrows reach all ${reach.all} lobby buttons (missed: ${reach.missed.join(", ") || "none"})`);
 
+assert(await walkTo(/Change game$/), "arrows reach Change game");
+await press("select");
+await tv.getByRole("dialog", { name: "Games" }).waitFor();
+await tv.waitForTimeout(200);
+assert(/The Name Game/.test(await ringed()), `the list opens on the picked game (${await ringed()})`);
+await press("back");
+await tv.getByRole("dialog").waitFor({ state: "detached" });
+assert(true, "back closes it");
+await press("select");
+await tv.getByRole("dialog", { name: "Games" }).waitFor();
+await shot("1b-games");
 assert(await walkTo(/Would You\s+Rather/), "arrows reach a game in the list");
 await press("select");
+await tv.getByRole("dialog").waitFor({ state: "detached" });
 assert(await walkTo(/^Start Would You Rather/), "and the Start button");
 await press("select");
 await tv.getByRole("button", { name: "Quit game" }).waitFor();

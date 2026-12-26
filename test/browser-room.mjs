@@ -62,12 +62,18 @@ const quiet = async (ctx) => { await ctx.addInitScript(hush); await ctx.addInitS
 /** What a page can tell us after a failure. */
 export const diag = (page) => page.evaluate(() => ({ loads: sessionStorage.fgLoads, log: window.__fg, url: location.href, text: document.body.innerText.slice(0, 400) }));
 
+/** Opens the shelf of games over the lobby (the TV's or the helper phone's). */
+export const openShelf = async (page) => {
+  await page.getByRole("button", { name: /Change game$/ }).click();
+  await page.getByRole("dialog", { name: "Games" }).waitFor();
+};
+
 export const gamePicker = (tv) => tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio");
 
 /** Picks a game in the TV lobby by its title. */
 export async function pickGame(tv, title) {
-  const card = gamePicker(tv).filter({ hasText: title }).first();
-  await card.click();
+  await openShelf(tv);
+  await gamePicker(tv).filter({ hasText: title }).first().click();
   await tv.getByRole("button", { name: new RegExp(`^(Start ${escape(title)}|Need \\d+ players)$`) }).waitFor();
 }
 

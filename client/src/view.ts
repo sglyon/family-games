@@ -167,7 +167,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
   const g = s.game;
   const inGame = r.gameId !== null && g !== null;
-  const [main, controls, hint] = inGame ? uiFor(g).tv(m, h, s, g) : [tvLobby(m, h, s), [...lobbyHowTo(m, h, s), startBtn(m, h, s)], "Tap a player to move them or remove them. The ⭐ helper can run it all from their phone."];
+  const [main, controls, hint] = inGame ? uiFor(g).tv(m, h, s, g) : [tvLobby(m, h, s), [...lobbyHowTo(m, h, s), startBtn(m, h, s)], "Tap a player to move or remove them."];
   return h.div(
     [h.Class("tv-screen")],
     [
@@ -201,6 +201,7 @@ const tvView = (m: Model, h: H, s: P.State): Html => {
       ),
       peopleView(m, h, s),
       menuView(m, h, s),
+      shelfView(m, h, s),
     ],
   );
 };
@@ -293,27 +294,56 @@ const startBtn = (_m: Model, h: H, s: P.State, cls = "go xl"): Html => {
   return btn(h, cls, Message.ClickedStart(), few ? `Need ${game.minPlayers} players` : `Start ${game.title}`, "play", few);
 };
 
-/** The game picker: one card per game. */
-const gameCards = (h: H, s: P.State, cls = ""): Html => {
+/** The picked game, as the button that opens the shelf. The TV has room for the blurb in it. */
+const pickBtn = (h: H, s: P.State, blurb = false): Html => {
   const { game } = picked(s);
-  return h.div(
-    [h.Class(`game-cards ${cls}`), h.Role("radiogroup"), h.AriaLabel("Pick a game")],
-    s.room.games.map((x) => {
-      const on = x.id === game.id;
-      return h.button(
-        [h.Type("button"), h.Class(`panel game-card ${on ? "on" : ""}`), h.Role("radio"), h.AriaChecked(on), h.OnClick(Message.PickedGame({ id: x.id }))],
-        [uiForId(x.id)?.piece(h, "46px") ?? null, h.b([], [x.title])],
-      );
-    }),
-  );
+  return h.button([h.Class("pick-btn"), h.Type("button"), h.AriaHasPopup("dialog"), h.OnClick(Message.OpenedGames())], [
+    uiForId(game.id)?.piece(h, "46px") ?? null,
+    h.span([h.Class("pick-t")], [h.b([], [game.title]), blurb ? h.span([], [game.blurb]) : null]),
+    h.span([h.Class("pick-more")], ["Change game"]),
+  ]);
 };
 
-/** The picked game's blurb and options. */
+/** Every game, over the lobby. It opens only to pick, so however many games there are they never
+ *  crowd the players out. */
+const shelfView = (m: Model, h: H, s: P.State): Html => {
+  if (!m.gamesOpen || s.room.gameId) return null;
+  const { game } = picked(s);
+  return h.div([h.Class("scrim shelf-scrim")], [
+    h.div([h.Class("scrim-bg"), h.OnClick(Message.ClosedGames())], []),
+    h.div([h.Class("panel shelf in"), h.Role("dialog"), h.AriaModal(true), h.AriaLabel("Games")], [
+      h.div([h.Class("shelf-head")], [
+        h.h2([], ["Pick a game"]),
+        h.button([h.Class("x"), h.Type("button"), h.AriaLabel("Close the game list"), h.OnClick(Message.ClosedGames())], [icon(h, "x")]),
+      ]),
+      h.div(
+        [h.Class("game-cards"), h.Role("radiogroup"), h.AriaLabel("Pick a game")],
+        s.room.games.map((x) => {
+          const on = x.id === game.id;
+          return h.button(
+            [h.Type("button"), h.Class(`panel game-card ${on ? "on" : ""}`), h.Role("radio"), h.AriaChecked(on), h.OnClick(Message.PickedGame({ id: x.id }))],
+            [uiForId(x.id)?.piece(h, "46px") ?? null, h.b([], [x.title])],
+          );
+        }),
+      ),
+    ]),
+  ]);
+};
+
+/** The picked game's options. */
 const optsPanel = (h: H, s: P.State, cls = ""): Html => {
   const { game, opts } = picked(s);
   const ui = uiForId(game.id);
   const opt = (key: string) => (v: P.Opts[string]) => Message.SetOpt({ key, value: v });
-  return h.div([h.Class(`panel opts ${cls}`)], [h.p([h.Class("game-blurb")], [game.blurb]), ...(ui ? ui.lobbyOpts(h, opts, opt) : [])]);
+  return h.div([h.Class(`opts ${cls}`)], ui ? ui.lobbyOpts(h, opts, opt) : []);
+};
+
+/** Everyone here shows at once: columns by how wide a sheet is, then the CSS sizes the names so
+ *  this many rows fill it. */
+export const rosterGrid = (sheets: number, most: number): { cols: number; rows: number } => {
+  const [few, lots] = sheets === 1 ? [4, 5] : sheets === 2 ? [2, 3] : sheets === 3 ? [1, 2] : [1, 1];
+  const cols = most > few * 4 ? lots : few;
+  return { cols, rows: Math.max(1, Math.ceil(most / cols)) };
 };
 
 const tvLobby = (m: Model, h: H, s: P.State): Html => {
@@ -321,6 +351,10 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
   const { game } = picked(s);
   const ui = uiForId(game.id);
   const teamless = ui?.teamless === true; // everyone plays alone
+  const sheets: ReadonlyArray<{ color: string | null; emoji: string; name: string; players: ReadonlyArray<P.PlayerView> }> = teamless
+    ? [{ color: null, emoji: game.emoji, name: "Everyone plays alone", players: r.players }]
+    : r.teams.map((t, i) => ({ ...t, players: r.players.filter((p) => p.team === i) }));
+  const { cols, rows } = rosterGrid(sheets.length, Math.max(...sheets.map((t) => t.players.length)));
   return h.div(
     [h.Class("lobby")],
     [
@@ -345,37 +379,21 @@ const tvLobby = (m: Model, h: H, s: P.State): Html => {
               teamless ? null : btn(h, "plain sm", R({ a: "shuffleTeams" }), "Shuffle", "shuffle"),
             ],
           ),
-          teamless
-            ? h.div(
-                [h.Class("teams"), h.Style({ "--n": "1" })],
-                [
-                  h.div(
-                    [h.Class("panel team-sheet moon-sheet")],
-                    [
-                      h.h3([], [h.span([h.Class("badge")], [game.emoji]), "Everyone plays alone", h.small([], [String(r.players.length)])]),
-                      r.players.length
-                        ? h.div([h.Class("tags")], r.players.map((p) => tag(h, p, r, [h.OnClick(Message.OpenedPlayerMenu({ pid: p.id }))], "button")))
-                        : h.p([h.Class("empty")], ["Nobody yet"]),
-                    ],
-                  ),
-                ],
-              )
-            : h.div(
-                [h.Class("teams"), h.Style({ "--n": String(r.teamCount) })],
-                r.teams.map((t, i) => {
-                  const ps = r.players.filter((p) => p.team === i);
-                  return h.div(
-                    [h.Class("panel team-sheet"), h.Style({ "--team": t.color })],
-                    [
-                      h.h3([], [h.span([h.Class("badge")], [t.emoji]), t.name, h.small([], [String(ps.length)])]),
-                      ps.length
-                        ? h.div([h.Class("tags")], ps.map((p) => tag(h, p, r, [h.OnClick(Message.OpenedPlayerMenu({ pid: p.id }))], "button")))
-                        : h.p([h.Class("empty")], ["Nobody yet"]),
-                    ],
-                  );
-                }),
-              ),
-          h.div([h.Class("game-pick")], [gameCards(h, s), optsPanel(h, s)]),
+          h.div(
+            // a long single column splits in two on a short screen
+            [h.Class(`teams ${cols === 1 && rows > 4 ? "long" : ""}`), h.Style({ "--n": String(sheets.length), "--cols": String(cols), "--rows": String(rows), "--half": String(Math.ceil(rows / 2)) })],
+            sheets.map((t) =>
+              h.div([h.Class(`panel team-sheet ${teamless ? "moon-sheet" : ""}`), h.Style(t.color ? { "--team": t.color } : {})], [
+                h.h3([], [h.span([h.Class("badge")], [t.emoji]), t.name, h.small([], [String(t.players.length)])]),
+                h.div([h.Class("roster")], [
+                  t.players.length
+                    ? h.div([h.Class("tags")], t.players.map((p) => tag(h, p, r, [h.OnClick(Message.OpenedPlayerMenu({ pid: p.id }))], "button")))
+                    : h.p([h.Class("empty")], ["Nobody yet"]),
+                ]),
+              ]),
+            ),
+          ),
+          h.div([h.Class("panel game-pick")], [pickBtn(h, s, true), optsPanel(h, s)]),
         ],
       ),
     ],
@@ -466,6 +484,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
       // the helper's player menu (move, make helper, remove), the same one the TV has
       s.controller ? peopleView(m, h, s) : null,
       s.controller ? menuView(m, h, s) : null,
+      s.controller ? shelfView(m, h, s) : null,
       tvRemote(h, s),
     ],
   );
@@ -607,11 +626,8 @@ const helperLobby = (m: Model, h: H, s: P.State): Html => {
   const teamless = uiForId(game.id)?.teamless === true;
   return h.div([h.Class("helper helper-lobby")], [
     h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper. Run the night from here!"]),
-    // the long game list folds away under the picked game
-    h.details([h.Class("helper-pick")], [
-      h.summary([], [uiForId(game.id)?.piece(h, "40px") ?? null, h.span([h.Class("helper-pick-t")], [h.small([], ["Game"]), h.b([], [game.title])]), h.span([h.Class("helper-pick-c")], ["Change"])]),
-      gameCards(h, s, "helper-games"),
-    ]),
+    pickBtn(h, s),
+    h.p([h.Class("game-blurb")], [picked(s).game.blurb]),
     optsPanel(h, s, "helper-opts"),
     startBtn(m, h, s, "go block helper-start"),
     h.div([h.Class("helper-tv")], tvButtons(h, s, game.id)),

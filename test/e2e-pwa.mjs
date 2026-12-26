@@ -4,7 +4,7 @@
 // Then, over raw WebSockets, that a sleeping subscribed phone is pushed when its turn comes.
 // Usage: node test/e2e-pwa.mjs [base]   (wrangler dev with VAPID keys in .dev.vars: npm run push:keys -- --dev)
 import WebSocket from "ws";
-import { PHONE, openRoom, quitGame } from "./browser-room.mjs";
+import { PHONE, openRoom, pickGame, quitGame } from "./browser-room.mjs";
 const BASE = process.argv[2] || "http://localhost:8787";
 const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } console.log("ok -", m); };
 
@@ -33,7 +33,7 @@ assert(await mia.evaluate(() => !!navigator.serviceWorker.controller), "service 
 assert(await mia.getByRole("button", { name: "Buzz me on my turn" }).isVisible(), "lobby offers turn alerts (push keys set, Push API present)");
 
 // the room still works through the worker: start a game, every phone follows
-await tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio", { name: /Would You Rather/ }).click();
+await pickGame(tv, "Would You Rather");
 await tv.getByRole("button", { name: /^Start / }).click();
 await tv.getByRole("button", { name: "Quit game" }).waitFor();
 await mia.waitForFunction(() => !document.body.innerText.includes("You're in!"));

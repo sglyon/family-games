@@ -2,7 +2,7 @@
 // options (the TV follows), plays Teach me and the rules on the TV and steps through them, turns
 // the TV's sound off, sees what the TV's own buttons did, and starts and quits the game.
 // Usage: node test/e2e-helper.mjs [base] [shotDir]
-import { openRoom, text } from "./browser-room.mjs";
+import { gamePicker, openRoom, openShelf, pickGame, text } from "./browser-room.mjs";
 const BASE = process.argv[2] || "http://localhost:8787";
 const SHOTS = process.argv[3] || null;
 const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } console.log("ok -", m); };
@@ -14,12 +14,13 @@ await tv.evaluate(() => { speechSynthesis.speak = () => {}; });
 
 const helper = mia.locator(".helper");
 const remote = mia.getByRole("region", { name: "TV walkthrough" }); // Back / Next / Stop while the TV teaches
-await helper.locator(".helper-pick > summary").click(); // the game list folds away under the pick
-await helper.getByRole("radiogroup", { name: "Pick a game" }).waitFor();
 assert((await leo.locator(".helper").count()) === 0, "only the helper's phone gets the controls");
 
 // pick a game and an option on the phone: the TV shows the same
-await helper.getByRole("radio", { name: "Would You Rather" }).click();
+await openShelf(mia);
+if (SHOTS) await mia.waitForTimeout(500);
+if (SHOTS) await mia.screenshot({ path: `${SHOTS}/phone-shelf.png` });
+await gamePicker(mia).filter({ hasText: "Would You Rather" }).click();
 await tv.getByRole("button", { name: "Start Would You Rather" }).waitFor();
 assert(true, "the helper picks the game; the TV follows");
 const rounds = helper.getByRole("radiogroup", { name: "Questions" });
@@ -28,9 +29,9 @@ await rounds.getByRole("radio", { name: other, exact: true }).click();
 await tv.getByRole("radiogroup", { name: "Questions" }).getByRole("radio", { name: other, exact: true, checked: true }).waitFor();
 assert(true, `the helper sets Questions to ${other}; the TV shows it`);
 // and the TV's own pick shows up on the phone
-await tv.getByRole("radiogroup", { name: "Pick a game" }).getByRole("radio", { name: "Categories" }).click();
-await helper.getByRole("radio", { name: "Categories", checked: true }).waitFor();
-await helper.getByRole("radio", { name: "Would You Rather" }).click();
+await pickGame(tv, "Categories");
+await helper.locator(".pick-btn", { hasText: "Categories" }).waitFor();
+await pickGame(mia, "Would You Rather").catch((e) => { throw new Error(`helper's second pick: ${e.message}`); });
 await tv.getByRole("button", { name: "Start Would You Rather" }).waitFor();
 assert(true, "a pick on the TV shows on the helper's phone");
 
@@ -97,8 +98,7 @@ await tv.getByRole("button", { name: "Turn sound off" }).waitFor();
 assert(true, "the helper turns the TV's sound off and on");
 
 // teams and players (a team game)
-await helper.getByRole("radio", { name: "Charades" }).click();
-await tv.getByRole("button", { name: "Start Charades" }).waitFor();
+await pickGame(mia, "Charades");
 await helper.getByRole("radiogroup", { name: "Teams" }).getByRole("radio", { name: "3" }).click();
 await tv.locator(".team-sheet").nth(2).waitFor();
 await helper.locator(".helper-players").getByRole("button", { name: /Leo/ }).click();
@@ -107,7 +107,7 @@ assert(true, "the helper sets 3 teams and moves a player from the phone");
 if (SHOTS) await mia.screenshot({ path: `${SHOTS}/phone-lobby.png`, fullPage: true });
 
 // start, the TV's controls mid-game, and quit
-await helper.getByRole("radio", { name: "Would You Rather" }).click();
+await pickGame(mia, "Would You Rather");
 await tv.getByRole("button", { name: "Start Would You Rather" }).waitFor();
 await helper.getByRole("button", { name: "Start Would You Rather" }).click();
 await tv.getByRole("button", { name: "Quit game" }).waitFor();
