@@ -34,6 +34,8 @@ export const MoonMe = Schema.Struct({
   foxPicks: Schema.Record(Schema.String, Schema.String),
   /** The owl's notebook (owl only). */
   peeks: Schema.Array(Schema.Struct({ round: Schema.Number, target: Schema.String, fox: Schema.Boolean })),
+  /** Who the dog guarded last night and so can't guard tonight (dog only, at night). */
+  lastGuarded: Schema.NullOr(Schema.String),
   myBallot: Schema.NullOr(Schema.String),
 });
 export type MoonMe = typeof MoonMe.Type;

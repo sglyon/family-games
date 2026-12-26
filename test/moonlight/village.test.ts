@@ -58,6 +58,29 @@ describe("a night", () => {
       assert.notInclude(V.nightTargets(v, "O"), "F");
     }));
 
+  it.effect("a dog can't guard the same house two nights in a row", () =>
+    Effect.gen(function* () {
+      const nextNight = Effect.fnUntraced(function* (v: V.Village) {
+        v = yield* V.endNight(v);
+        v = yield* V.startDay(v, 0);
+        v = yield* V.callVote(v, 0);
+        v = yield* V.closeVote(v);
+        return yield* V.beginNight(v, 0);
+      });
+      let v = yield* V.beginNight(village(SIX), 0);
+      v = yield* picks(v, { D: "a" });
+      v = yield* picks(v, { D: "D" }); // changed their mind: only the last pick counts
+      v = yield* nextNight(v);
+      assert.isTrue(yield* refused(V.pick(v, "D", "D")), "their own house counts too");
+      v = yield* picks(v, { D: "a" });
+      v = yield* nextNight(v);
+      assert.notInclude(V.nightTargets(v, "D"), "a");
+      assert.include(V.nightTargets(v, "D"), "D", "free again after a night off");
+      assert.include(V.nightTargets(v, "b"), "a", "only the dog is limited");
+      v = yield* nextNight(v); // the dog guards nobody
+      assert.include(V.nightTargets(v, "D"), "a");
+    }));
+
   it.effect("foxes can't pick a fox, and nobody can pick someone who's out", () =>
     Effect.gen(function* () {
       const two = { F: "fox", G: "fox", a: "villager", b: "villager", c: "villager", d: "villager" } as const;

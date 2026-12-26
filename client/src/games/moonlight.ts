@@ -17,7 +17,7 @@ const M = (x: DistOmit<MoonlightAct, "t" | "scope">) =>
 export const CARDS: Record<Role, { emoji: string; name: string; side: "foxes" | "village"; job: string }> = {
   fox: { emoji: "🦊", name: "Fox", side: "foxes", job: "At night, you and the other foxes pick someone to catch. In the day, act like a villager!" },
   owl: { emoji: "🦉", name: "Owl", side: "village", job: "Each night, peek at one person to see if they're a fox." },
-  dog: { emoji: "🐶", name: "Guard Dog", side: "village", job: "Each night, guard one house. If the foxes come there, you scare them away." },
+  dog: { emoji: "🐶", name: "Guard Dog", side: "village", job: "Each night, guard one house. If the foxes come there, you scare them away. You can't guard the same house two nights in a row." },
   villager: { emoji: "🏡", name: "Villager", side: "village", job: "Find the foxes and vote them out!" },
 };
 
@@ -267,7 +267,7 @@ const nightAsk: Record<Role, string> = {
   villager: "Who do you think is sneaky?",
 };
 
-const phoneNight = (h: H, r: P.RoomView, g: MoonlightView, me: NonNullable<MoonlightView["me"]>, now: number): [Html[], Html[]] => {
+const phoneNight = (h: H, r: P.RoomView, g: MoonlightView, me: NonNullable<MoonlightView["me"]>, pid: string | null, now: number): [Html[], Html[]] => {
   const peek = me.role === "owl" ? me.peeks.find((p) => p.round === g.round) : undefined;
   const top = h.div([h.Class("night-bar")], [clock(h, g, now), say(h, `Night ${g.round}`, "Keep your screen secret!")]);
   if (peek)
@@ -279,12 +279,14 @@ const phoneNight = (h: H, r: P.RoomView, g: MoonlightView, me: NonNullable<Moonl
       [],
     ];
   const mates = me.foxMates.length ? h.p([h.Class("count-note")], [`Other foxes: ${me.foxMates.map((id) => nameOf(r, id)).join(", ")}`]) : null;
+  const last = me.lastGuarded && seatOf(g, me.lastGuarded)?.out === null ? me.lastGuarded : null;
+  const rest = last ? h.p([h.Class("count-note")], [`You guarded ${last === pid ? "yourself" : nameOf(r, last)} last night. Pick someone new!`]) : null;
   const foxBadge = (id: string) => {
     const by = Object.entries(me.foxPicks).filter(([, t]) => t === id).map(([fox]) => fox);
     return by.length ? h.span([h.Class("badge")], by.map((fox) => avatarOf(r, fox))) : null;
   };
   return [
-    [top, h.div([h.Class("panel night-card")], [say(h, nightAsk[me.role]), mates, picker(h, r, me.targets, me.myPick, (id) => M({ a: "moonPick", target: id }), foxBadge)])],
+    [top, h.div([h.Class("panel night-card")], [say(h, nightAsk[me.role]), mates, rest, picker(h, r, me.targets, me.myPick, (id) => M({ a: "moonPick", target: id }), foxBadge)])],
     [peekCard(h, me.role)],
   ];
 };
@@ -307,7 +309,7 @@ const phoneScreen = (now: number, h: H, s: P.State, g: MoonlightView): [Html[], 
         : [[say(h, "Your secret card", "Don't let anyone see!"), peekCard(h, me.role)], [btn(h, "go xl block", M({ a: "moonReady" }), "I've seen it", "check")]];
     case "night":
       if (!me.in) return [outNote("Close your eyes and shh… just listen."), []];
-      return phoneNight(h, r, g, me, now);
+      return phoneNight(h, r, g, me, s.me?.id ?? null, now);
     case "morning":
     case "verdict":
       return [[say(h, t.head, t.line, "h1"), me.in ? null : say(h, "You're out", "You can still watch!")], me.in ? [peekCard(h, me.role)] : []];
