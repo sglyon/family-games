@@ -289,6 +289,7 @@ export const FreezeUi: GameUi<V> = {
   tv,
   phone,
   helper,
+  helperNeeds: (g) => (g.phase === "result" && g.waitingOnJudge ? "Who moved?" : null),
   cues,
   // The dance floor (music/floor.ts) plays the songs; the house band sits out until the end.
   music: (g) => (g.phase === "gameOver" ? undefined : { bed: "off", intensity: 0 }),

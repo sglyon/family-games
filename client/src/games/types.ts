@@ -48,6 +48,9 @@ export interface GameUi<V extends P.GameView> {
   /** Buttons for the ⭐ helper's phone: every in-game button `tv` has (the TV may be a display nobody
    *  touches). The shell adds rules / Teach me / sound on the TV and Quit. */
   helper(m: Model, h: H, s: P.State, g: V): Html[];
+  /** Those buttons stay folded behind a "Helper" button; only the `go` one shows beside it. When the
+   *  game is waiting on one of the folded ones, say what for: the button lights up and reads this. */
+  helperNeeds?(g: V): string | null;
 }
 
 export type GameUis = { [K in P.GameView["kind"]]: GameUi<Extract<P.GameView, { kind: K }>> };

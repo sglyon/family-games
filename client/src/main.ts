@@ -76,6 +76,7 @@ export const Model = Schema.Struct({
   doodles: Schema.Record(Schema.String, Doodle.Model), // the same for Doodle Relay's pad and guess
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
   menuPid: Schema.NullOr(Schema.String),
+  helperOpen: Schema.Boolean, // the helper's in-game controls: folded into one slim bar until they open them
   people: Schema.Boolean, // the "Players" panel over a game (the TV and the helper): someone has to go home
   tvApp: Schema.Boolean, // inside the Apple TV app (client/src/remote.ts)
   lastRoom: Schema.NullOr(Schema.String), // Apple TV app: the room this TV hosted last, offered on the landing page
@@ -167,6 +168,8 @@ export const Message = defineMessageUnion({
   SetOpt: { key: Schema.String, value: P.OptValue },
   OpenedPlayerMenu: { pid: Schema.String },
   ClosedPlayerMenu: {},
+  OpenedHelper: {},
+  ClosedHelper: {},
   OpenedPeople: {},
   ClosedPeople: {},
   ClickedLastRoom: {},
@@ -648,7 +651,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodles: {}, doodle: Doodle.init,
-    menuPid: null, people: false, tvApp: f.tvApp, lastRoom: f.lastRoom, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
+    menuPid: null, helperOpen: false, people: false, tvApp: f.tvApp, lastRoom: f.lastRoom, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
     kept: f.albums, shelf: { load: "loading", albums: [] }, album: null,
@@ -765,6 +768,8 @@ const applyServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         offset: () => Clock.offsetOr(msg.now - at),
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
+        // fold away with the game, the star, or when the TV starts teaching (its remote takes over)
+        helperOpen: (x) => x && msg.controller && !!msg.room.gameId && msg.room.gameId === m.server?.room.gameId && !(msg.room.tv.show === "teach" && m.server.room.tv.show !== "teach"),
         album: (a) => (gameMovedOn(m.server, msg) ? null : a),
         editing: (e) => {
           if (!e) return e;
@@ -984,7 +989,9 @@ const step = (model: Model, message: Message): Ret =>
     SetOpt: ({ key, value }) => ({ model, commands: [send(roomAct({ a: "setOpt", key, value }))] }),
     OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
     ClosedPlayerMenu: () => ({ model: modifyFields(model, { menuPid: () => null }) }),
-    OpenedPeople: () => ({ model: modifyFields(model, { people: () => true, menuPid: () => null }) }),
+    OpenedHelper: () => ({ model: modifyFields(model, { helperOpen: () => true }) }),
+    ClosedHelper: () => ({ model: modifyFields(model, { helperOpen: () => false }) }),
+    OpenedPeople: () => ({ model: modifyFields(model, { people: () => true, menuPid: () => null, helperOpen: () => false }) }),
     ClosedPeople: () => ({ model: modifyFields(model, { people: () => false, menuPid: () => null }) }),
     ClickedLastRoom: () => (model.lastRoom ? { model, commands: [Navigate({ path: `/host/${model.lastRoom}` })] } : { model }),
     OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null, people: () => false }) }),

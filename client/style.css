@@ -201,6 +201,8 @@ button.tag:hover { background: var(--mustard); }
 .phone-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
 .phone-top .tag { font-size: 18px; }
 .phone-top .teamchip { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 24px; color: var(--team); text-shadow: 2px 2px 0 var(--brown); }
+/* the helper's star widens their name tag: on a phone the team's animal alone leaves room for the "?" */
+@media (max-width: 460px) { .phone-top:has(.star) .teamchip { font-size: 0; } .phone-top:has(.star) .teamchip span { font-size: 28px; } }
 .phone-top .code { font-size: 28px; }
 .phone-main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
 .phone-main > .hat, .phone-main > .rule { align-self: center; }
@@ -239,6 +241,18 @@ button.tag:hover { background: var(--mustard); }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .row2 > :only-child { grid-column: span 2; }
 .helper { padding: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-radius: 18px; border: 4px dashed var(--brown-soft); }
+/* in a game: one slim row, the rest in a sheet over the game */
+.helper-bar { display: flex; gap: 10px; align-items: center; }
+.helper-bar > :not(.helper-open, .btn.go) { display: none; }
+.helper-bar .btn { flex: 1; min-width: 0; font-size: 18px; padding: 6px 12px; }
+.helper-bar .helper-open { flex: 0 1 auto; margin-right: auto; }
+.helper-bar .helper-open.needs { background: var(--mustard); }
+.helper-scrim { place-items: end center; padding: 16px 8px calc(8px + env(safe-area-inset-bottom)); }
+.tv-remote-on .helper-scrim { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+.helper.helper-sheet { position: relative; width: min(544px, 100%); max-height: 100%; overflow-y: auto; border: var(--line); }
+.helper-head { flex-basis: 100%; display: flex; align-items: center; }
+.helper-head .lbl { flex: 1; }
+.helper-head .x { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -6px -6px 0; font-size: 22px; }
 .helper .lbl { width: 100%; font-size: 16px; display: flex; align-items: center; gap: 6px; color: var(--brown-soft); }
 .helper .btn { flex: 1; }
 .helper .btn.block { flex-basis: 100%; }

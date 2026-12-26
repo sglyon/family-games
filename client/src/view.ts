@@ -439,6 +439,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
   const inGame = !!s.room.gameId && !!g;
   const editing = m.editing && s.device?.seats.includes(m.editing.pid) ? m.editing : null;
   const [main, foot] = editing ? editView(h, s, editing) : !inGame ? phoneLobby(m, h, s, me) : uiFor(g).phone(m, h, s, me, g);
+  const helps = s.controller && s.role === "player" && !editing;
   return h.div(
     // room under the TV remote bar while the TV teaches, so it never hides this phone's buttons
     [h.Class(`phone-ground ${s.controller && s.role === "player" && s.room.tv.show === "teach" ? "tv-remote-on" : ""}`), h.Style({ "--team": t.color })],
@@ -456,11 +457,12 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
           ]),
           seatBar(h, s),
           seatNudge(h, s),
-          h.div([h.Class("phone-main")], [...main, s.controller && s.role === "player" && !inGame && !editing ? helperBox(m, h, s, g) : null]),
-          // in a game the helper's few buttons stick to the bottom; the lobby's long game list scrolls with the page
-          h.div([h.Class("phone-foot")], [...foot, s.controller && s.role === "player" && inGame && !editing ? helperBox(m, h, s, g) : null]),
+          h.div([h.Class("phone-main")], [...main, helps && !inGame ? helperLobby(m, h, s) : null]),
+          // in a game the helper gets one slim row at the bottom; the lobby's long game list scrolls with the page
+          h.div([h.Class("phone-foot")], [...foot, helps && inGame ? helperBar(m, h, s, g) : null]),
         ],
       ),
+      helps && inGame && m.helperOpen ? helperSheet(m, h, s, g) : null,
       // the helper's player menu (move, make helper, remove), the same one the TV has
       s.controller ? peopleView(m, h, s) : null,
       s.controller ? menuView(m, h, s) : null,
@@ -509,21 +511,40 @@ const editView = (h: H, s: P.State, e: NonNullable<Model["editing"]>): [Html[], 
   ];
 };
 
-/** The ⭐ helper runs the night from their phone: everything the TV's own buttons do. */
-const helperBox = (m: Model, h: H, s: P.State, g: P.GameView | null): Html => {
-  if (!g) return helperLobby(m, h, s);
-  const id = s.room.gameId ?? g.kind;
+/** In a game the helper's controls fold into one slim row, so the game keeps the screen: a button
+ *  that opens them all, and beside it only the game's own "go" button (Next, Start turn…), which
+ *  someone presses every round. The CSS hides the rest of the game's buttons here. */
+const helperBar = (m: Model, h: H, s: P.State, g: P.GameView): Html => {
+  const ui = uiFor(g);
+  const needs = ui.helperNeeds?.(g) ?? null;
+  return h.div([h.Class("helper-bar")], [
+    h.button(
+      [h.Class(`btn plain sm helper-open ${needs ? "needs" : ""}`), h.Type("button"), h.AriaExpanded(m.helperOpen), h.OnClick(Message.OpenedHelper()), h.AriaLabel(needs ? `Helper controls: ${needs}` : "Helper controls")],
+      [icon(h, "star"), needs ?? "Helper"],
+    ),
+    ...ui.helper(m, h, s, g).filter((x) => x !== null),
+  ]);
+};
+
+/** Everything the TV's own buttons do, in a sheet over the game. */
+const helperSheet = (m: Model, h: H, s: P.State, g: P.GameView): Html => {
   const own = uiFor(g).helper(m, h, s, g).filter((x) => x !== null);
-  return h.div([h.Class("helper")], [
-    h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper"]),
-    ...own,
-    h.div([h.Class("helper-tv")], [
-      ...tvButtons(h, s, id),
-      peopleBtn(h, "Players", "plain sm"),
-      h.button(
-        [h.Class("btn plain sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))],
-        [icon(h, "door"), m.armed === "endGame" ? "Tap again to quit" : "Quit game"],
-      ),
+  return h.div([h.Class("scrim helper-scrim")], [
+    h.div([h.Class("scrim-bg"), h.OnClick(Message.ClosedHelper())], []),
+    h.div([h.Class("panel helper helper-sheet"), h.Role("dialog"), h.AriaModal(true), h.AriaLabel("Helper controls")], [
+      h.div([h.Class("helper-head")], [
+        h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper"]),
+        h.button([h.Class("x"), h.Type("button"), h.AriaLabel("Close helper controls"), h.OnClick(Message.ClosedHelper())], [icon(h, "x")]),
+      ]),
+      ...own,
+      h.div([h.Class("helper-tv")], [
+        ...tvButtons(h, s, s.room.gameId ?? g.kind),
+        peopleBtn(h, "Players", "plain sm"),
+        h.button(
+          [h.Class("btn plain sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))],
+          [icon(h, "door"), m.armed === "endGame" ? "Tap again to quit" : "Quit game"],
+        ),
+      ]),
     ]),
   ]);
 };
