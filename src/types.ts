@@ -132,7 +132,8 @@ export interface GameModule<S = any, A extends { a: string } = any> {
   blobs?(s: S): ReadonlyArray<string>;
   /** Ids of the deck cards dealt so far, oldest first: the whole game's, or just those out now (the
    *  room asks on every save and adds them up). The room remembers them after the game, and the next
-   *  one deals the others first (kit/memory.ts). Leave out cards still hidden in a pile. */
+   *  one deals the others first (kit/memory.ts). Leave out cards still hidden in a pile, and
+   *  any that were only offered, if those may come up again. */
   dealt?(s: S): ReadonlyArray<string>;
   /** What to keep as an album right now, or null while there is nothing finished. */
   keepsake?(ctx: RoomCtx, s: S): Keepsake | null;

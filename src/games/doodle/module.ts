@@ -29,7 +29,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   nextAlarm: Relay.nextAlarm,
   quiet: (msg) => msg.a === "draftSketch",
   keepsake: keepsakeOf,
-  dealt: (s) => Object.values(s.choices).flat().map((w) => w.text),
+  dealt: Relay.usedStarters,
 
   action(ctx, s, actor, msg) {
     const who = askerOf(ctx, actor);

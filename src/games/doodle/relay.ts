@@ -166,7 +166,7 @@ export const cleanWords = (w: Words): Words | null => {
 let idSeq = 0;
 const newId = () => `b${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 
-/** `seen`: starter cards from earlier games in this room (kit/memory.ts), dealt last. */
+/** `seen`: starter cards books in this room already began with (kit/memory.ts), dealt last. */
 export const newRelay = (players: ReadonlyArray<string>, opts: DoodleOpts, rnd = Math.random, seen: Seen = []): RelayState => {
   const order = shuffle([...players], rnd);
   const s: RelayState = {
@@ -187,6 +187,14 @@ function addReader(s: RelayState, pid: string, seen: Seen, rnd = Math.random) {
   s.books[id] = { id, owner: pid, starter: null, pages: [] };
   s.bookOf[pid] = id;
 }
+
+/** The starter cards this game used up: the ones its books began with. The other choices on offer
+ *  were nobody's, so they stay in the deck for later games. Nothing counts until everyone has
+ *  picked, because until then a player may still change to another card. */
+export const usedStarters = (s: RelayState): string[] =>
+  s.phase === "pick"
+    ? []
+    : Object.values(s.books).flatMap(({ owner, starter }) => (starter && s.choices[owner]?.some((w) => w.text === starter.text) ? [starter.text] : []));
 
 // ---------- commands ----------
 
