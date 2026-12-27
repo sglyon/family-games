@@ -24,8 +24,8 @@ const play = (ctx: RoomCtx, id: string, opts = {}) => {
   const g = GAMES[id];
   const before = new Set(seenIn(ctx, id));
   const s = g.start(ctx, { ...g.defaultOpts, ...opts });
-  if (id === "charades") g.action(ctx, s, { kind: "host" }, { scope: "game", a: "startTurn" });
-  if (id === "thinkingcap") g.action(ctx, s, { kind: "host" }, { scope: "game", a: "startTurn" });
+  if (id === "charades") g.action(ctx, s, { kind: "host" }, { t: "act", scope: "game", a: "startTurn" });
+  if (id === "thinkingcap") g.action(ctx, s, { kind: "host" }, { t: "act", scope: "game", a: "startTurn" });
   if (id === "trivia") {
     for (const pid of ctx.state.order) g.action(ctx, s, { kind: "player", pid }, { a: "pickLevel", tier: "little" });
     g.action(ctx, s, { kind: "host" }, { a: "beginQuiz" });
