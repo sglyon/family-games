@@ -10,4 +10,5 @@ export { orRefuse, refuse, refuseUnless, runOrRefuse, Refusal } from "./refusal"
 export { rosterOf, type Roster } from "./roster";
 export { freshFirst, noteDealt, remember, seenIn, type Seen } from "./memory";
 export { pickOne, rid, shuffle, shuffleInPlace, type Rng } from "./rng";
+export { hiddenCount, mostHidden } from "./sides";
 export { clip, normalize, sameText } from "./text";

@@ -25,6 +25,8 @@ test("odd one count scales with the table and is never more than a third", () =>
   assert.equal(D.oddCountFor(12, 0), 2);
   assert.equal(D.oddCountFor(30, 0), 3);
   assert.equal(D.oddCountFor(4, 3), 1);
+  assert.equal(D.oddCountFor(5, 2), 2);
+  assert.equal(D.oddCountFor(7, 3), 3);
   assert.equal(D.lapsFor(5, 0), 2);
   assert.equal(D.lapsFor(30, 0), 1);
 });

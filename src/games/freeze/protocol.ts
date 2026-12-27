@@ -24,7 +24,7 @@ export const FreezeView = Schema.Struct({
   rules: Schema.Struct({
     mode: Schema.Literals(["phones", "judge"]),
     pace: Schema.Literals(["gentle", "normal", "fast"]),
-    cut: Schema.Literals(["one", "few"]),
+    cut: Schema.Literals(["auto", "one", "few"]),
     lives: Schema.Number,
     readAloud: Schema.Boolean,
   }),

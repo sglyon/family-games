@@ -14,7 +14,7 @@
 //
 // The game is one aggregate (SecretLocGame). Every command below checks its own preconditions and
 // throws Refusal for a user-facing "no"; the module (index.ts) only decides who may ask for it.
-import { type Seen, remember, freshFirst, Ballots, Clock, pickOne, refuse, shuffle, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, Ballots, Clock, pickOne, refuse, shuffle, type Rng, hiddenCount } from "../../kit";
 import { PLACES, deckOf, type DeckChoice, type Place, type Role } from "./places";
 
 export type { Rng };
@@ -83,11 +83,9 @@ export const MIN_PLAYERS = 3;
 
 // ---------- small pure helpers ----------
 
-/** Spies for a table of n: 1 up to 12, 2 up to 24, then 3. At least three agents per spy. */
+/** Spies for a table of n: as many as asked, if agents outnumber them. Auto is 1 up to 12, 2 up to 24, then 3. */
 export function spyCountFor(n: number, asked: number): number {
-  const auto = n <= 12 ? 1 : n <= 24 ? 2 : 3;
-  const want = asked > 0 ? asked : auto;
-  return Math.max(1, Math.min(want, Math.floor(n / 4) || 1));
+  return hiddenCount(n, asked, n <= 12 ? 1 : n <= 24 ? 2 : 3);
 }
 
 export const placeOf = (g: SecretLocGame): Place => PLACES[g.r.place];

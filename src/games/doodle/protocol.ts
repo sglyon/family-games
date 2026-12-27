@@ -24,10 +24,17 @@ export const Stroke = Schema.Struct({
 });
 export type Stroke = typeof Stroke.Type;
 
+/** What a drawing sits on when nobody picked a paper color. */
+export const PLAIN_PAPER = "#ffffff";
+
+/** `bg` is the paper color, a palette index like a stroke's. It is optional because plain paper has
+ *  none, nor do drawings from before it existed; older installed apps drop it and show plain paper. */
 export const Sketch = Schema.Struct({
+  bg: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PALETTE.length - 1 }))),
   strokes: Schema.Array(Stroke).check(Schema.isMaxLength(MAX_STROKES)),
 });
 export type Sketch = typeof Sketch.Type;
+export const paperOf = (sk: Pick<Sketch, "bg">): string => (sk.bg === undefined ? PLAIN_PAPER : PALETTE[sk.bg]);
 
 /** Words to draw: a starter card, or what someone guessed. */
 export const Words = Schema.Struct({ text: Schema.String, emoji: Schema.optional(Schema.String) });

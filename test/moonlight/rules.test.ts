@@ -14,10 +14,13 @@ describe("dealing", () => {
       for (let ask = 0; ask <= 10; ask++) assert.isBelow(foxCount(n, ask) * 2, n, `n=${n} ask=${ask}`);
   });
 
-  it("adds the owl and dog from five players", () => {
-    assert.deepStrictEqual(deckFor(4, all).sort(), ["fox", "villager", "villager", "villager"]);
-    const five = deckFor(5, all);
-    assert.isTrue(five.includes("owl") && five.includes("dog"));
+  it("deals the owl and dog whenever they're on, even with four players", () => {
+    assert.deepStrictEqual(deckFor(4, all).sort(), ["dog", "fox", "owl", "villager"]);
+    assert.deepStrictEqual(deckFor(4, { ...all, owl: false, dog: false }).sort(), ["fox", "villager", "villager", "villager"]);
+    for (let n = 4; n <= 40; n++) for (let foxes = 0; foxes <= 4; foxes++) {
+      const deck = deckFor(n, { ...all, foxes });
+      assert.isTrue(deck.length === n && deck.includes("owl") && deck.includes("dog"), `n=${n} foxes=${foxes}`);
+    }
     assert.isFalse(deckFor(6, { ...all, owl: false }).includes("owl"));
     assert.strictEqual(deckFor(30, all).length, 30);
   });

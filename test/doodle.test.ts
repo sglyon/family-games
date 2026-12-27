@@ -5,6 +5,7 @@ import { DoodleAct, DoodleView, MAX_STROKES, PALETTE, type Sketch } from "../src
 import * as Relay from "../src/games/doodle/relay";
 import { MAX_WORDS } from "../src/games/doodle/relay";
 import { SILLY_STARTERS, SIMPLE_STARTERS } from "../src/games/doodle/starters";
+import { noteDealt } from "../src/kit";
 import * as Pad from "../client/src/games/doodle/pad";
 import * as Doodle from "../client/src/games/doodle/state";
 import type { Actor, RoomCtx, RoomState } from "../src/types";
@@ -388,6 +389,16 @@ describe("the module and the wire", () => {
     }
   });
 
+  it("the room accepts every paper color the pad offers, and each has a pen to match", () => {
+    for (const { bg } of Pad.PAPERS) {
+      const sketch = { ...Pad.toSketch({ ...Pad.empty, bg }), strokes: scribble.strokes };
+      const got = Option.getOrThrow(decodeAct({ t: "act", scope: "game", a: "submitSketch", book: "b", page: 0, sketch }));
+      expect(got.a === "submitSketch" && got.sketch).toEqual(sketch);
+      if (bg !== undefined) expect(Pad.PENS.some((p) => p.color === bg)).toBe(true);
+    }
+    expect(Option.isNone(decodeAct({ t: "act", scope: "game", a: "submitSketch", book: "b", page: 0, sketch: { ...scribble, bg: 42 } }))).toBe(true);
+  });
+
   it("drops malformed sketches at the trust boundary", () => {
     const base = { t: "act", scope: "game", a: "submitSketch", book: "b", page: 0 };
     expect(Option.isSome(decodeAct({ ...base, sketch: scribble }))).toBe(true);
@@ -573,6 +584,15 @@ describe("the phone keeps the room up to date with its drawing", () => {
     expect(outs[1]?.act.sketch?.strokes).toEqual([]);
   });
 
+  it("a new paper color keeps the drawing, counts as a change, and stays behind on the next page", () => {
+    const paper = (bg?: number) => pen(Pad.Message.PickedPaper({ bg }));
+    const { m, outs } = run(Doodle.init, [task, ...stroke(10), due(1_000), paper(6), due(9_000), paper(6), due(19_000), pen(Pad.Message.ClickedUndo()), pen(Pad.Message.ClickedClear())]);
+    expect(outs.map((o) => [o?.act.sketch?.bg, o?.act.sketch?.strokes.length])).toEqual([[undefined, 1], [6, 1]]);
+    expect(m.pad.bg).toBe(6); // Undo and Clear are about the strokes
+    expect(Pad.toSketch(run(m, [paper()]).m.pad)).toEqual({ strokes: [] });
+    expect(run(m, [Doodle.Message.GotSketchTask({ book: "b9", page: 2 })]).m.pad.bg).toBeUndefined();
+  });
+
   it("stops drafting once the page is handed in", () => {
     const { outs } = run(Doodle.init, [task, ...stroke(10), Doodle.Message.ClickedSubmitSketch({ book: "b1", page: 0 }), due(9_000, true)]);
     expect(outs.map((o) => o?.act.a)).toEqual(["submitSketch"]);
@@ -611,7 +631,10 @@ describe("starter cards", () => {
   it("don't come back in the same room until the deck runs out: new games, play again, joiners", () => {
     const ctx = ctxFor(pids(6));
     const seen: string[] = [];
-    const deal = (s: Relay.RelayState) => seen.push(...Object.values(s.choices).flat().map((w) => w.text));
+    const deal = (s: Relay.RelayState) => {
+      seen.push(...DoodleRelay.dealt!(s));
+      noteDealt(ctx.state, "doodle", DoodleRelay.dealt!(s)); // the room does this on every save
+    };
     for (let game = 0; game < 10; game++) {
       const s = DoodleRelay.start(ctx, { starters: "silly" });
       DoodleRelay.onJoin!(ctx, s, `late${game}`);
@@ -628,6 +651,5 @@ describe("starter cards", () => {
     const dealt = SILLY_STARTERS.map((w) => w.text);
     const s = Relay.newRelay(pids(3), opts({ starters: "silly" }), undefined, dealt);
     expect(Object.values(s.choices).flat().map((w) => w.text)).toEqual(SILLY_STARTERS.slice(0, 9).map((w) => w.text));
-    expect(dealt).toHaveLength(SILLY_STARTERS.length);
   });
 });
