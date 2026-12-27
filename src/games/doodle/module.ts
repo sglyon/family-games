@@ -147,7 +147,8 @@ export function viewOf(ctx: RoomCtx, s: Relay.RelayState, viewer: Viewer): Doodl
         total: b.pages.length,
         shown: s.show.page,
       };
-      const mine = pid ? b.pages.findIndex((p) => p.by === pid) : -1;
+      // with fewer players than pages you're in a book more than once: the page on show wins
+      const mine = !pid ? -1 : b.pages[s.show.page]?.by === pid ? s.show.page : b.pages.findIndex((p) => p.by === pid);
       return {
         ...common,
         phase: "reveal",

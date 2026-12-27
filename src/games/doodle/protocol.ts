@@ -55,11 +55,13 @@ export type StarterDeck = typeof StarterDeck.Type;
 export const Passing = Schema.Literals(["circle", "mixed"]);
 export type Passing = typeof Passing.Type;
 
-/** `passing` is optional: games saved before it existed have none, and pass in a circle. */
+/** `crewSize` is the pages in every book. It keeps its first name (books once stopped when they had
+ *  been around a crew this big) because installed apps and saved rooms still use it.
+ *  `passing` is optional: games saved before it existed have none, and pass in a circle. */
 export const DoodleOpts = Schema.Struct({ pace: Pace, crewSize: Schema.Number, starters: StarterDeck, passing: Schema.optional(Passing) });
 export type DoodleOpts = typeof DoodleOpts.Type;
 
-/** Who has handed in their page this step, crew by crew (shown as pawns on the TV). */
+/** Who has handed in their page this step (shown as pawns on the TV). */
 export const CrewView = Schema.Struct({ members: Schema.Array(Schema.Struct({ pid: Schema.String, done: Schema.Boolean })) });
 
 const common = {

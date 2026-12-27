@@ -8,7 +8,7 @@ export const rules = defineRules({
   steps: [
     { text: "Pick a picture card (or write your own idea). Then draw it on your phone with your finger.", shot: "draw" },
     { text: "Your sketchbook moves to the next player. You get someone else's drawing. Guess what it is!", shot: "guess" },
-    { text: "The next player draws that guess, the next guesses the drawing, and so on, until each book has gone around." },
+    { text: "The next player draws that guess, the next guesses the drawing, and so on, until every book is full." },
     { text: "The big screen shows each sketchbook, page by page. Tap 😂 😍 😮 on your phone for the pages you love.", shot: "show" },
   ],
   scoring: ["No points. The end screen shows everyone's favorite pages."],
