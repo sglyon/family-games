@@ -39,6 +39,10 @@ export default {
         const page = pl.screen.page;
         if (v.task.kind === "sketch") {
           await draw(page, h.players.indexOf(pl));
+          if (pl.name === "Mia") {
+            await page.getByRole("radio", { name: "Blue paper" }).click(); // after drawing: the strokes must survive it
+            h.ok(await pad(page).isEnabled(), "changing the paper keeps the drawing");
+          }
           if (pl.name === "Sam" && !sharedChecked) {
             const kit = h.p("Kit");
             const kv = await h.view(kit, (x) => x.step === step);
@@ -62,12 +66,16 @@ export default {
     }
     const rv = await h.untilTv((x) => x.phase === "reveal");
     h.ok(rv.book.total === 8, `the first sketchbook has the 8 pages picked (${rv.book.total})`);
+    const mias = [];
     h.ok(rv.bookCount >= 1, `${rv.bookCount} sketchbooks to show`);
     for (let i = 0; i < 120 && h.tvg.phase === "reveal"; i++) {
+      const pg = h.tvg.book.pages.at(-1);
+      if (pg?.kind === "sketch" && pg.by === h.p("Mia").pid) mias.push(await h.tv.page.locator(".show-stage .sketch rect").getAttribute("fill"));
       const before = JSON.stringify([h.tvg.bookIndex, h.tvg.book.shown]);
       await h.tv.page.locator(".tv-foot .btn.go").click();
       await h.untilTv((x) => x.phase !== "reveal" || JSON.stringify([x.bookIndex, x.book.shown]) !== before);
     }
+    h.ok(mias.length > 0 && mias.every((f) => f === "#3a6fb0"), `the TV shows Mia's drawings on blue paper (${mias.length})`);
     const end = await h.untilTv((x) => x.phase === "over");
     h.ok(end.books.length === rv.bookCount && end.books.some((b) => b.starter.text === OWN), `the end: ${end.books.map((b) => `${b.starter.text} → ${b.ending?.text ?? "(drawing)"}`).join("; ")}`);
     await h.checkScreens();
@@ -77,6 +85,7 @@ export default {
     await phone.getByRole("button", { name: "See the drawings" }).click();
     await phone.locator(".alb-book").first().waitFor();
     h.ok((await phone.locator(".alb-book").count()) === rv.bookCount, "the phone shows every sketchbook");
+    h.ok((await phone.locator('.alb-book .sketch rect[fill="#3a6fb0"]').count()) === mias.length, "the album keeps the blue paper");
     const box = await phone.locator(".alb").boundingBox();
     h.ok(box.x >= 0 && box.x + box.width <= phone.viewportSize().width, "and the album fits the phone (its books scroll sideways inside it)");
     h.ok(await phone.locator(".alb").getByText(OWN).first().isVisible(), "with what it started as");
