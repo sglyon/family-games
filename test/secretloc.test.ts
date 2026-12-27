@@ -23,7 +23,10 @@ test("spy count scales with the table, at least three agents per spy", () => {
   assert.equal(D.spyCountFor(12, 0), 1);
   assert.equal(D.spyCountFor(13, 0), 2);
   assert.equal(D.spyCountFor(30, 0), 3);
-  assert.equal(D.spyCountFor(5, 3), 1);
+  assert.equal(D.spyCountFor(4, 2), 1); // agents always outnumber spies
+  assert.equal(D.spyCountFor(5, 2), 2);
+  assert.equal(D.spyCountFor(5, 3), 2);
+  assert.equal(D.spyCountFor(7, 3), 3);
   assert.equal(D.spyCountFor(8, 2), 2);
 });
 

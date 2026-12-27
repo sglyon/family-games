@@ -2,6 +2,7 @@
 // the spinner timer (pie), team board lanes (pile), name tags.
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../src/protocol";
+import { mostHidden } from "../../src/kit/sides";
 import type { Cue, CueCtx } from "./games/types";
 import type { Message } from "./main";
 
@@ -244,6 +245,12 @@ export const seg = (h: H, label: string, values: ReadonlyArray<P.Opts[string]>, 
       ),
     ],
   );
+
+/** The lobby's note when a hidden side can't be as big as asked at this table (0 asks for auto). */
+export const cappedNote = (players: number, asked: unknown, one: string, many: string): string | null => {
+  const most = mostHidden(players);
+  return Number(asked) > most ? `With ${players} players: ${most} ${most === 1 ? one : many}` : null;
+};
 
 export const yesNo = (v: P.Opts[string]) => (v ? "Yes" : "No");
 

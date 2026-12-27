@@ -9,4 +9,5 @@ export { bool, int, oneOf, options, type OptionSpec, type Parsed } from "./optio
 export { orRefuse, refuse, refuseUnless, runOrRefuse, Refusal } from "./refusal";
 export { rosterOf, type Roster } from "./roster";
 export { pickOne, rid, shuffle, shuffleInPlace, type Rng } from "./rng";
+export { hiddenCount, mostHidden } from "./sides";
 export { clip, normalize, sameText } from "./text";

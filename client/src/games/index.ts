@@ -28,7 +28,7 @@ import { BingoUi } from "./bingo";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
 import { Message } from "../main";
-import { seg, yesNo } from "../ui";
+import { cappedNote, seg, yesNo } from "../ui";
 
 const emojiPiece = (emoji: string) => (h: H, _size: string) =>
   h.span([h.Class("gem"), h.AriaHidden(true)], [emoji]);
@@ -44,6 +44,7 @@ const ThinkingCapUi: GameUi<P.ThinkingCapView> = {
 
 const MoonlightUi: GameUi<P.MoonlightView> = {
   teamless: true,
+  lobbyNote: (o, n) => cappedNote(n, o.foxes, "fox", "foxes"),
   piece: emojiPiece("🦊"),
   lobbyOpts: (h, o, opt) => moonOptions(h, o, (label, values, current, key, fmt) => seg(h, label, values, current, opt(key), fmt)),
   tv: (m, h, s, g) => tvMoonlight(m.now, h, s, g),

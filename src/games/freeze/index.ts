@@ -11,7 +11,7 @@ export interface FreezeState { game: D.Freeze }
 export const Options = options({
   mode: oneOf(["phones", "judge"], "phones"),
   pace: oneOf(["gentle", "normal", "fast"], "gentle"),
-  cut: oneOf(["one", "few"], "few"),
+  cut: oneOf(["auto", "one", "few"], "auto"),
   lives: int(1, 3, 1),
   readAloud: bool(true),
 });

@@ -288,6 +288,7 @@ const cues = (prev: V | null, g: V, { onTv }: { onTv: boolean }): Cue[] => {
 
 export const StoryChainUi: GameUi<V> = {
   teamless: true,
+  lobbyNote: (o, n) => (o.vote === true && n <= Number(o.perStory) ? `With ${n} players: one story, so no vote` : null),
   piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["📜"]),
   lobbyOpts,
   tv,

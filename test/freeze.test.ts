@@ -51,8 +51,12 @@ test("outs: anyone who froze too soon, anyone who never froze, and the slowest",
   // a big room: the slowest fifth
   const ids = Array.from({ length: 20 }, (_, i) => `p${i}`);
   const taps = Object.fromEntries(ids.map((id, i) => [id, 1100 + i * 10]));
-  const out = D.outsOf({ stopAt: 1000, windowMs: 2000, taps }, ids, "few");
+  const out = D.outsOf({ stopAt: 1000, windowMs: 2000, taps }, ids, "auto");
   assert.deepEqual(Object.keys(out).sort(), ["p16", "p17", "p18", "p19"]);
+  assert.deepEqual([2, 5, 9, 10, 20].map((n) => D.slowestOut(n, "auto")), [1, 1, 1, 2, 4]);
+  // "few" is two or more, but never everyone
+  assert.deepEqual([1, 2, 3, 5, 10, 20].map((n) => D.slowestOut(n, "few")), [1, 1, 2, 2, 2, 4]);
+  assert.deepEqual([2, 5, 20].map((n) => D.slowestOut(n, "one")), [1, 1, 1]);
   // a tie with the last one out goes out too
   assert.deepEqual(D.outsOf({ stopAt: 1000, windowMs: 2000, taps: { a: 1200, b: 1400, c: 1400 } }, ["a", "b", "c"], "one"), { b: "slow", c: "slow" });
 });

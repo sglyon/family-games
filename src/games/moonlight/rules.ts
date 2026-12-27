@@ -1,7 +1,7 @@
 // Moonlight Village: the rules that don't depend on time or who is asking.
 // Side-effect-free policies over plain values, so they can be tested on their own.
 import { Effect, Random } from "effect";
-import { Ballots } from "../../kit";
+import { Ballots, hiddenCount } from "../../kit";
 
 /** The secret card each villager is dealt. */
 export type Role = "fox" | "owl" | "dog" | "villager";
@@ -20,18 +20,13 @@ export interface DealOptions {
 }
 
 /** How many foxes a village of `n` gets: about one in four, always fewer than everyone else. */
-export const foxCount = (n: number, asked: number): number => {
-  const auto = Math.max(1, Math.floor(n / 4));
-  const want = asked > 0 ? asked : auto;
-  const cap = Math.max(1, Math.ceil(n / 2) - 1); // foxes must start outnumbered
-  return Math.min(want, cap);
-};
+export const foxCount = (n: number, asked: number): number => hiddenCount(n, asked, Math.max(1, Math.floor(n / 4)));
 
-/** The deck for `n` players, before shuffling. Helpers join from 5 players up. */
+/** The deck for `n` players, before shuffling. The owl and dog are in whenever the lobby says so. */
 export const deckFor = (n: number, o: DealOptions): Role[] => {
   const deck: Role[] = Array.from({ length: foxCount(n, o.foxes) }, () => "fox" as const);
-  if (o.owl && n >= 5) deck.push("owl");
-  if (o.dog && n >= 5) deck.push("dog");
+  if (o.owl) deck.push("owl");
+  if (o.dog) deck.push("dog");
   while (deck.length < n) deck.push("villager");
   return deck;
 };

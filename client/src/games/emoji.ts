@@ -381,6 +381,7 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
 
 export const EmojiUi: GameUi<V> = {
   teamless: true,
+  lobbyNote: (o) => (o.hints === "auto" && o.seconds === 0 ? "No clock, so tap for each hint" : null),
   piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["🧩"]),
   lobbyOpts,
   tv,
