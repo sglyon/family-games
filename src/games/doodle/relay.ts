@@ -1,11 +1,13 @@
 // Doodle Relay, the domain model.
 //
 // Ubiquitous language:
-//   Crew       a group of players who pass sketchbooks around a circle (big rooms split into crews)
+//   Crew       the players passing sketchbooks around one circle: everyone here, however many
+//              (`crews` is a list only because saved games and installed apps have it as one)
 //   Sketchbook one per player; it starts with that player's Starter (words to draw)
 //   Page       what one player adds to a book on one Step: a Sketch of the words before it,
 //              or a Guess (words) of the sketch before it
-//   Step       one pass of every book to the next crew member; all crews move in lockstep
+//   Step       one pass of every book to the next player; every book gets exactly the pages the
+//              lobby chose, going around again when there are fewer players than pages
 //   Passing    the path books take: "circle" (always to the same neighbor) or "mixed" (the
 //              player who hands you a book changes from step to step)
 //   Show       the reveal on the TV, one page at a time, while phones send Reactions
@@ -32,7 +34,7 @@ export type Phase = "pick" | "play" | "reveal" | "over";
 export interface RelayState {
   phase: Phase;
   opts: DoodleOpts;
-  crews: string[][]; // seating within each crew; opts.passing says how books move around it
+  crews: string[][]; // seating; opts.passing says how books move around it. New games have one crew
   books: Record<string, Book>; // keyed by book id
   bookOf: Record<string, string>; // owner pid -> book id
   choices: Record<string, Words[]>;
@@ -72,27 +74,19 @@ const total = (r: Reactions) => r.laugh + r.love + r.wow;
 
 export const Options = options({
   pace: oneOf(["quick", "normal", "relaxed", "off"], "normal"),
-  crewSize: int(3, 10, 6),
+  crewSize: int(3, 10, 6), // pages per book (see DoodleOpts)
   starters: oneOf(["simple", "silly"], "simple"),
   passing: oneOf(["circle", "mixed"], "circle"),
 });
 
 export const parseOpts = (raw: Record<string, unknown>): DoodleOpts => Options.parse(raw);
 
-/** Split players into the fewest crews of at most `target`, sizes as even as possible. */
-export const formCrews = (pids: ReadonlyArray<string>, target: number): string[][] => {
-  if (pids.length === 0) return [];
-  const count = Math.ceil(pids.length / target);
-  const crews: string[][] = Array.from({ length: count }, () => []);
-  pids.forEach((p, i) => crews[i % count].push(p));
-  return crews;
-};
-
-export const stepsOf = (s: Pick<RelayState, "crews">) => Math.max(0, ...s.crews.map((c) => c.length));
+/** Pages in every book, whoever is playing. */
+export const stepsOf = (s: Pick<RelayState, "opts">) => s.opts.crewSize;
 export const kindOf = (step: number): "sketch" | "guess" => (step % 2 === 0 ? "sketch" : "guess");
 
-/** How many seats past its owner a book sits on each step, for a crew of `n`. Every offset
- *  appears once, so a book meets everyone once and nobody ever holds two.
+/** How many seats past its owner a book sits on each step of a lap, for a crew of `n`. Every
+ *  offset appears once, so a book meets everyone before anyone again, and nobody ever holds two.
  *
  *  Mixed zigzags (0, 1, n-1, 2, n-2, ...) so the size of the hop keeps changing, and with it who
  *  hands you a book. In an even crew no hop repeats: you never get a book from the same player
@@ -108,15 +102,24 @@ export const seatOffsets = (n: number, passing: Passing = "circle"): number[] =>
   return [...zigzag.slice(cut), ...zigzag.slice(0, cut)].map((z) => (z - zigzag[cut] + n) % n);
 };
 
+/** The same for any step, lap after lap. Handing a book back to its owner is itself a hop, and in
+ *  an odd mixed crew it's the same size as the lap's first, so each new lap there doubles every
+ *  hop (still meeting everyone once, as the crew is odd): never the same giver twice running. */
+export const seatOffset = (n: number, step: number, passing: Passing = "circle"): number => {
+  const offset = seatOffsets(n, passing)[step % n];
+  const stretch = passing === "mixed" && n > 3 && n % 2 === 1 ? 2 ** Math.floor(step / n) : 1;
+  return (offset * stretch) % n;
+};
+
 /** Who fills page `step` of a book. */
 export const holderOf = (crew: ReadonlyArray<string>, owner: string, step: number, passing?: Passing) =>
-  crew[(crew.indexOf(owner) + seatOffsets(crew.length, passing)[step]) % crew.length];
+  crew[(crew.indexOf(owner) + seatOffset(crew.length, step, passing)) % crew.length];
 
-/** Which book a player holds on a step (null when their crew has already finished). */
+/** Which book a player holds on a step (null when they aren't in this game). */
 export const bookHeldBy = (s: RelayState, pid: string, step = s.step): Book | null => {
   const crew = s.crews.find((c) => c.includes(pid));
-  if (!crew || step >= crew.length) return null;
-  const owner = crew[(crew.indexOf(pid) - seatOffsets(crew.length, s.opts.passing)[step] + crew.length) % crew.length];
+  if (!crew) return null;
+  const owner = crew[(crew.indexOf(pid) - seatOffset(crew.length, step, s.opts.passing) + crew.length) % crew.length];
   return s.books[s.bookOf[owner]] ?? null;
 };
 
@@ -147,7 +150,7 @@ export const isPlaying = (s: RelayState, pid: string) => s.crews.some((c) => c.i
 
 /** Has everyone who holds a book this step handed in their page? */
 export const stepComplete = (s: RelayState) =>
-  s.crews.every((crew) => s.step >= crew.length || crew.every((pid) => (bookHeldBy(s, pid)?.pages.length ?? 0) > s.step));
+  s.crews.flat().every((pid) => (bookHeldBy(s, pid)?.pages.length ?? 0) > s.step);
 
 export const sketchSize = (sk: Sketch) => sk.strokes.reduce((n, st) => n + st.d.length, 0);
 
@@ -166,7 +169,7 @@ const newId = () => `b${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 export const newRelay = (players: ReadonlyArray<string>, opts: DoodleOpts, rnd = Math.random): RelayState => {
   const order = shuffle([...players], rnd);
   const s: RelayState = {
-    phase: "pick", opts, crews: formCrews(order, opts.crewSize), books: {}, bookOf: {}, choices: {},
+    phase: "pick", opts, crews: [order], books: {}, bookOf: {}, choices: {},
     gone: [], step: 0, deadline: null, show: { book: 0, page: -1 }, reacted: {}, drafts: {}, seq: 0,
   };
   const deck = shuffle([...deckFor(opts.starters)], rnd);
@@ -378,7 +381,7 @@ export const endingOf = (b: Book): Words | null => {
 
 // ---------- membership changes ----------
 
-/** Someone joined mid-game: during the pick they take a seat in the smallest crew;
+/** Someone joined mid-game: during the pick they take a seat;
  *  later they sit this one out and play the next. */
 export function join(s: RelayState, pid: string) {
   if (s.phase !== "pick" || isPlaying(s, pid)) return;

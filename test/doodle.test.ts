@@ -39,11 +39,31 @@ function playThrough(s: Relay.RelayState) {
   return s;
 }
 
-describe("crews", () => {
-  it("splits big rooms into the fewest, most even crews", () => {
-    expect(Relay.formCrews(pids(30), 6).map((c) => c.length)).toEqual([6, 6, 6, 6, 6]);
-    expect(Relay.formCrews(pids(7), 6).map((c) => c.length)).toEqual([4, 3]);
-    expect(Relay.formCrews(pids(3), 6).map((c) => c.length)).toEqual([3]);
+describe("pages per book", () => {
+  it("is exactly what the lobby picked, for any number of players and either passing", () => {
+    for (const passing of ["circle", "mixed"] as const)
+      for (const crewSize of [4, 6, 8])
+        for (let n = 3; n <= 31; n++) {
+          const s = playThrough(Relay.newRelay(pids(n), opts({ crewSize, passing })));
+          const [crew] = s.crews;
+          expect(s.crews).toHaveLength(1);
+          for (const owner of crew) {
+            const by = s.books[s.bookOf[owner]].pages.map((p) => p.by);
+            expect(by, `${n} players, ${crewSize} pages`).toHaveLength(crewSize);
+            expect(by).toEqual(by.map((_, k) => Relay.holderOf(crew, owner, k, passing)));
+            expect(by[0]).toBe(owner); // you draw your own starter first
+            expect(new Set(by.slice(0, n)).size).toBe(Math.min(n, crewSize)); // everyone before anyone again
+            by.forEach((p, k) => k && expect(p).not.toBe(by[k - 1])); // never your own page back
+          }
+        }
+  });
+
+  it("a game in progress from when big rooms split into crews still finishes", () => {
+    const s = Relay.newRelay(pids(9), opts({ crewSize: 8 }));
+    s.crews = [s.crews[0].slice(0, 5), s.crews[0].slice(5)];
+    playThrough(s);
+    expect(s.phase).toBe("reveal");
+    for (const b of Object.values(s.books)) expect(b.pages).toHaveLength(8);
   });
 
   it("clamps options", () => {
@@ -52,8 +72,8 @@ describe("crews", () => {
 });
 
 describe("a full relay", () => {
-  it("passes every book around its crew exactly once, alternating sketch and guess", () => {
-    const s = playThrough(Relay.newRelay(pids(7), opts({ crewSize: 4 })));
+  it("passes every book around, alternating sketch and guess", () => {
+    const s = playThrough(Relay.newRelay(pids(7), opts({ crewSize: 7 })));
     expect(s.phase).toBe("reveal");
     for (const crew of s.crews) {
       for (const owner of crew) {
@@ -128,13 +148,23 @@ describe("mixed passing", () => {
     }
   });
 
-  it("plays a full relay across uneven crews, with a late joiner and someone leaving", () => {
-    const s = Relay.newRelay(pids(8), opts({ crewSize: 5, passing: "mixed" }));
+  it("going around again, still never the same giver twice running", () => {
+    for (let n = 4; n <= 9; n++) {
+      const crew = pids(n);
+      const from = Array.from({ length: 30 }, (_, k) => {
+        const owner = crew.find((o) => Relay.holderOf(crew, o, k + 1, "mixed") === "p0")!;
+        return Relay.holderOf(crew, owner, k, "mixed");
+      });
+      from.forEach((g, k) => k && expect(g, `crew of ${n}, step ${k + 1}`).not.toBe(from[k - 1]));
+    }
+  });
+
+  it("plays a full relay with a late joiner and someone leaving", () => {
+    const s = Relay.newRelay(pids(8), opts({ crewSize: 9, passing: "mixed" }));
     Relay.join(s, "late");
     for (const pid of s.crews.flat()) Relay.pickChoice(s, pid, 0, clock());
     Relay.leave(s, s.crews[0][1], clock());
-    const crews = s.crews.map((c) => c.length).sort();
-    expect(crews).toEqual([4, 5]);
+    expect(s.crews.map((c) => c.length)).toEqual([9]);
     while (s.phase === "play") {
       for (const pid of s.crews.flat()) {
         const t = Relay.taskOf(s, pid);
@@ -152,7 +182,7 @@ describe("mixed passing", () => {
   });
 
   it("a game saved before the setting existed keeps passing in a circle", () => {
-    const s = Relay.newRelay(pids(5), opts());
+    const s = Relay.newRelay(pids(5), opts({ crewSize: 5 }));
     const { passing: _, ...old } = s.opts;
     s.opts = old;
     playThrough(s);
@@ -181,12 +211,10 @@ describe("timers", () => {
   it("7 players, two miss every page: each step still times out and every holder gets the next page", () => {
     const s = Relay.newRelay(pids(7), opts({ pace: "quick" }));
     for (const pid of s.crews.flat()) Relay.pickChoice(s, pid, 0, clock());
-    expect(s.crews.map((c) => c.length).sort()).toEqual([3, 4]);
-    const slow = new Set([s.crews[0][0], s.crews[1][1]]);
+    const slow = new Set(s.crews[0].slice(0, 2));
     for (let step = 0; step < Relay.stepsOf(s); step++) {
       expect(s).toMatchObject({ phase: "play", step });
-      const holders = s.crews.filter((c) => step < c.length).flat();
-      for (const pid of holders) {
+      for (const pid of s.crews[0]) {
         const t = Relay.taskOf(s, pid);
         expect(t?.kind, `${pid} has page ${step}`).toBe(Relay.kindOf(step));
         if (slow.has(pid)) continue;
@@ -197,7 +225,7 @@ describe("timers", () => {
       Relay.tick(s, clock(s.deadline! + Relay.GRACE_MS));
     }
     expect(s.phase).toBe("reveal");
-    for (const crew of s.crews) for (const owner of crew) expect(s.books[s.bookOf[owner]].pages).toHaveLength(crew.length);
+    for (const crew of s.crews) for (const owner of crew) expect(s.books[s.bookOf[owner]].pages).toHaveLength(6);
   });
 
   it("with no timer, stops waiting once everyone still owing a page has dropped off", () => {
@@ -297,6 +325,20 @@ describe("the show", () => {
 });
 
 describe("the module and the wire", () => {
+  it("in a book twice, your phone says so on both pages", () => {
+    const players = pids(6);
+    const ctx = ctxFor(players);
+    const s = playThrough(DoodleRelay.start(ctx, { ...DoodleRelay.defaultOpts, crewSize: 8 }));
+    const b = Relay.bookOrder(s)[0];
+    const pid = b.pages[1].by;
+    expect(b.pages[7].by).toBe(pid);
+    for (const page of [1, 7]) {
+      s.show.page = page;
+      const v = viewOf(ctx, s, { kind: "player", pid });
+      expect(v.phase === "reveal" && v.myPage).toBe(page);
+    }
+  });
+
   const decodeView = Schema.decodeUnknownOption(DoodleView);
   const decodeAct = Schema.decodeUnknownOption(DoodleAct);
 

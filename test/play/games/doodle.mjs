@@ -1,4 +1,4 @@
-// Doodle Relay: everyone picks (or writes) a starter, then sketchbooks pass along the crew: draw
+// Doodle Relay: everyone picks (or writes) a starter, then sketchbooks pass along: draw
 // the words, guess the drawing, draw the guess... Words travel only to the next phone in the book
 // until the sketchbooks are shown on the TV. On Sam's phone, Sam's half-drawn sketch must not
 // turn up on Kit's pad when the phone is handed over.
@@ -15,7 +15,7 @@ const pad = (page) => page.getByRole("button", { name: "Done!" });
 export default {
   id: "doodle",
   async play(h) {
-    await h.start("Doodle Relay", { Timer: "No timer", "Pages per book": 6, Cards: "Simple", Passing: "Mixed up" });
+    await h.start("Doodle Relay", { Timer: "No timer", "Pages per book": 8, Cards: "Simple", Passing: "Mixed up" });
     const OWN = "A cat on the moon";
     h.guard(OWN, ["Mia"], "Mia's starter", { fine: (x) => x.task?.words?.text === OWN, when: (x) => x.phase === "reveal" || x.phase === "over" });
     for (const pl of h.players) {
@@ -61,8 +61,9 @@ export default {
       if (step === 1) { await h.checkScreens(); await h.midgame(); }
     }
     const rv = await h.untilTv((x) => x.phase === "reveal");
+    h.ok(rv.book.total === 8, `the first sketchbook has the 8 pages picked (${rv.book.total})`);
     h.ok(rv.bookCount >= 1, `${rv.bookCount} sketchbooks to show`);
-    for (let i = 0; i < 40 && h.tvg.phase === "reveal"; i++) {
+    for (let i = 0; i < 120 && h.tvg.phase === "reveal"; i++) {
       const before = JSON.stringify([h.tvg.bookIndex, h.tvg.book.shown]);
       await h.tv.page.locator(".tv-foot .btn.go").click();
       await h.untilTv((x) => x.phase !== "reveal" || JSON.stringify([x.bookIndex, x.book.shown]) !== before);

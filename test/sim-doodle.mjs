@@ -1,4 +1,4 @@
-// End-to-end Doodle Relay against a running worker: N simulated phones in two crews,
+// End-to-end Doodle Relay against a running worker: N simulated phones, 5 pages a book,
 // a timed-out page, a player removed mid-game, the whole show with reactions, play again.
 // Usage: node test/sim-doodle.mjs [baseUrl] [players] [circle|mixed]
 import WebSocket from "ws";
@@ -43,8 +43,7 @@ assert(host.state.room.games.some((g) => g.id === "doodle"), "Doodle Relay is in
 
 host.act("startGame", { game: "doodle", opts: { pace: "off", crewSize: 5, starters: "silly", passing: process.argv[4] || "circle" } });
 await host.until((s) => s.game?.kind === "doodle" && s.game.phase === "pick");
-const crewSizes = host.state.game.crews.map((c) => c.members.length).sort();
-assert(crewSizes.join() === "4,5", `9 players make two crews (${crewSizes})`);
+assert(host.state.game.crews.map((c) => c.members.length).join() === `${N}`, `all ${N} players pass books in one group`);
 
 host.g("fillRandom"); host.g("bogus");
 await sleep(150);
@@ -117,6 +116,7 @@ while (host.state.game.phase === "reveal") {
   const g = host.state.game;
   const p0 = g.book.pages.find((p) => p.by === goneId && p.kind === "sketch");
   if (p0) draftShown ||= JSON.stringify(p0.sketch) === JSON.stringify(drawn);
+  assert(g.book.total === 5, `sketchbook ${g.bookIndex + 1} has the 5 pages picked`);
   if (g.book.shown >= 0) {
     pages++;
     for (const p of players) p.g("react", { reaction: "laugh" });

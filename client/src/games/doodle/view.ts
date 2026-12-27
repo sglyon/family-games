@@ -20,7 +20,6 @@ type Over = Extract<DoodleView, { phase: "over" }>;
 export const D = (message: Doodle.Message) => Message.GotDoodleMessage({ message });
 const A = (x: Parameters<typeof Doodle.act>[0]) => D(Doodle.Message.ClickedAct({ act: Doodle.act(x) }));
 
-const CREW_COLORS = ["#e2572b", "#2f8f83", "#f29a24", "#a14a8c", "#7a9a2a", "#3a6fb0", "#c8372d"];
 const REACTION_FACES: Record<Reaction, string> = { laugh: "😂", love: "😍", wow: "😮" };
 
 const who = (s: P.State, pid: string) => s.room.players.find((p) => p.id === pid) ?? { id: pid, name: "Someone", avatar: "❔" };
@@ -63,15 +62,14 @@ const spinner = (h: H, deadline: number | null, total: number | null, now: numbe
   );
 };
 
-/** Every crew as a row of pawns; a check on each one who has handed in. */
+/** Everyone playing, as pawns; a check on each one who has handed in. */
 const crewBoard = (h: H, s: P.State, g: DoodleView): Html =>
   h.div(
     [h.Class("crews")],
-    g.crews.map((c, i) =>
+    g.crews.map((c) =>
       h.div(
-        [h.Class("panel crew"), h.Style({ "--team": CREW_COLORS[i % CREW_COLORS.length] })],
+        [h.Class(`panel crew ${c.members.length > 18 ? "many" : ""}`), h.Style({ "--team": "#e2572b" })],
         [
-          g.crews.length > 1 ? h.span([h.Class("crew-name")], [`Crew ${i + 1}`]) : null,
           h.div(
             [h.Class("progress")],
             c.members.map((mb) => {
@@ -156,7 +154,7 @@ export const tvDoodle = (m: Model, h: H, s: P.State, g: DoodleView): [Html, Html
     case "reveal":
       return [tvReveal(h, s, g), [btn(h, "plain", A({ a: "skipBook" }), "Skip this book", "skip"), btn(h, "go", A({ a: "nextPage" }), revealNextLabel(g), "play")], ""];
     case "over":
-      return [tvOver(h, s, g), [btn(h, "go", A({ a: "playAgain" }), "Play again", "undo")], savedAlbum(s) ? "Drawings saved. Find them under Old drawings on your phone." : "Same players, new crews, new cards."];
+      return [tvOver(h, s, g), [btn(h, "go", A({ a: "playAgain" }), "Play again", "undo")], savedAlbum(s) ? "Drawings saved. Find them under Old drawings on your phone." : "Same players, new seats, new cards."];
   }
 };
 

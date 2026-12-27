@@ -888,7 +888,7 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .crews { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; max-width: min(1500px, 94vw); }
 .crew { padding: 14px 18px 18px; border-top: 10px solid var(--team); display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .crew .progress .p .av { background: var(--team); }
-.crew-name { font-family: var(--display); font-size: 22px; color: var(--team); }
+.crew.many .progress { gap: 10px 12px; } .crew.many .progress .p { width: 92px; font-size: 15px; gap: 3px; } .crew.many .progress .p .av { width: 54px; height: 54px; font-size: 30px; }
 .step-head { display: flex; align-items: center; gap: 3vw; text-align: left; }
 .step-head .spinner.big { --size: min(24vh, 220px); }
 .book-track { display: flex; gap: 8px; margin-top: 14px; }
