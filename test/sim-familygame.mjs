@@ -96,7 +96,7 @@ while (host.state.game.phase !== "roundOver" && guesses < 200) {
   assert(asked.state.game.askedAnswer.text === said[target], `guess ${guesses + 1}: the asked phone shows its own answer`);
   if (guesses === 0) {
     assert(players.filter((p) => p !== asked).every((p) => p.state.game.askedAnswer === null), "no other phone sees it");
-    const bystander = players.find((p) => p !== asked && p !== me);
+    const bystander = players.find((p) => p !== asked && p !== me && pidOf(p) !== host.state.room.vip);
     bystander.g("fgSaid", { said: true, turn: g.turn });
     await sleep(100);
     assert(bystander.errors.some((e) => /being asked/.test(e)), "a bystander can't answer for them");
