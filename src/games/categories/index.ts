@@ -1,7 +1,7 @@
 // Categories as a room game: authorizes each act, feeds the domain the clock, randomness and
 // who's awake, and projects per viewer (the only place sheets are kept from other screens).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { CategoriesAct, type CategoriesView } from "./protocol";
@@ -97,9 +97,10 @@ export const Categories: GameModule<State, CategoriesAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(CategoriesAct),
+  dealt: (g) => g.usedCats,
   start: (ctx, raw) => {
     const { readAloud, ...rules } = Options.parse(raw);
-    return { ...D.newGame(rules, players(ctx), ctx.now, rng), readAloud };
+    return { ...D.newGame(rules, players(ctx), ctx.now, rng, seenIn(ctx, "categories")), readAloud };
   },
   action: (ctx, g, actor, msg) => act(ctx, g, actor, msg),
   tick: (ctx, g) => D.tick(g, ctx.now, present(ctx)),

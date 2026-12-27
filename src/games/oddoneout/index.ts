@@ -2,7 +2,7 @@
 // It authorizes each act (who may do what), feeds the domain the clock, randomness and who's awake,
 // and projects the state into a per-viewer view so a secret only ever reaches its own phone.
 import { Schema } from "effect";
-import { askerOf, int, oneOf, options, refuseUnless, rosterOf, viewerPid } from "../../kit";
+import { seenIn, askerOf, int, oneOf, options, refuseUnless, rosterOf, viewerPid } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { OddOneOutAct, type OddOneOutView } from "./protocol";
@@ -116,7 +116,8 @@ export const OddOneOut: GameModule<D.OddOneOutGame, OddOneOutAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(OddOneOutAct),
-  start: (ctx, opts) => D.newGame(rulesFrom(opts), players(ctx), rng),
+  start: (ctx, opts) => D.newGame(rulesFrom(opts), players(ctx), rng, seenIn(ctx, "oddoneout")),
+  dealt: (g) => g.used.map(String),
   action: (ctx, g, actor, msg) => act(ctx, g, actor, msg),
   tick: (ctx, g) => D.tick(g, ctx.now, present(ctx)),
   waitingOn: (_ctx, g) => D.waitingOn(g),

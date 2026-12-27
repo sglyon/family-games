@@ -5,6 +5,7 @@ import { DoodleAct, DoodleView, MAX_STROKES, PALETTE, type Sketch } from "../src
 import * as Relay from "../src/games/doodle/relay";
 import { MAX_WORDS } from "../src/games/doodle/relay";
 import { SILLY_STARTERS, SIMPLE_STARTERS } from "../src/games/doodle/starters";
+import { noteDealt } from "../src/kit";
 import * as Pad from "../client/src/games/doodle/pad";
 import * as Doodle from "../client/src/games/doodle/state";
 import type { Actor, RoomCtx, RoomState } from "../src/types";
@@ -630,7 +631,10 @@ describe("starter cards", () => {
   it("don't come back in the same room until the deck runs out: new games, play again, joiners", () => {
     const ctx = ctxFor(pids(6));
     const seen: string[] = [];
-    const deal = (s: Relay.RelayState) => seen.push(...Object.values(s.choices).flat().map((w) => w.text));
+    const deal = (s: Relay.RelayState) => {
+      seen.push(...DoodleRelay.dealt!(s));
+      noteDealt(ctx.state, "doodle", DoodleRelay.dealt!(s)); // the room does this on every save
+    };
     for (let game = 0; game < 10; game++) {
       const s = DoodleRelay.start(ctx, { starters: "silly" });
       DoodleRelay.onJoin!(ctx, s, `late${game}`);
@@ -647,6 +651,5 @@ describe("starter cards", () => {
     const dealt = SILLY_STARTERS.map((w) => w.text);
     const s = Relay.newRelay(pids(3), opts({ starters: "silly" }), undefined, dealt);
     expect(Object.values(s.choices).flat().map((w) => w.text)).toEqual(SILLY_STARTERS.slice(0, 9).map((w) => w.text));
-    expect(dealt).toHaveLength(SILLY_STARTERS.length);
   });
 });

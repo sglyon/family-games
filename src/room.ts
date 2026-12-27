@@ -5,6 +5,7 @@ import { Option } from "effect";
 import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } from "./protocol";
 import { Refusal } from "./kit/refusal";
 import { syncReply } from "./kit/timesync";
+import { noteDealt } from "./kit/memory";
 import { pickOne, rid, shuffleInPlace } from "./kit/rng";
 import * as Lobby from "./lobby";
 import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
@@ -579,7 +580,11 @@ export class Room extends DurableObject<Env> {
   }
 
   async save() {
-    if (this.state) await this.ctx.storage.put("state", this.state);
+    const s = this.state;
+    if (!s) return;
+    const g = this.game();
+    if (g?.dealt) noteDealt(s, g.id, g.dealt(s.game));
+    await this.ctx.storage.put("state", s);
   }
 
   async touch() {

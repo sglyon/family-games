@@ -12,7 +12,7 @@
 //
 // The game state is one aggregate (OddOneOutGame); every command below is a method on that root,
 // checks its own preconditions, and throws Refusal for a user-facing "no".
-import { Ballots, hiddenCount, Refusal, shuffle, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, Ballots, Refusal, shuffle, type Rng, hiddenCount } from "../../kit";
 import { WORD_PAIRS, type Word, type WordPair } from "./words";
 
 export { Refusal, shuffle, type Rng };
@@ -49,7 +49,7 @@ export interface OddOneOutGame {
   phase: Phase;
   round: number; // 1-based
   scores: Record<string, number>;
-  used: number[]; // pairs already played this game
+  used: number[]; // pairs already played in this room, longest ago first
   r: Round;
 }
 
@@ -118,8 +118,8 @@ function emptyRound(): Round {
 
 // ---------- commands on the aggregate ----------
 
-export function newGame(rules: Rules, players: readonly string[], rng: Rng): OddOneOutGame {
-  const g: OddOneOutGame = { rules, phase: "reveal", round: 0, scores: {}, used: [], r: emptyRound() };
+export function newGame(rules: Rules, players: readonly string[], rng: Rng, seen: Seen = []): OddOneOutGame {
+  const g: OddOneOutGame = { rules, phase: "reveal", round: 0, scores: {}, used: seen.map(Number), r: emptyRound() };
   for (const p of players) g.scores[p] = 0;
   dealRound(g, players, rng);
   return g;
@@ -128,10 +128,9 @@ export function newGame(rules: Rules, players: readonly string[], rng: Rng): Odd
 /** Deal a new round: a fresh pair, a shuffled clue order, and the odd ones (never first to speak). */
 export function dealRound(g: OddOneOutGame, players: readonly string[], rng: Rng): void {
   if (players.length < MIN_PLAYERS) throw new Refusal(`Need at least ${MIN_PLAYERS} players`);
-  if (g.used.length >= WORD_PAIRS.length) g.used = [];
-  const fresh = WORD_PAIRS.map((_, i) => i).filter((i) => !g.used.includes(i));
-  const pair = fresh[Math.floor(rng() * fresh.length)];
-  g.used.push(pair);
+  const used = g.used.map(String);
+  const [pair] = freshFirst(WORD_PAIRS.map((_, i) => i), String, used, rng);
+  g.used = remember(used, [String(pair)]).map(Number);
   const seated = shuffle(players, rng);
   const odd = shuffle(seated, rng).slice(0, oddCountFor(seated.length, g.rules.oddCount));
   // The first speaker has nothing to listen to yet, so it's never an odd one: rotate to a regular.

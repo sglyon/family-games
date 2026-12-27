@@ -1,6 +1,6 @@
 // Buzzer Trivia as a room game: adapts the room to the Quiz aggregate (commands in, views out).
 import { Schema } from "effect";
-import { askerOf, rid, rosterOf, Scores, viewerPid } from "../../kit";
+import { seenIn, askerOf, rid, rosterOf, Scores, viewerPid } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
 import { CATEGORIES } from "./bank";
 import * as Q from "./domain";
@@ -15,9 +15,11 @@ export const Trivia: GameModule<Q.Quiz, TriviaAct> = {
   decodeAct: Schema.decodeUnknownOption(TriviaAct),
   defaultOpts: Q.Options.defaults,
 
-  start(_ctx, raw) {
-    return Q.newQuiz(Q.parseOpts(raw));
+  start(ctx, raw) {
+    return Q.newQuiz(Q.parseOpts(raw), seenIn(ctx, "trivia"));
   },
+
+  dealt: Q.dealt,
 
   tick(ctx, s) {
     Q.tick(s, rosterOf(ctx), ctx.now);

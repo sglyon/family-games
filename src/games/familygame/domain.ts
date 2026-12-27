@@ -150,17 +150,17 @@ export const passMs = (n: number) => n * READ_STEP_MS + PASS_GAP_MS;
 export const readingEndsAt = (s: RoundState) => (s.readAt === null ? null : s.readAt + READ_PASSES * passMs(s.order.length) - PASS_GAP_MS + 1200);
 
 const freshPrompt = (env: Env, opts: Options, used: ReadonlyArray<string>, current?: string): Prompt => {
-  const deck = deckOf(opts.deck);
-  const fresh = deck.filter((p) => !used.includes(p.id) && p.id !== current);
-  return pickOne(env, fresh.length ? fresh : deck.filter((p) => p.id !== current));
+  const deck = deckOf(opts.deck).filter((p) => p.id !== current);
+  return Kit.freshFirst(deck, (p) => p.id, used, env.random)[0];
 };
 
 // ---------- factory ----------
 
-export const start = (env: Env, opts: Options): RoundState => {
-  const prompt = freshPrompt(env, opts, []);
+/** `seen`: questions from earlier games in this room (kit/memory.ts), asked last. */
+export const start = (env: Env, opts: Options, seen: Kit.Seen = []): RoundState => {
+  const prompt = freshPrompt(env, opts, seen);
   return {
-    phase: "write", opts, round: 0, prompt, usedPrompts: [prompt.id],
+    phase: "write", opts, round: 0, prompt, usedPrompts: Kit.remember(seen, [prompt.id]),
     answers: {}, order: [], families: {}, crossed: [], guesser: null, asking: null, last: null,
     readAt: null, revealUntil: null, winner: null, wins: {}, catches: {}, turn: 0,
   };
@@ -265,7 +265,7 @@ export const evolve = (s: RoundState, e: Event): RoundState => {
       const { [pid]: _, ...rest } = s.answers;
       return next({ answers: rest });
     },
-    QuestionChanged: ({ prompt }) => next({ prompt, usedPrompts: [...s.usedPrompts, prompt.id], answers: {} }),
+    QuestionChanged: ({ prompt }) => next({ prompt, usedPrompts: Kit.remember(s.usedPrompts, [prompt.id]), answers: {} }),
     ReadingStarted: ({ at, order, seated }) => next({
       phase: "read",
       readAt: at,
@@ -293,7 +293,7 @@ export const evolve = (s: RoundState, e: Event): RoundState => {
     TurnPassed: ({ to }) => next({ guesser: to, asking: null }),
     RoundWon: ({ winner }) => next({ winner, wins: bump(s.wins, winner, 1), phase: s.phase === "reveal" ? "reveal" : "roundOver" }),
     RoundStarted: ({ prompt }) => next({
-      phase: "write", round: s.round + 1, prompt, usedPrompts: [...s.usedPrompts, prompt.id],
+      phase: "write", round: s.round + 1, prompt, usedPrompts: Kit.remember(s.usedPrompts, [prompt.id]),
       answers: {}, order: [], families: {}, crossed: [], guesser: null, asking: null, last: null,
       readAt: null, revealUntil: null, winner: null, turn: s.turn + 1,
     }),

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { askerOf, bool, Clock, int, oneOf, options, refuse, rosterOf, Scores, shuffleInPlace, TeamTurns, viewerPid } from "../../kit";
+import { seenIn, freshFirst, askerOf, bool, Clock, int, oneOf, options, refuse, rosterOf, Scores, shuffleInPlace, TeamTurns, viewerPid } from "../../kit";
 import type { GameModule, RoomCtx } from "../../types";
 import { CHARADES_CARDS, deckFor } from "./deck";
 import { CharadesAct, type CharadesOpts, type CharadesView } from "./protocol";
@@ -63,7 +63,7 @@ const isLastTurn = (s: CharadesState) => s.round >= s.opts.rounds - 1 && s.turnI
 
 function freshGame(ctx: RoomCtx, s: CharadesState) {
   const roster = rosterOf(ctx);
-  s.deck = shuffleInPlace(deckFor(s.opts.deck));
+  s.deck = freshFirst(deckFor(s.opts.deck), String, seenIn(ctx, "charades"));
   s.used = [];
   s.round = 0;
   s.turnInRound = 0;
@@ -102,6 +102,7 @@ export const Charades: GameModule<CharadesState, CharadesAct> = {
     if (s.phase === "turn" && Clock.expired(s, ctx.now)) endTurn(s, "time");
   },
 
+  dealt: (s) => [...s.turnGot, ...s.turnPassed, ...(s.current === null ? [] : [s.current])].map(String),
   waitingOn: (_ctx, s) => (s.phase === "ready" && s.giver ? [s.giver] : []),
   nextAlarm(s) {
     return s.phase === "turn" ? Clock.alarmAt(s) : null;

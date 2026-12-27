@@ -9,7 +9,7 @@
 // A single immutable aggregate: every command is a pure function from the old game to a new one,
 // or a Rejected error the player sees. The room is reached only through the kit's Roster port.
 import { Data, Result } from "effect";
-import { Clock, clip, int, bool, oneOf, options, Scores, shuffle, TeamTurns, type Roster as RoomRoster, type Rng } from "../../kit";
+import { type Seen, freshFirst, Clock, clip, int, bool, oneOf, options, Scores, shuffle, TeamTurns, type Roster as RoomRoster, type Rng } from "../../kit";
 import { DECK_IDS, isCat, thingsIn, type CatId, type DeckId, type Thing } from "./things";
 
 export const MAX_TEAMS = 4;
@@ -164,9 +164,10 @@ const startAsking = (g: TwentyQ, secret: Thing, now: number): Partial<TwentyQ> =
 
 // ---------- factory ----------
 
-export const start = (opts: Options, env: Env): TwentyQ => {
+/** `seen`: cards from earlier games in this room (kit/memory.ts), dealt last. */
+export const start = (opts: Options, env: Env, seen: Seen = []): TwentyQ => {
   const blank: TwentyQ = {
-    version: 0, phase: "pick", opts, pile: shuffle(thingsIn(opts.deck), env.random), turn: TeamTurns.noTurnYet,
+    version: 0, phase: "pick", opts, pile: freshFirst(thingsIn(opts.deck), (t) => t.id, seen, env.random), turn: TeamTurns.noTurnYet,
     choices: [], secret: null, asked: [], askIdx: 0, timer: Clock.stopped, nudgeAt: null, outcome: null,
     scores: zeros(), roundsTaken: zeros(),
   };

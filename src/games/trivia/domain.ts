@@ -13,7 +13,7 @@
 // - Lock in: a player's one and only answer for the open slot. Its time is the server's
 //   clock when the answer arrived, never the phone's.
 // - Window: how long a level has to answer. Little ones get longer to read (or listen).
-import { bool, int, options, refuse, Scores, shuffleInPlace, type Roster as RoomRoster, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, bool, int, options, refuse, Scores, shuffleInPlace, type Roster as RoomRoster, type Rng } from "../../kit";
 import { BANK, CATEGORIES, type BankQuestion } from "./bank";
 
 
@@ -60,7 +60,7 @@ export interface Quiz {
   answers: Record<string, LockIn>;
   outcomes: Record<string, Outcome>;
   scores: Record<string, number>;
-  usedBank: string[];
+  usedBank: string[]; // bank questions dealt in this room, longest ago first
 }
 
 /** What the quiz needs to know about the people in the room (a port the room implements). */
@@ -108,7 +108,7 @@ const fromBank = (b: BankQuestion, rng: Rng) => dealQuestion(b.text, b.pic, b.ch
 export const Options = options({ questions: int(3, 24, 10), seconds: int(10, 60, 20), teams: bool(false) });
 export const parseOpts = (raw: Record<string, unknown>): QuizOpts => Options.parse(raw);
 
-export const newQuiz = (opts: QuizOpts): Quiz => ({
+export const newQuiz = (opts: QuizOpts, seen: Seen = []): Quiz => ({
   phase: "setup",
   opts,
   levels: {},
@@ -121,10 +121,16 @@ export const newQuiz = (opts: QuizOpts): Quiz => ({
   answers: {},
   outcomes: {},
   scores: {},
-  usedBank: [],
+  usedBank: [...seen],
 });
 
 // ---------- queries ----------
+
+/** Bank questions that have been asked (not the ones in slots still to come). */
+export const dealt = (q: Quiz): string[] => {
+  const ahead = new Set(q.slots.slice(q.idx + 1).flatMap((s) => (s.kind === "bank" ? TIER_IDS.map((t) => s.byTier[t].bankId) : [])));
+  return q.usedBank.filter((id) => !ahead.has(id));
+};
 
 export const currentSlot = (q: Quiz): Slot | null => q.slots[q.idx] ?? null;
 
@@ -201,23 +207,18 @@ const dealCustom = (c: CustomQuestion, roster: Roster, rng: Rng): Slot | null =>
 
 /** Deal the deck: bank slots cycling through shuffled categories, family questions spread among them. */
 export const dealSlots = (q: Quiz, roster: Roster, rng: Rng): Slot[] => {
-  let used = new Set(q.usedBank);
-  const fresh = (cat: string, tier: Tier) => BANK.filter((b) => b.cat === cat && b.tier === tier && !used.has(b.id));
   const cats = shuffle(CATEGORIES.map((c) => c.id), rng);
   const bank: Slot[] = [];
   for (let k = 0; k < q.opts.questions; k++) {
     const cat = cats[k % cats.length];
-    if (TIER_IDS.some((t) => fresh(cat, t).length === 0)) used = new Set(); // ran dry: allow repeats again
     const byTier = {} as Record<Tier, Question>;
     for (const t of TIER_IDS) {
-      const pool = fresh(cat, t);
-      const b = pool[Math.floor(rng() * pool.length)];
-      used.add(b.id);
+      const [b] = freshFirst(BANK.filter((x) => x.cat === cat && x.tier === t), (x) => x.id, q.usedBank, rng);
+      q.usedBank = remember(q.usedBank, [b.id]);
       byTier[t] = fromBank(b, rng);
     }
     bank.push({ kind: "bank", cat, byTier });
   }
-  q.usedBank = [...used];
   const family = shuffle(q.custom.map((c) => dealCustom(c, roster, rng)).filter((x): x is Slot => x !== null), rng);
   // spread family questions evenly through the deck, never first
   const out = [...bank];

@@ -12,7 +12,7 @@
 //
 // The game is an immutable value: every command returns the next EmojiRiddles. The adapter
 // (index.ts) keeps it in the room's mutable box.
-import { clip, Collect, refuse, refuseUnless, Scores, shuffle, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, clip, Collect, refuse, refuseUnless, Scores, shuffle, type Rng } from "../../kit";
 import { check, firstLetters, sameAnswer, shape, type Verdict } from "./match";
 import { KIND_LABEL, KINDS, RIDDLES, type Deck, type Kind, type Riddle } from "./riddles";
 
@@ -95,7 +95,7 @@ export interface EmojiRiddles {
   readonly queue: ReadonlyArray<Riddle>;
   /** How many riddles this game has in all. */
   readonly total: number;
-  /** Deck riddle ids played in earlier games, so "play again" brings new ones. */
+  /** Deck riddle ids dealt in this game and the room's earlier ones, longest ago first. */
   readonly used: ReadonlyArray<string>;
   readonly scores: Scores.Points;
 }
@@ -141,17 +141,10 @@ export const maxHints = (rules: Rules): number => (rules.hints === "off" ? 0 : M
 
 const inDeck = (choice: DeckChoice) => (x: Riddle) => choice === "mix" || x.deck === (choice === "kids" ? "kids" : "grown");
 
-/** `count` fresh deck riddles; starts the deck over when it runs dry. */
+/** `count` deck riddles, ones not `used` first, then the longest ago. */
 export const deal = (choice: DeckChoice, count: number, used: ReadonlyArray<string>, rng: Rng): { picks: Riddle[]; used: string[] } => {
-  const deck = RIDDLES.filter(inDeck(choice));
-  let fresh = deck.filter((x) => !used.includes(x.id));
-  let nextUsed = [...used];
-  if (fresh.length < count) {
-    fresh = deck;
-    nextUsed = [];
-  }
-  const picks = shuffle(fresh, rng).slice(0, count);
-  return { picks, used: [...nextUsed, ...picks.map((x) => x.id)] };
+  const picks = freshFirst(RIDDLES.filter(inDeck(choice)), (x) => x.id, used, rng).slice(0, count);
+  return { picks, used: remember(used, picks.map((x) => x.id)) };
 };
 
 /** The answer plus three others of the same kind from the same deck, shuffled. */
@@ -213,7 +206,13 @@ const begin = (rules: Rules, used: ReadonlyArray<string>, env: Env): EmojiRiddle
   return play(rules, d.picks, d.used, env, {});
 };
 
-export const start = (rules: Rules, env: Env): EmojiRiddles => begin(rules, [], env);
+export const start = (rules: Rules, env: Env, seen: Seen = []): EmojiRiddles => begin(rules, seen, env);
+
+/** Deck riddles that have been on the TV (not the ones still queued). */
+export const dealt = (g: EmojiRiddles): string[] => {
+  const queued = new Set(g.queue.map((x) => x.id));
+  return g.used.filter((id) => !queued.has(id));
+};
 
 // ---------- writing ----------
 

@@ -9,7 +9,7 @@
 //                 or its clock runs out, or the host reveals early.
 //   most        – the side with more picks. On a tie there is no "most", and every call counts.
 //   seated      – the players dealt into this round. Late joiners sit out until the next one.
-import { Clock, Collect, refuse, Scores, shuffle, type Rng } from "../../kit";
+import { type Seen, freshFirst, Clock, Collect, refuse, Scores, shuffle, type Rng } from "../../kit";
 import { DILEMMAS, type Dilemma } from "./dilemmas";
 
 export type Side = "a" | "b";
@@ -94,8 +94,8 @@ function draw(deck: ReadonlyArray<number>, rng: Rng, avoid: number | null): { di
 
 // ---------- commands ----------
 
-export function newGame(rules: Rules, players: ReadonlyArray<string>, now: number, rng: Rng): WouldYou {
-  const { dilemma, deck } = draw([], rng, null);
+export function newGame(rules: Rules, players: ReadonlyArray<string>, now: number, rng: Rng, seen: Seen = []): WouldYou {
+  const { dilemma, deck } = draw(freshFirst(DILEMMAS.map((_, i) => i), String, seen, rng), rng, null);
   return openRound(
     { rules, round: 1, deck, dilemma, scores: Object.fromEntries(players.map((p) => [p, 0])) },
     players,

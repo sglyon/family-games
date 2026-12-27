@@ -46,8 +46,8 @@ export interface RoomState {
   push?: Record<string, PushSub | ApnsSub>;
   /** Who the game was last waiting on, and when each phone was last pinged. */
   pushLog?: { waiting: string[]; sent: Record<string, number> };
-  /** Cards already dealt in this room, by deck, longest ago first (see kit/memory.ts; absent in
-   *  rooms made before it, and until a game that uses it starts). */
+  /** Cards already dealt in this room, by game id, longest ago first (see kit/memory.ts; absent in
+   *  rooms made before it, and until a game that deals from a deck starts). */
   dealt?: Record<string, string[]>;
   /** Ids of the blobs (photos) stored for the running game; see BlobStore. */
   blobs?: string[];
@@ -130,6 +130,10 @@ export interface GameModule<S = any, A extends { a: string } = any> {
   onLeave?(ctx: RoomCtx, s: S, pid: string): void;
   /** Blob ids (see BlobStore) the game still uses. Any other blob it stored is deleted. */
   blobs?(s: S): ReadonlyArray<string>;
+  /** Ids of the deck cards dealt so far, oldest first: the whole game's, or just those out now (the
+   *  room asks on every save and adds them up). The room remembers them after the game, and the next
+   *  one deals the others first (kit/memory.ts). Leave out cards still hidden in a pile. */
+  dealt?(s: S): ReadonlyArray<string>;
   /** What to keep as an album right now, or null while there is nothing finished. */
   keepsake?(ctx: RoomCtx, s: S): Keepsake | null;
   view(ctx: RoomCtx, s: S, viewer: Viewer): GameView;

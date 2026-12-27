@@ -2,7 +2,7 @@
 // It authorizes each act, feeds the domain the clock, randomness and who's awake, and projects the
 // state per viewer so the place and the roles only ever reach an agent's own phone.
 import { Schema } from "effect";
-import { askerOf, oneOf, options, refuseUnless, rosterOf, viewerPid } from "../../kit";
+import { seenIn, askerOf, oneOf, options, refuseUnless, rosterOf, viewerPid } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { PLACES } from "./places";
@@ -106,7 +106,8 @@ export const SecretLoc: GameModule<D.SecretLocGame, SecretLocAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(SecretLocAct),
-  start: (ctx, opts) => D.newGame(rulesFrom(opts), players(ctx), rng),
+  start: (ctx, opts) => D.newGame(rulesFrom(opts), players(ctx), rng, seenIn(ctx, "secretloc")),
+  dealt: (g) => g.used.map(String),
   action: (ctx, g, actor, msg) => act(ctx, g, actor, msg),
   tick: (ctx, g) => D.tick(g, ctx.now),
   nextAlarm: (g) => D.nextAlarm(g),
