@@ -628,23 +628,55 @@ describe("starter cards", () => {
     }
   });
 
-  it("don't come back in the same room until the deck runs out: new games, play again, joiners", () => {
+  it("are all different within a game, even with a full house and late joiners", () => {
+    for (const starters of ["simple", "silly"]) {
+      for (let run = 0; run < 25; run++) {
+        const ctx = ctxFor(pids(20));
+        const s = DoodleRelay.start(ctx, { starters });
+        for (let i = 0; i < 10; i++) DoodleRelay.onJoin!(ctx, s, `late${i}`);
+        const shown = Object.values(s.choices).flat().map((w) => w.text);
+        expect(shown).toHaveLength(30 * 3);
+        expect(new Set(shown).size).toBe(shown.length);
+      }
+    }
+  });
+
+  it("are used up only when a book starts with them; the ones passed over can come back", () => {
+    const ctx = ctxFor(pids(20));
+    const s = DoodleRelay.start(ctx, { starters: "simple" });
+    const pick = (pid: string, index: number) => DoodleRelay.action(ctx, s, { kind: "player", pid }, { a: "pickStarter", index } as DoodleAct);
+    pick("p0", 0); // changes their mind below
+    expect(DoodleRelay.dealt!(s)).toEqual([]);
+    DoodleRelay.action(ctx, s, { kind: "player", pid: "p1" }, { a: "writeStarter", text: "My own idea" } as DoodleAct);
+    const others = pids(20).filter((p) => p !== "p1");
+    for (const pid of others) pick(pid, 2);
+    expect(s.phase).toBe("play");
+    expect([...DoodleRelay.dealt!(s)].sort()).toEqual(others.map((p) => s.choices[p][2].text).sort());
+  });
+
+  it("don't start a second book in the same room until the deck runs out: new games, play again, joiners", () => {
     const ctx = ctxFor(pids(6));
-    const seen: string[] = [];
-    const deal = (s: Relay.RelayState) => {
-      seen.push(...DoodleRelay.dealt!(s));
+    const used: string[] = [];
+    const offered: string[] = [];
+    const playOn = (s: Relay.RelayState) => {
+      const choices = Object.values(s.choices).flat().map((w) => w.text);
+      expect(choices.filter((c) => used.includes(c))).toEqual([]);
+      offered.push(...choices);
+      DoodleRelay.action(ctx, s, { kind: "host" }, { a: "pickForEveryone" } as DoodleAct);
+      used.push(...DoodleRelay.dealt!(s));
       noteDealt(ctx.state, "doodle", DoodleRelay.dealt!(s)); // the room does this on every save
     };
-    for (let game = 0; game < 10; game++) {
+    for (let game = 0; game < 30; game++) {
       const s = DoodleRelay.start(ctx, { starters: "silly" });
       DoodleRelay.onJoin!(ctx, s, `late${game}`);
-      deal(s);
+      playOn(s);
       s.phase = "over";
       DoodleRelay.action(ctx, s, { kind: "host" }, { a: "playAgain" } as DoodleAct);
-      deal(s);
+      playOn(s);
     }
-    expect(seen).toHaveLength(10 * (7 + 6) * 3);
-    expect(new Set(seen).size).toBe(seen.length);
+    expect(used).toHaveLength(30 * (7 + 6));
+    expect(new Set(used).size).toBe(used.length);
+    expect(new Set(offered).size, "cards nobody picked are offered again").toBeLessThan(offered.length);
   });
 
   it("start over with the cards dealt longest ago", () => {

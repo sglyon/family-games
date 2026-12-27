@@ -26,6 +26,7 @@ const play = (ctx: RoomCtx, id: string, opts = {}) => {
   const s = g.start(ctx, { ...g.defaultOpts, ...opts });
   if (id === "charades") g.action(ctx, s, { kind: "host" }, { t: "act", scope: "game", a: "startTurn" });
   if (id === "thinkingcap") g.action(ctx, s, { kind: "host" }, { t: "act", scope: "game", a: "startTurn" });
+  if (id === "doodle") g.action(ctx, s, { kind: "host" }, { a: "pickForEveryone" });
   if (id === "trivia") {
     for (const pid of ctx.state.order) g.action(ctx, s, { kind: "player", pid }, { a: "pickLevel", tier: "little" });
     g.action(ctx, s, { kind: "host" }, { a: "beginQuiz" });
