@@ -58,7 +58,10 @@ export default {
           const guess = `${pl.name} guesses ${step}`;
           h.guard(guess, [pl.name], `${pl.name}'s guess`, { fine: (x) => x.task?.words?.text === guess, when: (x) => x.phase === "reveal" || x.phase === "over" });
           await page.getByLabel("Your guess").fill(guess);
-          await page.getByRole("button", { name: "Send", exact: true }).click();
+          const send = page.getByRole("button", { name: "Send", exact: true });
+          const box = await send.boundingBox(), wide = page.viewportSize().width;
+          if (box.x + box.width > wide) h.ok(false, `Send fits ${pl.name}'s ${wide}px phone (ends at ${Math.round(box.x + box.width)})`);
+          await send.click();
         }
         await h.until(() => pl.screen.seat !== pl.pid || !pl.screen.game.task || pl.screen.game.step !== step, 8000, `${pl.name} to hand in`);
       }
