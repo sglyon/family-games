@@ -6,7 +6,7 @@ import type { Html } from "foldkit/html";
 import { defineMessageUnion } from "foldkit/message";
 import { modifyFields } from "foldkit/struct";
 import { Submodel, type Update } from "foldkit";
-import { MAX_SKETCH_CHARS, MAX_STROKES, PALETTE, SKETCH_SIZE, WIDTHS, type Sketch } from "../../../../src/games/doodle/protocol";
+import { MAX_SKETCH_CHARS, MAX_STROKES, PALETTE, SKETCH_SIZE, WIDTHS, paperOf, type Sketch } from "../../../../src/games/doodle/protocol";
 
 // ---------- MODEL ----------
 
@@ -17,9 +17,10 @@ export type Line = typeof Line.Type;
 export const Model = Schema.Struct({
   lines: Schema.Array(Line),
   live: Schema.NullOr(Line), // the stroke under the finger right now
+  bg: Schema.optional(Schema.Number), // paper color (palette index); none = plain paper
   color: Schema.Number,
   width: Schema.Number,
-  rev: Schema.Number, // bumped whenever the finished lines change (a draft is out of date)
+  rev: Schema.Number, // bumped whenever the finished lines or the paper change (a draft is out of date)
 });
 export type Model = typeof Model.Type;
 
@@ -33,6 +34,7 @@ export const Message = defineMessageUnion({
   LiftedPen: {},
   PickedColor: { color: Schema.Number },
   PickedWidth: { width: Schema.Number },
+  PickedPaper: { bg: Schema.optional(Schema.Number) },
   ClickedUndo: {},
   ClickedClear: {},
 });
@@ -62,6 +64,8 @@ export const update = (m: Model, msg: Message): Update.Return<Model, Message> =>
     LiftedPen: () => ({ model: finish(m) }),
     PickedColor: ({ color }) => ({ model: modifyFields(finish(m), { color: () => color }) }),
     PickedWidth: ({ width }) => ({ model: modifyFields(finish(m), { width: () => width }) }),
+    // only the paper: the strokes on it stay, and so does the pen
+    PickedPaper: ({ bg }) => ({ model: bg === m.bg ? m : { ...finish(m), bg, rev: finish(m).rev + 1 } }),
     ClickedUndo: () => ({ model: modifyFields(finish(m), { lines: (ls) => ls.slice(0, -1), rev: (r) => r + 1 }) }),
     ClickedClear: () => ({ model: modifyFields(m, { lines: () => [], live: () => null, rev: (r) => r + 1 }) }),
   });
@@ -87,7 +91,7 @@ export const toSketch = (m: Model): Sketch => {
     size += d.length;
     strokes.push({ c: l.c, w: l.w, d });
   }
-  return { strokes };
+  return m.bg === undefined ? { strokes } : { bg: m.bg, strokes };
 };
 
 export const isBlank = (m: Model) => m.lines.length === 0 && !m.live;
@@ -98,7 +102,7 @@ const shapesOf = (m: Model): Canvas.Shape[] => {
   // the stroke still under the finger counts too: keep the sketch within MAX_STROKES
   const lines = (m.live ? [...m.lines, m.live] : m.lines).slice(-MAX_STROKES);
   return [
-    Canvas.Rect({ x: 0, y: 0, width: SKETCH_SIZE, height: SKETCH_SIZE, fill: "#ffffff" }),
+    Canvas.Rect({ x: 0, y: 0, width: SKETCH_SIZE, height: SKETCH_SIZE, fill: paperOf(m) }),
     ...lines.map((l) => {
       const ins: Canvas.PathInstruction[] = [Canvas.MoveTo({ x: l.pts[0], y: l.pts[1] })];
       if (l.pts.length === 2) ins.push(Canvas.LineTo({ x: l.pts[0] + 0.1, y: l.pts[1] }));
@@ -120,6 +124,18 @@ export const PENS = [
   { color: 6, name: "Blue" },
   { color: 7, name: "Pink" },
   { color: 8, name: "White" },
+];
+
+/** Paper colors, plain first. Each colored one has a matching pen, which rubs out on it. */
+export const PAPERS: ReadonlyArray<{ bg?: number; name: string }> = [
+  { name: "Plain" },
+  { bg: 3, name: "Yellow" },
+  { bg: 2, name: "Orange" },
+  { bg: 7, name: "Pink" },
+  { bg: 4, name: "Green" },
+  { bg: 5, name: "Teal" },
+  { bg: 6, name: "Blue" },
+  { bg: 0, name: "Black" },
 ];
 
 export const view = Submodel.defineView<Model, Message>((m, h): Html =>
@@ -154,6 +170,18 @@ export const view = Submodel.defineView<Model, Message>((m, h): Html =>
                 [],
               ),
             ),
+          ),
+          h.div(
+            [h.Class("papers"), h.Role("radiogroup"), h.AriaLabel("Paper color")],
+            [
+              h.span([h.AriaHidden(true)], ["Paper"]),
+              ...PAPERS.map(({ bg, name }) =>
+                h.button(
+                  [h.Type("button"), h.Class(bg === m.bg ? "on" : ""), h.Role("radio"), h.AriaChecked(bg === m.bg), h.AriaLabel(`${name} paper`), h.Style({ "--sw": paperOf({ bg }) }), h.OnClick(Message.PickedPaper({ bg }))],
+                  [],
+                ),
+              ),
+            ],
           ),
           h.div(
             [h.Class("doodle-pad-row")],

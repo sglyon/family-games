@@ -2,7 +2,7 @@
 // (pick a starter, draw on the pad, guess a sketch, react during the show).
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { PICTURE_CARDS } from "../../../../src/deck";
-import { PALETTE, SKETCH_SIZE, WIDTHS, type DoodleView, type PageView, type Reaction, type Sketch, type Words } from "../../../../src/games/doodle/protocol";
+import { PALETTE, SKETCH_SIZE, WIDTHS, paperOf, type DoodleView, type PageView, type Reaction, type Sketch, type Words } from "../../../../src/games/doodle/protocol";
 import type * as P from "../../../../src/protocol";
 import { Message, confirm, roomAct, type Model } from "../../main";
 import { btn, icon, plural, say, seg } from "../../ui";
@@ -38,7 +38,7 @@ export const sketchSvg = (h: H, sk: Sketch | null, cls = "", replay = false): Ht
   return h.svg(
     [h.Class(`sketch ${cls} ${replay ? "replay" : ""}`), h.ViewBox(`0 0 ${SKETCH_SIZE} ${SKETCH_SIZE}`), h.Role("img"), h.AriaLabel("A drawing")],
     [
-      h.rect([h.Width(String(SKETCH_SIZE)), h.Height(String(SKETCH_SIZE)), h.Fill("#ffffff")]),
+      h.rect([h.Width(String(SKETCH_SIZE)), h.Height(String(SKETCH_SIZE)), h.Fill(paperOf(sk))]),
       ...sk.strokes.map((st, i) => {
         const dur = Math.max(0.08, (lens[i] / sum) * span);
         const style: Record<string, string> = replay ? { "animation-delay": `${at.toFixed(2)}s`, "animation-duration": `${dur.toFixed(2)}s` } : {};

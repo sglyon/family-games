@@ -967,6 +967,9 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .swatches button { aspect-ratio: 1; border-radius: 50%; background: var(--sw); border: 3px solid var(--brown); }
 .swatches button.on { outline: 3px solid var(--brown); outline-offset: 1px; scale: 1.08; }
+.papers { display: grid; grid-template-columns: auto repeat(8, 1fr); gap: 6px; align-items: center; font-size: 18px; color: var(--brown-soft); }
+.papers button { height: 38px; border-radius: 8px; background: var(--sw); border: 3px solid var(--brown); }
+.papers button.on { outline: 3px solid var(--brown); outline-offset: 1px; }
 .doodle-pad-row { display: flex; gap: 8px; align-items: center; }
 .doodle-pad-row .btn { flex: 1; min-width: 0; padding-inline: 8px; }
 .widths { display: flex; gap: 6px; }
