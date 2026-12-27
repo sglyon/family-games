@@ -3,6 +3,8 @@ import { Option, Schema } from "effect";
 import { DoodleRelay, viewOf } from "../src/games/doodle/module";
 import { DoodleAct, DoodleView, MAX_STROKES, PALETTE, type Sketch } from "../src/games/doodle/protocol";
 import * as Relay from "../src/games/doodle/relay";
+import { MAX_WORDS } from "../src/games/doodle/relay";
+import { SILLY_STARTERS, SIMPLE_STARTERS } from "../src/games/doodle/starters";
 import * as Pad from "../client/src/games/doodle/pad";
 import * as Doodle from "../client/src/games/doodle/state";
 import type { Actor, RoomCtx, RoomState } from "../src/types";
@@ -608,5 +610,43 @@ describe("the phone keeps the room up to date with its drawing", () => {
   it("drafts decode at the trust boundary", () => {
     const sketch = Pad.toSketch(run(Doodle.init, [task, ...stroke(10)]).m.pad);
     expect(Option.isSome(Schema.decodeUnknownOption(DoodleAct)({ t: "act", scope: "game", a: "draftSketch", book: "b", page: 0, sketch }))).toBe(true);
+  });
+});
+
+describe("starter cards", () => {
+  it("have no repeats, fit on a card, and each has a picture", () => {
+    for (const deck of [SIMPLE_STARTERS, SILLY_STARTERS]) {
+      const words = deck.map((w) => w.text.toLowerCase());
+      expect(words.filter((w, i) => words.indexOf(w) !== i)).toEqual([]);
+      for (const w of deck) {
+        expect(w.text.length, w.text).toBeLessThanOrEqual(MAX_WORDS);
+        expect(w.text).toMatch(/^[A-Z][\x20-\x7eñ]*[^ ]?$/);
+        expect(w.emoji, w.text).toMatch(/^\p{Emoji}/u);
+        expect(Relay.cleanWords(w)).toEqual(w); // picking a card keeps all of it
+      }
+    }
+  });
+
+  it("don't come back in the same room until the deck runs out: new games, play again, joiners", () => {
+    const ctx = ctxFor(pids(6));
+    const seen: string[] = [];
+    const deal = (s: Relay.RelayState) => seen.push(...Object.values(s.choices).flat().map((w) => w.text));
+    for (let game = 0; game < 10; game++) {
+      const s = DoodleRelay.start(ctx, { starters: "silly" });
+      DoodleRelay.onJoin!(ctx, s, `late${game}`);
+      deal(s);
+      s.phase = "over";
+      DoodleRelay.action(ctx, s, { kind: "host" }, { a: "playAgain" } as DoodleAct);
+      deal(s);
+    }
+    expect(seen).toHaveLength(10 * (7 + 6) * 3);
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it("start over with the cards dealt longest ago", () => {
+    const dealt = SILLY_STARTERS.map((w) => w.text);
+    const s = Relay.newRelay(pids(3), opts({ starters: "silly" }), undefined, dealt);
+    expect(Object.values(s.choices).flat().map((w) => w.text)).toEqual(SILLY_STARTERS.slice(0, 9).map((w) => w.text));
+    expect(dealt).toHaveLength(SILLY_STARTERS.length);
   });
 });

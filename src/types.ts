@@ -46,6 +46,9 @@ export interface RoomState {
   push?: Record<string, PushSub | ApnsSub>;
   /** Who the game was last waiting on, and when each phone was last pinged. */
   pushLog?: { waiting: string[]; sent: Record<string, number> };
+  /** Cards already dealt in this room, by deck, longest ago first (see kit/memory.ts; absent in
+   *  rooms made before it, and until a game that uses it starts). */
+  dealt?: Record<string, string[]>;
   /** Ids of the blobs (photos) stored for the running game; see BlobStore. */
   blobs?: string[];
   /** Albums saved from this room's games, oldest first (see GameModule.keepsake). */

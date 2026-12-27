@@ -2,9 +2,18 @@
 // cards (one easy thing, emoji included so non-readers can pick). "Silly" pairs a
 // character with something odd to do; still picture-friendly, but harder to guess.
 import { PICTURE_CARDS } from "../../deck";
+import { SILLY_CARDS } from "./cards-silly";
+import { SIMPLE_CARDS } from "./cards-simple";
 import type { StarterDeck, Words } from "./protocol";
 
-export const SIMPLE_STARTERS: ReadonlyArray<Words> = PICTURE_CARDS.map((c) => ({ text: c.word, emoji: c.emoji }));
+/** One card per line: the emoji, a space, the words. */
+const parse = (cards: string): Words[] =>
+  cards.trim().split("\n").map((line) => {
+    const cut = line.indexOf(" ");
+    return { emoji: line.slice(0, cut), text: line.slice(cut + 1) };
+  });
+
+export const SIMPLE_STARTERS: ReadonlyArray<Words> = [...PICTURE_CARDS.map((c) => ({ text: c.word, emoji: c.emoji })), ...parse(SIMPLE_CARDS)];
 
 export const SILLY_STARTERS: ReadonlyArray<Words> = [
   { text: "A cat driving a bus", emoji: "🐱" },
@@ -55,6 +64,7 @@ export const SILLY_STARTERS: ReadonlyArray<Words> = [
   { text: "A tree with a door in it", emoji: "🌲" },
   { text: "A clown in a tiny car", emoji: "🤡" },
   { text: "A dolphin doing homework", emoji: "🐬" },
+  ...parse(SILLY_CARDS),
 ];
 
 export const deckFor = (deck: StarterDeck): ReadonlyArray<Words> => (deck === "silly" ? SILLY_STARTERS : SIMPLE_STARTERS);
