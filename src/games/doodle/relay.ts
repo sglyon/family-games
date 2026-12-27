@@ -14,7 +14,7 @@
 //
 // The RelayState is the aggregate root, persisted by the room as plain JSON. Every rule
 // lives in the command functions below; the GameModule adapter (./module.ts) only routes.
-import { int, oneOf, options, Refusal, shuffleInPlace as shuffle } from "../../kit";
+import { freshFirst, int, oneOf, options, Refusal, remember, shuffleInPlace as shuffle, type Dealt } from "../../kit";
 import { MAX_SKETCH_CHARS, type DoodleOpts, type Pace, type Passing, type Reaction, type Reactions, type Sketch, type Words } from "./protocol";
 import { deckFor } from "./starters";
 
@@ -166,22 +166,24 @@ export const cleanWords = (w: Words): Words | null => {
 let idSeq = 0;
 const newId = () => `b${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 
-export const newRelay = (players: ReadonlyArray<string>, opts: DoodleOpts, rnd = Math.random): RelayState => {
+/** `dealt` is the room's memory of this deck (kit/memory.ts): cards from earlier games come last. */
+export const newRelay = (players: ReadonlyArray<string>, opts: DoodleOpts, rnd = Math.random, dealt: Dealt = []): RelayState => {
   const order = shuffle([...players], rnd);
   const s: RelayState = {
     phase: "pick", opts, crews: [order], books: {}, bookOf: {}, choices: {},
     gone: [], step: 0, deadline: null, show: { book: 0, page: -1 }, reacted: {}, drafts: {}, seq: 0,
   };
-  const deck = shuffle([...deckFor(opts.starters)], rnd);
-  for (const pid of order) addReader(s, pid, deck);
+  for (const pid of order) addReader(s, pid, dealt, rnd);
   return s;
 };
 
 /** Seat a player: their own book plus three starter cards to choose from. */
-function addReader(s: RelayState, pid: string, deck: Words[] = shuffle([...deckFor(s.opts.starters)])) {
+function addReader(s: RelayState, pid: string, dealt: Dealt, rnd = Math.random) {
+  const deck = freshFirst(deckFor(s.opts.starters), (w) => w.text, dealt, rnd);
   const taken = new Set(Object.values(s.choices).flat().map((w) => w.text));
   const fresh = deck.filter((w) => !taken.has(w.text));
   s.choices[pid] = (fresh.length >= CHOICES ? fresh : deck).slice(0, CHOICES);
+  remember(dealt, s.choices[pid].map((w) => w.text));
   const id = newId();
   s.books[id] = { id, owner: pid, starter: null, pages: [] };
   s.bookOf[pid] = id;
@@ -383,12 +385,12 @@ export const endingOf = (b: Book): Words | null => {
 
 /** Someone joined mid-game: during the pick they take a seat;
  *  later they sit this one out and play the next. */
-export function join(s: RelayState, pid: string) {
+export function join(s: RelayState, pid: string, dealt: Dealt = []) {
   if (s.phase !== "pick" || isPlaying(s, pid)) return;
   const crew = s.crews.reduce((a, b) => (b.length < a.length ? b : a), s.crews[0] ?? []);
   if (!s.crews.length) s.crews.push(crew);
   crew.push(pid);
-  addReader(s, pid);
+  addReader(s, pid, dealt);
   s.seq++;
 }
 
