@@ -65,6 +65,7 @@ The patterns every game had been writing for itself, in one place. Import from `
 | `Scores` | `standings` (shared places), `leaders`, `teamTotals`, `perTeam`, `addPoints` | Trivia, Charades, Thinking Cap |
 | `shuffle`, `shuffleInPlace`, `pickOne`, `rid`, `Rng` | Randomness as a parameter so tests can seed it | everywhere |
 | `normalize`, `sameText`, `clip` | Compare typed answers ("Grandma!" = "grandma") | Name Game, Who Said It? |
+| `dealtFrom`, `freshFirst`, `remember` (`src/kit/memory.ts`) | The room's memory of cards already dealt, kept between games so nothing repeats until a deck runs out (then the oldest come back first) | Doodle Relay |
 | `gameAct`, `ClockFields`, `Standing`, `Slip` (`src/kit/protocol.ts`) | Schema helpers for a game's protocol slice (browser-safe) | every protocol |
 | `fakeRoom`, `fakeRoster` (`src/kit/testing.ts`) | A RoomCtx / Roster from `{ players: { mia: 0, leo: 1 }, asleep: [...], guests: { leo: "mia" } }` for unit tests | `test/kit.test.ts`, `test/teamgames.test.ts` |
 

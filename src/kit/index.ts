@@ -8,6 +8,7 @@ export { askerOf, viewerPid, CONTROLLER_ONLY, PHONE_ONLY, type Asker } from "./a
 export { bool, int, oneOf, options, type OptionSpec, type Parsed } from "./options";
 export { orRefuse, refuse, refuseUnless, runOrRefuse, Refusal } from "./refusal";
 export { rosterOf, type Roster } from "./roster";
+export { dealtFrom, freshFirst, remember, type Dealt } from "./memory";
 export { pickOne, rid, shuffle, shuffleInPlace, type Rng } from "./rng";
 export { hiddenCount, mostHidden } from "./sides";
 export { clip, normalize, sameText } from "./text";
