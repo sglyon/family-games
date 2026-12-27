@@ -35,8 +35,10 @@ export interface GameUi<V extends P.GameView> {
   sting?(prev: V | null, next: V): StingKind | null | undefined;
   /** Phones stay silent in this game (haptics only): Simon Says, where a sound would give the game away. */
   quietPhone?: boolean;
-  /** Everyone plays alone: the lobby shows one list instead of team sheets. */
-  teamless?: boolean;
+  /** Everyone plays alone: the lobby shows one list instead of team sheets. A function when an option decides. */
+  teamless?: boolean | ((o: P.Opts) => boolean);
+  /** What will really happen when `players` can't have what the options ask for; null when they can. */
+  lobbyNote?(o: P.Opts, players: number): string | null;
   /** The game's board-game piece, drawn for the lobby picker. */
   piece(h: H, size: string): Html;
   /** Option controls for the TV lobby, given the merged options. */

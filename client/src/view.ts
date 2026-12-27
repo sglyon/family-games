@@ -9,6 +9,7 @@ import { albumOverlay, drawingsPage } from "./drawings";
 import { albumBtn } from "./games/doodle/view";
 import { rulesBtn, rulesOverlay, rulesPage, teachView, type HelperTv } from "./howto";
 import { backButton, btn, hat, icon, plural, say, seg, tag, teamOf } from "./ui";
+import type { GameUi } from "./games/types";
 import { isNative } from "./native";
 
 /** The iOS app (no browser chrome) gets its own way out of a room. */
@@ -335,8 +336,14 @@ const optsPanel = (h: H, s: P.State, cls = ""): Html => {
   const { game, opts } = picked(s);
   const ui = uiForId(game.id);
   const opt = (key: string) => (v: P.Opts[string]) => Message.SetOpt({ key, value: v });
-  return h.div([h.Class(`opts ${cls}`)], ui ? ui.lobbyOpts(h, opts, opt) : []);
+  const n = s.room.players.length;
+  const note = n >= game.minPlayers ? ui?.lobbyNote?.(opts, n) : null;
+  return h.div([h.Class(`opts ${cls}`)], ui ? [...ui.lobbyOpts(h, opts, opt), note ? h.p([h.Class("opt-note"), h.Role("status")], [note]) : null] : []);
 };
+
+/** Does everyone play alone, with these options? */
+const playsAlone = (ui: Pick<GameUi<P.GameView>, "teamless"> | undefined, opts: P.Opts): boolean =>
+  typeof ui?.teamless === "function" ? ui.teamless(opts) : ui?.teamless === true;
 
 /** Everyone here shows at once: columns by how wide a sheet is, then the CSS sizes the names so
  *  this many rows fill it. */
@@ -348,9 +355,8 @@ export const rosterGrid = (sheets: number, most: number): { cols: number; rows: 
 
 const tvLobby = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
-  const { game } = picked(s);
-  const ui = uiForId(game.id);
-  const teamless = ui?.teamless === true; // everyone plays alone
+  const { game, opts } = picked(s);
+  const teamless = playsAlone(uiForId(game.id), opts);
   const sheets: ReadonlyArray<{ color: string | null; emoji: string; name: string; players: ReadonlyArray<P.PlayerView> }> = teamless
     ? [{ color: null, emoji: game.emoji, name: "Everyone plays alone", players: r.players }]
     : r.teams.map((t, i) => ({ ...t, players: r.players.filter((p) => p.team === i) }));
@@ -469,7 +475,7 @@ const phoneView = (m: Model, h: H, s: P.State, me: P.PlayerView): Html => {
             leaveBtn(h),
             // tap your name to change it (or your animal), mid-game too
             tag(h, me, s.room, [h.OnClick(Message.OpenedEdit({ pid: me.id }))], "button"),
-            g && uiFor(g).teamless ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name]),
+            g && playsAlone(uiFor(g), "opts" in g ? (g.opts as P.Opts) : {}) ? null : h.span([h.Class("teamchip")], [h.span([], [t.emoji]), t.name]),
             musicToggle(m, h, "phone-sound"),
             inGame && s.room.gameId ? h.button([h.Class("btn plain sm rules-q"), h.Type("button"), h.OnClick(Message.OpenedRules({ id: s.room.gameId })), h.AriaLabel("How to play")], ["?"]) : null,
           ]),
@@ -622,8 +628,8 @@ const tvRemote = (h: H, s: P.State): Html => {
  *  teams, and start. The TV shows the same pick as it changes. */
 const helperLobby = (m: Model, h: H, s: P.State): Html => {
   const r = s.room;
-  const { game } = picked(s);
-  const teamless = uiForId(game.id)?.teamless === true;
+  const { game, opts } = picked(s);
+  const teamless = playsAlone(uiForId(game.id), opts);
   return h.div([h.Class("helper helper-lobby")], [
     h.span([h.Class("lbl")], [icon(h, "star"), "You're the helper. Run the night from here!"]),
     pickBtn(h, s),

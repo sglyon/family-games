@@ -457,7 +457,7 @@ const cues = (prev: TriviaView | null, g: TriviaView, ctx: { onTv: boolean; me: 
 };
 
 export const TriviaUi: GameUi<TriviaView> = {
-  teamless: true, // solo scores by default; team totals are an option
+  teamless: (o) => o.teams !== true, // solo scores by default; team totals are an option
   tracks: { think: "wheel" }, // quiz show
   piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["🛎️"]),
   lobbyOpts: triviaOptions,

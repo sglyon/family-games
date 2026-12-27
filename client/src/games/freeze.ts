@@ -242,7 +242,8 @@ export const helper = (m: Model, h: H, s: P.State, g: V): Html[] => {
 const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
   seg(h, "Freeze on", ["phones", "judge"], o.mode, set("mode"), (v) => (v === "judge" ? "A judge" : "Phones")),
   seg(h, "Speed", ["gentle", "normal", "fast"], o.pace, set("pace"), (v) => (v === "gentle" ? "Gentle" : v === "fast" ? "Fast" : "Normal")),
-  seg(h, "Out each stop", ["one", "few"], o.cut, set("cut"), (v) => (v === "one" ? "Slowest one" : "Slowest few")),
+  // a judge picks who moved, so nobody is timed
+  ...(o.mode === "judge" ? [] : [seg(h, "Out each stop", ["auto", "one", "few"], o.cut, set("cut"), (v) => (v === "auto" ? "Auto" : v === "one" ? "Slowest one" : "Slowest few"))]),
   seg(h, "Lives", [1, 2, 3], o.lives, set("lives")),
   seg(h, "Read aloud", [true, false], o.readAloud, set("readAloud"), yesNo),
 ];

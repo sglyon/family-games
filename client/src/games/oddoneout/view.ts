@@ -5,7 +5,7 @@ import type { Html } from "foldkit/html";
 import type * as P from "../../../../src/protocol";
 import type { OddOneOutView } from "../../../../src/games/oddoneout/protocol";
 import { G as O, confirm, roomAct, type Model } from "../../main";
-import { andList, btn, icon, nameOf, ordinal, pie, playerOf, plural, say, seg, whosIn } from "../../ui";
+import { andList, btn, cappedNote, icon, nameOf, ordinal, pie, playerOf, plural, say, seg, whosIn } from "../../ui";
 import type { Cue, GameUi, H, SetOpt } from "../types";
 
 type V = OddOneOutView;
@@ -327,6 +327,7 @@ const cues = (prev: V | null, g: V, { onTv, me }: { onTv: boolean; me: P.PlayerV
 
 export const OddOneOutUi: GameUi<V> = {
   teamless: true,
+  lobbyNote: (o, n) => cappedNote(n, o.oddCount, "odd one", "odd ones"),
   piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["🕵️"]),
   lobbyOpts,
   tv,

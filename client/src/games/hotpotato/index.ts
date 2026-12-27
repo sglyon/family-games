@@ -263,7 +263,7 @@ const lobbyOpts = (h: H, o: P.Opts, set: SetOpt): Html[] => [
   seg(h, "Fuse", ["short", "medium", "long"], o.fuse, set("fuse"), (v) => (v === "short" ? "Short" : v === "long" ? "Long" : "Medium")),
   seg(h, "Tasks", ["mix", "pictures", "say"], o.tasks, set("tasks"), (v) => (v === "pictures" ? "Pictures" : v === "say" ? "Say it" : "Mix")),
   seg(h, "Throw to", ["anyone", "next"], o.pass, set("pass"), (v) => (v === "next" ? "Next player" : "Anyone")),
-  seg(h, "Grown-up prompts", [true, false], o.hard, set("hard"), yesNo),
+  ...(o.tasks === "pictures" ? [] : [seg(h, "Grown-up prompts", [true, false], o.hard, set("hard"), yesNo)]), // only the spoken tasks have them
   seg(h, "Read aloud", [true, false], o.readAloud, set("readAloud"), yesNo),
 ];
 

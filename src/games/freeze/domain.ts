@@ -18,7 +18,8 @@ import { refuse, refuseUnless, type Rng } from "../../kit";
 
 export type Pace = "gentle" | "normal" | "fast";
 export type Mode = "phones" | "judge";
-export type Cut = "one" | "few";
+/** How many of the slowest go out each stop. auto: one, or a fifth of a big room. */
+export type Cut = "auto" | "one" | "few";
 
 export interface Rules {
   /** phones: everyone with a phone taps FREEZE. judge: a grown-up watches and picks who's out. */
@@ -155,9 +156,15 @@ const nextSong = (g: Freeze, env: Env): Freeze => {
 
 // ---------- judging ----------
 
+/** How many of the slowest go out, with `n` tapping. "few" is always at least two, but never everyone. */
+export const slowestOut = (n: number, cut: Cut): number => {
+  const fifth = Math.floor(n / 5);
+  return cut === "one" ? 1 : Math.max(1, cut === "auto" ? fifth : Math.min(n - 1, Math.max(2, fifth)));
+};
+
 /** Who goes out on this stop, by the taps: everyone who froze before the music stopped, everyone
- *  who never froze (or froze after the window), and the slowest of the rest (one, or a fifth of
- *  the room). Pure, so it can be tested on its own. */
+ *  who never froze (or froze after the window), and the slowest of the rest (`slowestOut` of
+ *  them). Pure, so it can be tested on its own. */
 export const outsOf = (song: Pick<Song, "stopAt" | "windowMs" | "taps">, players: ReadonlyArray<string>, cut: Cut): Record<string, Miss> => {
   const misses: Record<string, Miss> = {};
   const closes = song.stopAt + song.windowMs;
@@ -169,7 +176,7 @@ export const outsOf = (song: Pick<Song, "stopAt" | "windowMs" | "taps">, players
     else if (at < song.stopAt) misses[pid] = "early";
     else ok.push([pid, at]);
   }
-  const k = cut === "one" ? 1 : Math.max(1, Math.floor(players.length / 5));
+  const k = slowestOut(players.length, cut);
   ok.sort((a, b) => b[1] - a[1]); // slowest first
   const more = Math.max(0, k - never);
   // ties with the last one out go out with them

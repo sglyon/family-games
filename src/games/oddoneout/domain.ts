@@ -12,7 +12,7 @@
 //
 // The game state is one aggregate (OddOneOutGame); every command below is a method on that root,
 // checks its own preconditions, and throws Refusal for a user-facing "no".
-import { Ballots, Refusal, shuffle, type Rng } from "../../kit";
+import { Ballots, hiddenCount, Refusal, shuffle, type Rng } from "../../kit";
 import { WORD_PAIRS, type Word, type WordPair } from "./words";
 
 export { Refusal, shuffle, type Rng };
@@ -59,11 +59,9 @@ const CHOICES = 6;
 
 // ---------- small pure helpers ----------
 
-/** How many odd ones a table of n gets: 1 up to 8 players, 2 up to 16, then 3. Never more than a third. */
+/** How many odd ones a table of n gets: as many as asked, if they are outnumbered. Auto is 1 up to 8 players, 2 up to 16, then 3. */
 export function oddCountFor(n: number, asked: number): number {
-  const auto = n <= 8 ? 1 : n <= 16 ? 2 : 3;
-  const want = asked > 0 ? asked : auto;
-  return Math.max(1, Math.min(want, Math.floor(n / 3)));
+  return hiddenCount(n, asked, n <= 8 ? 1 : n <= 16 ? 2 : 3);
 }
 
 /** Laps of clues: small tables go round twice, big tables once (30 kids x 2 laps is too long). */
