@@ -241,6 +241,9 @@ button.tag:hover { background: var(--mustard); }
 .secret .pic { font-size: 84px; line-height: 1; }
 .secret .word { font-family: var(--display); font-size: clamp(40px, 12vw, 58px); line-height: 1.05; overflow-wrap: anywhere; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* beside a guess field: "Pictures" and "Send" have to share the narrowest phone */
+.slip-form .row2 { grid-template-columns: auto minmax(0, 1fr); }
+.slip-form .row2 .btn { padding-inline: 10px; font-size: clamp(20px, 6vw, 28px); }
 .row2 > :only-child { grid-column: span 2; }
 .helper { padding: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-radius: 18px; border: 4px dashed var(--brown-soft); }
 /* in a game: one slim row, the rest in a sheet over the game */
