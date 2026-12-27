@@ -13,7 +13,7 @@
 //   hidden    – the host took a photo off the screens. It scores nothing and is never shown again.
 //   best shot – the photo with the most votes in a round. Every round's best shot is kept for the
 //               end-of-game wall; the rest are thrown away when the next round starts.
-import { Clock, Collect, refuse, Scores, shuffle, type Rng, type Roster } from "../../kit";
+import { type Seen, freshFirst, Clock, Collect, refuse, Scores, shuffle, type Rng, type Roster } from "../../kit";
 import { CHALLENGES, deckOf, type Challenge, type DeckChoice } from "./challenges";
 
 export type Phase = "hunt" | "show" | "vote" | "results" | "over";
@@ -200,8 +200,8 @@ function closeHunt(g: PhotoHunt, now: number, rng: Rng): PhotoHunt {
 
 // ---------- commands ----------
 
-export function newGame(rules: Rules, people: People, now: number, rng: Rng): PhotoHunt {
-  const { challenge, deck } = draw({ rules, deck: [] }, rng, null);
+export function newGame(rules: Rules, people: People, now: number, rng: Rng, seen: Seen = []): PhotoHunt {
+  const { challenge, deck } = draw({ rules, deck: freshFirst(deckOf(rules.deck), String, seen, rng) }, rng, null);
   const g: PhotoHunt = {
     rules, phase: "hunt", round: 1, deck, challenge,
     hunt: Collect.open<Snap>([], now, null), shown: [], showTimer: Clock.stopped, showMs: 0,

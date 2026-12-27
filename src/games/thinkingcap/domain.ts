@@ -9,7 +9,7 @@
 // error the player sees. Nothing here knows about sockets, storage, or the room's
 // mutable state: the room is reached only through the Roster port below.
 import { Data, Result } from "effect";
-import { Clock, int, Scores, oneOf, options, shuffle, TeamTurns, type Roster as RoomRoster, type Rng } from "../../kit";
+import { type Seen, freshFirst, Clock, int, Scores, oneOf, options, shuffle, TeamTurns, type Roster as RoomRoster, type Rng } from "../../kit";
 import { DECK_IDS, deckById, type Card, type DeckId } from "./deck";
 
 export const COUNTDOWN_MS = 3000; // "put it on your forehead" before the clock starts
@@ -120,12 +120,13 @@ const finishTurn = (g: ThinkingCap, why: "time" | "host"): Partial<ThinkingCap> 
 
 // ---------- factory ----------
 
-export const start = (opts: Options, env: Env): ThinkingCap => {
+/** `seen`: cards from earlier games in this room (kit/memory.ts), dealt last. */
+export const start = (opts: Options, env: Env, seen: Seen = []): ThinkingCap => {
   const teams = env.roster.activeTeams();
   const zero = Array.from({ length: MAX_TEAMS }, () => 0);
   const blank: ThinkingCap = {
     version: 0, phase: "ready", opts,
-    pile: shuffle(deckById(opts.deck).cards, env.random),
+    pile: freshFirst(deckById(opts.deck).cards, (c) => c.id, seen, env.random),
     scores: zero, turnsTaken: zero, rotation: {},
     teamTurn: teams[Math.floor(env.random() * teams.length)] ?? 0,
     guesser: null, card: null, startsAt: null, deadline: null, pausedLeft: null, marks: [], lastEnd: null,

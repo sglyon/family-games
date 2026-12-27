@@ -1,7 +1,7 @@
 // Thinking Cap plugged into the room: translates between the room's mutable GameModule
 // contract and the pure domain model, and projects the per-screen view.
 import { Option, Schema } from "effect";
-import { askerOf, orRefuse, refuse, rosterOf } from "../../kit";
+import { seenIn, askerOf, orRefuse, refuse, rosterOf } from "../../kit";
 import type { Actor as RoomActor, GameModule, RoomCtx } from "../../types";
 import { deckById } from "./deck";
 import * as D from "./domain";
@@ -71,8 +71,10 @@ export const ThinkingCap: GameModule<ThinkingCapState> = {
   defaultOpts: D.defaultOptions,
 
   start(ctx, raw) {
-    return { game: D.start(D.clampOptions(raw), env(ctx)) };
+    return { game: D.start(D.clampOptions(raw), env(ctx), seenIn(ctx, "thinkingcap")) };
   },
+
+  dealt: (s) => [...s.game.marks.map((m) => m.card), ...(s.game.card ? [s.game.card] : [])].map((c) => c.id),
 
   tick(ctx, s) {
     s.game = D.tick(s.game, ctx.now);

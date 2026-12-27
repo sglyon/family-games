@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { PICTURE_CARDS } from "../../deck";
-import { askerOf, bool, Clock, int, normalize, options, refuse, rid, rosterOf, shuffleInPlace, TeamTurns, viewerPid } from "../../kit";
+import { seenIn, freshFirst, askerOf, bool, Clock, int, normalize, options, refuse, rid, rosterOf, shuffleInPlace, TeamTurns, viewerPid } from "../../kit";
 import type { GameModule, RoomCtx } from "../../types";
 import { NameGameAct, type NameGameView } from "./protocol";
 
@@ -64,6 +64,22 @@ function startRound(s: NameGameState, round: number) {
   s.pool = shuffleInPlace(Object.keys(s.cards));
 }
 
+/** Picture cards to put in the hat, ones this room hasn't had yet first. */
+const pictures = (ctx: RoomCtx, inHat: ReadonlyArray<Card> = []) => {
+  const used = new Set(inHat.map((c) => normalize(c.text)));
+  return freshFirst(PICTURE_CARDS.filter((p) => !used.has(normalize(p.word))), (p) => p.word, seenIn(ctx, "namegame"));
+};
+
+/** Picture-only games: a hat full of picture cards nobody wrote. */
+function fillHat(ctx: RoomCtx, s: NameGameState) {
+  s.cards = {};
+  const n = Math.max(8, Object.keys(ctx.state.players).length * s.opts.namesPerPlayer);
+  for (const pc of pictures(ctx).slice(0, n)) {
+    const id = rid();
+    s.cards[id] = { id, text: pc.word, emoji: pc.emoji, by: null };
+  }
+}
+
 /** Next team, next giver, full-length turn. */
 function handOver(ctx: RoomCtx, s: NameGameState) {
   Object.assign(s, TeamTurns.passToNextTeam(rosterOf(ctx), s));
@@ -88,11 +104,7 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
       turnMs: opts.turnSeconds * 1000, turnGot: [], turnSkips: 0, lastEnd: null, seq: 0,
     };
     if (opts.pictureOnly) {
-      const n = Math.max(8, Object.keys(ctx.state.players).length * opts.namesPerPlayer);
-      for (const pc of shuffleInPlace([...PICTURE_CARDS]).slice(0, n)) {
-        const id = rid();
-        s.cards[id] = { id, text: pc.word, emoji: pc.emoji, by: null };
-      }
+      fillHat(ctx, s);
       beginPlay(ctx, s);
     }
     return s;
@@ -101,6 +113,8 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
   tick(ctx, s) {
     if (s.phase === "turn" && Clock.expired(s, ctx.now)) endTurn(s, ctx.now, "time");
   },
+
+  dealt: (s) => Object.values(s.cards).filter((c) => c.emoji).map((c) => c.text),
 
   waitingOn: (ctx, s) =>
     s.phase === "submit" ? rosterOf(ctx).ids().filter((p) => Object.values(s.cards).filter((c) => c.by === p).length < s.opts.namesPerPlayer)
@@ -123,10 +137,8 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
         let text = (msg.text ?? "").trim().slice(0, 40);
         let emoji: string | undefined;
         if (msg.random) {
-          const used = new Set(Object.values(s.cards).map((c) => normalize(c.text)));
-          const choices = PICTURE_CARDS.filter((p) => !used.has(normalize(p.word)));
-          if (!choices.length) refuse("Out of picture cards");
-          const pc = choices[Math.floor(Math.random() * choices.length)];
+          const [pc] = pictures(ctx, Object.values(s.cards));
+          if (!pc) return refuse("Out of picture cards");
           text = pc.word; emoji = pc.emoji;
         }
         if (!normalize(text)) refuse("Type a name first");
@@ -146,12 +158,11 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
       case "fillRandom": {
         // controller tops up everyone who hasn't finished with picture cards
         if (!ctl || s.phase !== "submit") refuse("Not allowed");
-        const used = new Set(Object.values(s.cards).map((c) => normalize(c.text)));
-        const pool = shuffleInPlace(PICTURE_CARDS.filter((p) => !used.has(normalize(p.word))));
+        const pool = pictures(ctx, Object.values(s.cards));
         for (const p of Object.values(ctx.state.players)) {
           let have = Object.values(s.cards).filter((c) => c.by === p.id).length;
           while (have < s.opts.namesPerPlayer && pool.length) {
-            const pc = pool.pop()!; const id = rid();
+            const pc = pool.shift()!; const id = rid();
             s.cards[id] = { id, text: pc.word, emoji: pc.emoji, by: p.id };
             have++;
           }
@@ -235,6 +246,7 @@ export const NameGame: GameModule<NameGameState, NameGameAct> = {
       case "playAgain": {
         if (!ctl || s.phase !== "gameOver") refuse("Not allowed");
         s.scores = ROUNDS.map(() => Array(ctx.state.teamCount).fill(0));
+        if (s.opts.pictureOnly) fillHat(ctx, s);
         startRound(s, 0);
         handOver(ctx, s);
         s.phase = "ready";

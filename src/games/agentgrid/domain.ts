@@ -12,7 +12,7 @@
 // A single immutable aggregate: every command is a pure function from the old game to a new one,
 // or a Rejected error the player sees. The room is reached only through the kit's Roster port.
 import { Data, Result } from "effect";
-import { Clock, bool, int, normalize, oneOf, options, shuffle, type Roster as RoomRoster, type Rng } from "../../kit";
+import { type Seen, freshFirst, Clock, bool, int, normalize, oneOf, options, shuffle, type Roster as RoomRoster, type Rng } from "../../kit";
 import { DECK_IDS, deckOf, type CardFace, type DeckId } from "./cards";
 
 export const MAX_TEAMS = 4;
@@ -311,9 +311,10 @@ const open = (g: AgentGrid, card: Card, team: number, env: Env): Partial<AgentGr
 
 // ---------- factory ----------
 
-export const start = (opts: Options, env: Env): AgentGrid => {
+/** `seen`: cards from earlier games in this room (kit/memory.ts), dealt last. */
+export const start = (opts: Options, env: Env, seen: Seen = []): AgentGrid => {
   const blank: AgentGrid = {
-    version: 0, phase: "clue", opts, round: 1, pile: shuffle(deckOf(opts.deck), env.random), teams: [], cards: [], turnIdx: 0,
+    version: 0, phase: "clue", opts, round: 1, pile: freshFirst(deckOf(opts.deck), (f) => f.word, seen, env.random), teams: [], cards: [], turnIdx: 0,
     givers: {}, rotation: {}, clue: null, guessesLeft: 0, openedThisTurn: 0, pointed: null, timer: Clock.stopped,
     skipping: [], out: [], last: null, clues: 0, end: null, wins: zeros(), starter: 0,
   };

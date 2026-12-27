@@ -1,7 +1,7 @@
 // Who Said It? plugged into the room: translates socket actions into domain commands,
 // applies them to the round, and projects a per-viewer view (who wrote what stays secret).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, orRefuse, refuse, rosterOf, viewerPid } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, orRefuse, refuse, rosterOf, viewerPid } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { DECKS, PICS, type PicSet } from "./prompts";
@@ -52,8 +52,10 @@ export const FamilyGame: GameModule<D.RoundState> = {
   defaultOpts: Options.defaults,
 
   start(ctx, raw) {
-    return D.start(env(ctx), Options.parse(raw));
+    return D.start(env(ctx), Options.parse(raw), seenIn(ctx, "familygame"));
   },
+
+  dealt: (s) => s.usedPrompts,
 
   action(ctx, s, actor, msg) {
     if (!isAct(msg)) refuse("Not in this game");

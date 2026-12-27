@@ -7,7 +7,7 @@
 //
 // The game is an immutable value: every command returns the next HotCold. The adapter (index.ts)
 // keeps it in the room's mutable box.
-import { Collect, pickOne, refuse, refuseUnless, Scores, shuffle, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, Collect, pickOne, refuse, refuseUnless, Scores, shuffle, type Rng } from "../../kit";
 import { QUESTIONS, ROOM_QUESTIONS, type Question, type RoomFacts } from "./questions";
 
 export type Scoring = "closest" | "under";
@@ -51,7 +51,7 @@ export interface HotCold {
   readonly round: Round;
   /** Question ids still to ask this game, in order (room questions included). */
   readonly queue: ReadonlyArray<string>;
-  /** Question ids asked in earlier games, so "play again" brings new ones. */
+  /** Question ids dealt in this game and the room's earlier ones, longest ago first. */
   readonly used: ReadonlyArray<string>;
   readonly scores: Scores.Points;
 }
@@ -113,20 +113,14 @@ export const score = (entries: ReadonlyArray<readonly [string, number]>, answer:
 // ---------- setting up ----------
 
 const deal = (rules: Rules, used: ReadonlyArray<string>, rng: Rng, players: number): { queue: string[]; used: string[] } => {
-  let fresh = QUESTIONS.filter((x) => !used.includes(x.id));
-  let nextUsed = [...used];
   const fixed = Math.max(1, rules.rounds - (players >= 2 ? 1 : 0));
-  if (fresh.length < fixed) {
-    fresh = [...QUESTIONS];
-    nextUsed = [];
-  }
-  const picks = shuffle(fresh, rng).slice(0, fixed).map((x) => x.id);
+  const picks = freshFirst(QUESTIONS, (x) => x.id, used, rng).slice(0, fixed).map((x) => x.id);
   if (rules.rounds > picks.length) {
     // one question the room answers, somewhere after the first
     const at = 1 + Math.floor(rng() * picks.length);
     picks.splice(at, 0, pickOne(ROOM_QUESTIONS, rng).id);
   }
-  return { queue: picks, used: [...nextUsed, ...picks] };
+  return { queue: picks, used: remember(used, picks) };
 };
 
 const questionFor = (id: string, facts: RoomFacts): Question => {
@@ -151,7 +145,10 @@ const begin = (rules: Rules, used: ReadonlyArray<string>, env: Env, scores: Scor
   return { rules, phase: "guess", round: openRound(rules, 1, d.queue[0], env), queue: d.queue.slice(1), used: d.used, scores };
 };
 
-export const start = (rules: Rules, env: Env): HotCold => begin(rules, [], env, {});
+export const start = (rules: Rules, env: Env, seen: Seen = []): HotCold => begin(rules, seen, env, {});
+
+/** Questions that have been asked (not the ones still queued). */
+export const dealt = (g: HotCold): string[] => g.used.filter((id) => !g.queue.includes(id));
 
 // ---------- commands ----------
 

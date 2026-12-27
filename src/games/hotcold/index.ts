@@ -2,7 +2,7 @@
 // and who's here, and projects the per-screen view (other people's guesses stay hidden until the
 // answer is out).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, Scores, viewerPid, Collect } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, rosterOf, Scores, viewerPid, Collect } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { HotColdAct, type HotColdView } from "./protocol";
@@ -77,7 +77,8 @@ export const HotCold: GameModule<HotColdState, HotColdAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(HotColdAct),
-  start: (ctx, raw) => ({ game: D.start(rulesFrom(raw), envOf(ctx)) }),
+  start: (ctx, raw) => ({ game: D.start(rulesFrom(raw), envOf(ctx), seenIn(ctx, "hotcold")) }),
+  dealt: (s) => D.dealt(s.game),
   action: (ctx, s, actor, msg) => {
     s.game = act(ctx, s.game, actor, msg);
   },

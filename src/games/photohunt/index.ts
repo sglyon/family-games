@@ -2,7 +2,7 @@
 // authorizes acts, hands the domain the clock, randomness and roster, and projects per-viewer views
 // (names stay off the photos until the results, except on the photographer's own phone).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, refuse, rosterOf, viewerPid } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, refuse, rosterOf, viewerPid } from "../../kit";
 import type { BlobStore, GameModule, RoomCtx, Viewer } from "../../types";
 import { CHALLENGES, DECKS } from "./challenges";
 import * as D from "./domain";
@@ -83,7 +83,8 @@ export const PhotoHunt: GameModule<PhotoHuntState, PhotoHuntAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(PhotoHuntAct),
-  start: (ctx, raw) => ({ game: D.newGame(Options.parse(raw), people(ctx), ctx.now, rng) }),
+  start: (ctx, raw) => ({ game: D.newGame(Options.parse(raw), people(ctx), ctx.now, rng, seenIn(ctx, "photohunt")) }),
+  dealt: (s) => [String(s.game.challenge)],
   action(ctx, s, actor, msg) {
     const who = askerOf(ctx, actor);
     const g = s.game, ppl = people(ctx), now = ctx.now;

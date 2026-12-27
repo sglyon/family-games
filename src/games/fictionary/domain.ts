@@ -13,7 +13,7 @@
 //              are one entry with several authors.
 //   knew it  – a writer who handed in the real meaning itself. They score, and it's not a fake.
 //   vote     – everyone in the room picks the entry they think is real (never their own).
-import { Ballots, Clock, Collect, Scores, refuse, sameText, shuffle, clip, type Rng, type Roster } from "../../kit";
+import { type Seen, remember, freshFirst, Ballots, Clock, Collect, Scores, refuse, sameText, shuffle, clip, type Rng, type Roster } from "../../kit";
 import { packOf, type Pack, type Word } from "./words";
 
 export interface Rules {
@@ -58,7 +58,7 @@ export interface Fictionary {
   readonly phase: Phase;
   readonly round: number; // 1-based
   readonly scores: Readonly<Record<string, number>>;
-  readonly used: ReadonlyArray<string>; // words played this game
+  readonly used: ReadonlyArray<string>; // words played in this room, longest ago first
   readonly wrote: Readonly<Record<string, number>>; // rounds each player has written in
   readonly r: Round;
 }
@@ -99,12 +99,9 @@ export function pickWriters(players: ReadonlyArray<string>, wrote: Readonly<Reco
     .map((x) => x.p);
 }
 
-/** A fresh word from the pack, avoiding ones already played (until the pack runs out). */
+/** A fresh word from the pack, avoiding ones already played (until the pack runs out, then the longest ago). */
 export function pickWord(pack: Pack, used: ReadonlyArray<string>, rng: Rng): Word {
-  const all = packOf(pack);
-  const fresh = all.filter((w) => !used.includes(w.word));
-  const from = fresh.length ? fresh : all;
-  return from[Math.floor(rng() * from.length)];
+  return freshFirst(packOf(pack), (w) => w.word, used, rng)[0];
 }
 
 /**
@@ -163,13 +160,13 @@ function deal(g: Omit<Fictionary, "r" | "phase"> & Partial<Pick<Fictionary, "r" 
     phase: "write",
     round: g.round + 1,
     scores,
-    used: [...g.used, word.word],
+    used: remember(g.used, [word.word]),
     wrote: Object.fromEntries([...new Set([...Object.keys(g.wrote), ...writers])].map((p) => [p, (g.wrote[p] ?? 0) + (writers.includes(p) ? 1 : 0)])),
     r: { word, writers, write: Collect.open(writers, env.now, ms), knew: [], ballot: [], vote: emptyWindow(), deltas: {} },
   };
 }
 
-export const newGame = (rules: Rules, env: Env): Fictionary => deal({ rules, round: 0, scores: {}, used: [], wrote: {} }, env);
+export const newGame = (rules: Rules, env: Env, seen: Seen = []): Fictionary => deal({ rules, round: 0, scores: {}, used: seen, wrote: {} }, env);
 
 /** A writer hands in (or replaces) their fake. */
 export function submitFake(g: Fictionary, pid: string, raw: string, env: Env): Fictionary {

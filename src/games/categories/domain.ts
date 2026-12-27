@@ -14,7 +14,7 @@
 //
 // The game is one aggregate (CategoriesGame); each command checks its own preconditions and
 // throws a Refusal for a user-facing "no".
-import { Collect, normalize, refuse, shuffle, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, Collect, normalize, refuse, shuffle, type Rng } from "../../kit";
 import { DECKS, LETTERS, type Category, type DeckLevel } from "./deck";
 
 export type Present = (pid: string) => boolean;
@@ -48,7 +48,7 @@ export interface CategoriesGame {
   rollUntil: number | null;
   scores: Record<string, number>;
   usedLetters: string[];
-  usedCats: string[];
+  usedCats: string[]; // the room's earlier games included, longest ago first
   r: Round;
 }
 
@@ -132,8 +132,8 @@ const emptyRound = (): Round => ({
   letter: "A", cats: [], seated: [], sheets: {}, window: Collect.open([], 0, null), review: 0, vetoes: {}, rulings: {}, deltas: {},
 });
 
-export function newGame(rules: Rules, players: ReadonlyArray<string>, now: number, rng: Rng): CategoriesGame {
-  const g: CategoriesGame = { rules, phase: "roll", round: 0, rollUntil: null, scores: {}, usedLetters: [], usedCats: [], r: emptyRound() };
+export function newGame(rules: Rules, players: ReadonlyArray<string>, now: number, rng: Rng, seen: Seen = []): CategoriesGame {
+  const g: CategoriesGame = { rules, phase: "roll", round: 0, rollUntil: null, scores: {}, usedLetters: [], usedCats: [...seen], r: emptyRound() };
   deal(g, players, now, rng);
   return g;
 }
@@ -146,9 +146,8 @@ export function deal(g: CategoriesGame, players: ReadonlyArray<string>, now: num
   const letter = shuffle(letters.filter((l) => !g.usedLetters.includes(l)), rng)[0];
   g.usedLetters.push(letter);
   const deck = DECKS[g.rules.deck];
-  if (deck.length - g.usedCats.length < g.rules.count) g.usedCats = [];
-  const cats = shuffle(deck.filter((c) => !g.usedCats.includes(c.text)), rng).slice(0, g.rules.count);
-  g.usedCats.push(...cats.map((c) => c.text));
+  const cats = freshFirst(deck, (c) => c.text, g.usedCats, rng).slice(0, g.rules.count);
+  g.usedCats = remember(g.usedCats, cats.map((c) => c.text));
   for (const p of players) g.scores[p] ??= 0;
   g.round += 1;
   g.phase = "roll";

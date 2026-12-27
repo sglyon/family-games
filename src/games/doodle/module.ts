@@ -1,14 +1,11 @@
 // Doodle Relay as a room GameModule: routes decoded actions to the domain commands and
 // projects the aggregate into each viewer's DoodleView (secrets stay on the right phone).
 import { Schema } from "effect";
-import { askerOf, CONTROLLER_ONLY, dealtFrom, rosterOf, viewerPid } from "../../kit";
+import { askerOf, CONTROLLER_ONLY, rosterOf, seenIn, viewerPid } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
 import { DoodleAct, type BookView, type DoodleView } from "./protocol";
 import { keepsakeOf, pageView } from "./keepsake";
 import * as Relay from "./relay";
-
-/** The starter cards this room has already been dealt, so no game repeats another's. */
-const dealtOf = (ctx: RoomCtx, opts: Relay.RelayState["opts"]) => dealtFrom(ctx.state, `doodle:${opts.starters}`);
 
 export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   id: "doodle",
@@ -20,8 +17,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   decodeAct: Schema.decodeUnknownOption(DoodleAct),
 
   start(ctx, raw) {
-    const opts = Relay.parseOpts(raw);
-    return Relay.newRelay(rosterOf(ctx).ids(), opts, undefined, dealtOf(ctx, opts));
+    return Relay.newRelay(rosterOf(ctx).ids(), Relay.parseOpts(raw), undefined, seenIn(ctx, "doodle"));
   },
 
   tick(ctx, s) {
@@ -33,6 +29,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   nextAlarm: Relay.nextAlarm,
   quiet: (msg) => msg.a === "draftSketch",
   keepsake: keepsakeOf,
+  dealt: (s) => Object.values(s.choices).flat().map((w) => w.text),
 
   action(ctx, s, actor, msg) {
     const who = askerOf(ctx, actor);
@@ -75,7 +72,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
       case "playAgain": {
         who.controllerOnly();
         if (s.phase !== "over") throw new Relay.Refusal(CONTROLLER_ONLY);
-        const next = Relay.newRelay(rosterOf(ctx).ids(), s.opts, undefined, dealtOf(ctx, s.opts));
+        const next = Relay.newRelay(rosterOf(ctx).ids(), s.opts, undefined, seenIn(ctx, "doodle"));
         Object.assign(s, next);
         return;
       }
@@ -83,7 +80,7 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   },
 
   onJoin(ctx, s, pid) {
-    Relay.join(s, pid, dealtOf(ctx, s.opts));
+    Relay.join(s, pid, seenIn(ctx, "doodle"));
   },
 
   onLeave(ctx, s, pid) {

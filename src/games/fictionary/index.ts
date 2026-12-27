@@ -1,7 +1,7 @@
 // Fictionary as a room game: authorizes each act, hands the domain its Env, and projects the
 // per-viewer view. This projection is the only place secrets are filtered.
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, viewerPid, Scores, Collect } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, rosterOf, viewerPid, Scores, Collect } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { FictionaryAct, type FictionaryView } from "./protocol";
@@ -89,7 +89,8 @@ export const Fictionary: GameModule<FictionaryState, FictionaryAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(FictionaryAct),
-  start: (ctx, opts) => ({ game: D.newGame(rulesFrom(opts), env(ctx)) }),
+  start: (ctx, opts) => ({ game: D.newGame(rulesFrom(opts), env(ctx), seenIn(ctx, "fictionary")) }),
+  dealt: (s) => s.game.used,
   action: (ctx, s, actor, msg) => void (s.game = decide(ctx, s.game, actor, msg)),
   tick: (ctx, s) => void (s.game = D.settle(s.game, env(ctx))),
   waitingOn: (_ctx, s) => (s.game.phase === "write" ? Collect.waiting(s.game.r.write) : s.game.phase === "vote" ? Collect.waiting(s.game.r.vote) : []),
