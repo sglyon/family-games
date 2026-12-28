@@ -103,7 +103,7 @@ const landingView = (m: Model, h: H): Html =>
           h.form(
             [h.Class("panel joinbox in"), h.OnSubmit(Message.SubmittedCode())],
             [
-              h.label([h.For("code")], ["Join a game"]),
+              h.label([h.For("code")], ["Join a game 🎲"]),
               h.input([
                 h.Id("code"), h.Class("field code-field"), h.Value(m.codeInput), h.OnInput((value) => Message.ChangedCode({ value })),
                 h.Placeholder("CODE"), h.Maxlength(4), h.Autocomplete("off"), h.Autocapitalize("characters"), h.Spellcheck(false), h.EnterKeyHint("go"),
