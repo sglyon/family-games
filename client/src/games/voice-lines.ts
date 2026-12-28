@@ -25,6 +25,8 @@ import { POP_LINES } from "./hotpotato";
 import * as Bingo from "./bingo";
 import { DECKS as BINGO_DECKS, picturesOf as bingoPictures } from "../../../src/games/bingo/deck";
 import { ANSWER } from "./twentyq";
+import { deckOf as familyDeck } from "../../../src/games/familygame/prompts";
+import { PASS_LINES } from "./familygame";
 import { chainLine } from "./wordchain";
 import { AG_LINES, HIT_LINES, foundLine, theirsLine, wonLine } from "./agentgrid";
 import { TEAM_PRESETS } from "../../../src/types";
@@ -34,6 +36,8 @@ import { RK_LINES } from "./kitchen";
 import { ALL_CARDS } from "../../../src/games/minddial/cards";
 import { BET_LINE, RING, cardLine } from "./minddial";
 import { CHALLENGES } from "../../../src/games/photohunt/challenges";
+import { PLACES as PIN_PLACES } from "../../../src/games/pindrop/places";
+import { placeLine as pinLine } from "./pindrop/view";
 import { PH_LINES } from "./photohunt/view";
 
 const MOONLIGHT = [
@@ -58,6 +62,7 @@ export const voiceLines = (): Record<string, string[]> => {
   const letters = uniq(Object.values(LETTERS).join(""));
   return {
     wouldyou: DILEMMAS.map(question),
+    familygame: [...familyDeck("mix").map((p) => p.text), ...PASS_LINES.filter(Boolean), "Nope!"],
     hotcold: QUESTIONS.flatMap((q) => [q.text, answerLine(q.answer)]),
     categories: uniq([...letters.map(letterLine), ...Object.values(DECKS).flat().map((c) => c.text)]),
     twentyq: Object.values(ANSWER).map((a) => a.say),
@@ -74,6 +79,7 @@ export const voiceLines = (): Record<string, string[]> => {
     hotpotato: [...PICTURES.map((c) => tapLine(c.a)), ...SAY.map((p) => sayLine(p.a)), ...POP_LINES],
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
     photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
+    pindrop: PIN_PLACES.map(pinLine),
     kitchen: [...Object.values(RK_LINES), `${RK_LINES.failed} One more No and it's kitchen chaos!`],
     bingo: uniq([
       ...Object.keys(Bingo.PATTERN).map((p) => Bingo.readyLine(p as keyof typeof Bingo.PATTERN)),

@@ -5,3 +5,4 @@ dist
 build
 .impeccable/live/
 public/app-bundles
+.env

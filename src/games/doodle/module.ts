@@ -1,15 +1,11 @@
 // Doodle Relay as a room GameModule: routes decoded actions to the domain commands and
 // projects the aggregate into each viewer's DoodleView (secrets stay on the right phone).
 import { Schema } from "effect";
-import { askerOf, CONTROLLER_ONLY, rosterOf, viewerPid } from "../../kit";
+import { askerOf, CONTROLLER_ONLY, rosterOf, seenIn, viewerPid } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
-import { DoodleAct, type BookView, type DoodleView, type PageView } from "./protocol";
+import { DoodleAct, type BookView, type DoodleView } from "./protocol";
+import { keepsakeOf, pageView } from "./keepsake";
 import * as Relay from "./relay";
-
-const pageView = (p: Relay.Page): PageView =>
-  p.kind === "sketch"
-    ? { kind: "sketch", by: p.by, sketch: p.sketch, reactions: p.reactions }
-    : { kind: "guess", by: p.by, words: p.words, auto: p.auto, reactions: p.reactions };
 
 export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   id: "doodle",
@@ -21,15 +17,19 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
   decodeAct: Schema.decodeUnknownOption(DoodleAct),
 
   start(ctx, raw) {
-    return Relay.newRelay(rosterOf(ctx).ids(), Relay.parseOpts(raw));
+    return Relay.newRelay(rosterOf(ctx).ids(), Relay.parseOpts(raw), undefined, seenIn(ctx, "doodle"));
   },
 
   tick(ctx, s) {
     Relay.tick(s, ctx);
+    Relay.lastCall(s, rosterOf(ctx).connected, ctx);
   },
 
   waitingOn: (_ctx, s) => (s.phase === "pick" ? Object.values(s.books).filter((b) => !b.starter).map((b) => b.owner) : s.phase === "play" ? s.crews.flat().filter((p) => Relay.taskOf(s, p) !== null) : []),
   nextAlarm: Relay.nextAlarm,
+  quiet: (msg) => msg.a === "draftSketch",
+  keepsake: keepsakeOf,
+  dealt: Relay.usedStarters,
 
   action(ctx, s, actor, msg) {
     const who = askerOf(ctx, actor);
@@ -47,6 +47,9 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
         return;
       case "submitSketch":
         if (pid) Relay.submitSketch(s, pid, msg.book, msg.page, msg.sketch, ctx);
+        return;
+      case "draftSketch":
+        if (pid) Relay.draftSketch(s, pid, msg.book, msg.page, msg.sketch);
         return;
       case "submitGuess":
         if (pid) Relay.submitGuess(s, pid, msg.book, msg.page, msg.words, ctx);
@@ -69,19 +72,19 @@ export const DoodleRelay: GameModule<Relay.RelayState, DoodleAct> = {
       case "playAgain": {
         who.controllerOnly();
         if (s.phase !== "over") throw new Relay.Refusal(CONTROLLER_ONLY);
-        const next = Relay.newRelay(rosterOf(ctx).ids(), s.opts);
+        const next = Relay.newRelay(rosterOf(ctx).ids(), s.opts, undefined, seenIn(ctx, "doodle"));
         Object.assign(s, next);
         return;
       }
     }
   },
 
-  onJoin(_ctx, s, pid) {
-    Relay.join(s, pid);
+  onJoin(ctx, s, pid) {
+    Relay.join(s, pid, seenIn(ctx, "doodle"));
   },
 
   onLeave(ctx, s, pid) {
-    Relay.leave(s, pid, ctx);
+    Relay.leave(s, pid, ctx, ctx.state.players[pid]);
   },
 
   view(ctx, s, viewer) {
@@ -145,7 +148,8 @@ export function viewOf(ctx: RoomCtx, s: Relay.RelayState, viewer: Viewer): Doodl
         total: b.pages.length,
         shown: s.show.page,
       };
-      const mine = pid ? b.pages.findIndex((p) => p.by === pid) : -1;
+      // with fewer players than pages you're in a book more than once: the page on show wins
+      const mine = !pid ? -1 : b.pages[s.show.page]?.by === pid ? s.show.page : b.pages.findIndex((p) => p.by === pid);
       return {
         ...common,
         phase: "reveal",

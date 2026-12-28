@@ -14,11 +14,26 @@ export const serverNow = (): number | null => {
   return o === null ? null : Date.now() + o;
 };
 
-/** Sync a fresh socket: a quick burst (the quickest of these wins), then now and then. */
+/** How stale the last sync may get before the next state message triggers another one. */
+const RESYNC_MS = 12_000;
+let lastSync = 0;
+
+const ping = (ws: WebSocket) => {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  lastSync = Date.now();
+  ws.send(syncRequest(lastSync));
+};
+
+/** Sync a fresh socket: a quick burst (the quickest of these wins). After that, see `resync`. */
 export const startSync = (ws: WebSocket): (() => void) => {
   serverClock.reset();
-  const ping = () => { if (ws.readyState === WebSocket.OPEN) ws.send(syncRequest(Date.now())); };
-  const burst = [0, 150, 300, 600, 1000, 1600].map((ms) => setTimeout(ping, ms));
-  const every = setInterval(ping, 12_000);
-  return () => { burst.forEach(clearTimeout); clearInterval(every); };
+  const burst = [0, 150, 300, 600, 1000, 1600].map((ms) => setTimeout(() => ping(ws), ms));
+  return () => burst.forEach(clearTimeout);
+};
+
+/** Top up the sync after the room has sent us something. The room is awake right then, so this
+ *  adds no wake-up; a room nobody is touching sends nothing, gets no sync requests, and can
+ *  hibernate. (A timer here would wake every idle room every few seconds, once per screen.) */
+export const resync = (ws: WebSocket): void => {
+  if (Date.now() - lastSync >= RESYNC_MS) ping(ws);
 };

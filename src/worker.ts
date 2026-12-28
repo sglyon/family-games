@@ -1,11 +1,13 @@
 import { Room, vapidOf, type Env } from "./room";
+import { Album } from "./albums/album";
+import { handleAlbums } from "./albums/http";
 import { handleVoice, isTeachLine } from "./voice";
 import html from "../client/index.html";
 import css from "../client/style.css";
 import js from "../build/app.js";
 import sw from "../build/sw.js";
 
-export { Room };
+export { Album, Room };
 
 // No 0/O/1/I/L to keep codes easy to read off a TV.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -91,6 +93,17 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       });
     }
 
+    // finished games' drawings, by unguessable id (src/albums/)
+    if (path.startsWith("/api/albums/")) {
+      const album = (id: string) => env.ALBUMS.get(env.ALBUMS.idFromName(id));
+      return handleAlbums(req, path, {
+        read: (id) => album(id).read(id),
+        card: (id, key) => album(id).card(id, key),
+        remove: (id, key) => album(id).remove(key),
+        tellRoom: (room, id) => env.ROOMS.get(env.ROOMS.idFromName(room)).albumDeleted(id),
+      });
+    }
+
     const ws = path.match(/^\/ws\/([A-Za-z]{4})$/);
     if (ws) {
       const c = ws[1].toUpperCase();
@@ -100,6 +113,12 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
 
     // a missing screenshot or narration file is a 404, not the app (the narrator falls back to speech)
     if (/\.(jpg|png|svg|mp3|webmanifest)$/.test(path)) return new Response("not found", { status: 404 });
+    if (req.method === "GET" && path.startsWith("/drawings")) {
+      // an album's link is its password: keep it out of search engines
+      const page = asset(html, "text/html; charset=utf-8");
+      page.headers.set("x-robots-tag", "noindex");
+      return page;
+    }
     if (req.method === "GET") return asset(html, "text/html; charset=utf-8");
     return new Response("not found", { status: 404 });
 }

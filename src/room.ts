@@ -5,23 +5,37 @@ import { Option } from "effect";
 import { decodeEnvelope, decodeRoomAct, isEnvelope, type RoomAct, type State } from "./protocol";
 import { Refusal } from "./kit/refusal";
 import { syncReply } from "./kit/timesync";
+import { noteDealt } from "./kit/memory";
 import { pickOne, rid, shuffleInPlace } from "./kit/rng";
+import * as Lobby from "./lobby";
 import { TEAM_PRESETS, type Actor, type RoomCtx, type RoomState } from "./types";
 import { cleanSub, send as sendPush, type VapidKeys } from "./push/webpush";
 import { turnPings } from "./push/turns";
+import type { Album } from "./albums/album";
 import { cleanApns, sendApns, type ApnsKeys } from "./push/apns";
 
+// Idle rooms hibernate: sockets use the Hibernation API (acceptWebSocket, attachments for per-socket
+// state), keep-alive pings are answered by the runtime without waking the room, and nothing here
+// runs a JS timer. The only wake-ups an untouched room gets are its alarm. A room nobody has acted
+// in for ROOM_TTL_MS (TV left on overnight included: pings don't count) is closed and wiped.
 const ROOM_TTL_MS = 12 * 3600_000; // idle rooms are wiped after 12h
+/** A game alarm that is still due right after the game ticked is stuck; retry it this much later. */
+const STALE_ALARM_RETRY_MS = 30_000;
 const MAX_PLAYERS = 40;
 const MAX_GUESTS_PER_PHONE = 8;
+const MAX_ALBUMS = 20; // albums a room remembers it made; the albums themselves have no limit
+const MAX_SCREENS = 6; // second TVs in one room
 const BLOB = "blob:"; // storage key prefix for game blobs (photos)
 
 /** pid is the phone's owner; seat is who it is playing as (the owner, or one of their guests).
- *  hidden: the page is in the background (the socket can outlive that for a while). */
-interface Attachment { role: "host" | "player"; pid?: string; seat?: string; hidden?: boolean }
+ *  hidden: the page is in the background (the socket can outlive that for a while).
+ *  "screen" is a second TV (another house on a video call): it shows what the TV shows and plays
+ *  its own sound, but it can't change anything. Joining one needs only the room code. */
+interface Attachment { role: "host" | "player" | "screen"; pid?: string; seat?: string; hidden?: boolean }
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
+  ALBUMS: DurableObjectNamespace<Album>;
   VOICE?: R2Bucket;
   OPENAI_API_KEY?: string;
   /** Web Push sender keys (`npm run push:keys` makes and stores them). No keys, no pushes. */
@@ -87,14 +101,15 @@ export class Room extends DurableObject<Env> {
     return this.state !== null;
   }
 
-  private voiceWindow = { start: 0, used: 0 };
-  /** May this room have one more new line spoken? Counts against an hourly cap. */
+  /** May this room have one more new line spoken? Counts against an hourly cap. The count is
+   *  stored, since the room's memory goes whenever it hibernates. */
   async voiceTicket(): Promise<boolean> {
     if (!this.state) return false;
-    const now = Date.now(), w = this.voiceWindow;
-    if (now - w.start > 3600_000) { w.start = now; w.used = 0; }
+    const now = Date.now();
+    let w = (await this.ctx.storage.get<{ start: number; used: number }>("voice")) ?? { start: 0, used: 0 };
+    if (now - w.start > 3600_000) w = { start: now, used: 0 };
     if (w.used >= VOICE_PER_HOUR) return false;
-    w.used++;
+    await this.ctx.storage.put("voice", { start: w.start, used: w.used + 1 });
     return true;
   }
 
@@ -111,6 +126,9 @@ export class Room extends DurableObject<Env> {
     if (role === "host") {
       if (tok !== s.hostToken) return reject(4001, "This screen isn't the host for that room.");
       att = { role: "host" };
+    } else if (role === "screen") {
+      if (this.screenCount() >= MAX_SCREENS) return reject(4009, "That room has all the screens it can take.");
+      att = { role: "screen" };
     } else {
       let p = tok ? Object.values(s.players).find((x) => x.token === tok) : undefined;
       const name = (url.searchParams.get("name") ?? "").trim().slice(0, 16);
@@ -137,7 +155,7 @@ export class Room extends DurableObject<Env> {
     }
 
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1], [att.role, att.pid ?? "host"]);
+    this.ctx.acceptWebSocket(pair[1], [att.role, att.pid ?? att.role]);
     pair[1].serializeAttachment(att);
     if (welcome) pair[1].send(JSON.stringify(welcome));
     await this.touch();
@@ -152,22 +170,36 @@ export class Room extends DurableObject<Env> {
     const time = syncReply(text, Date.now()); // clock sync: answer this socket alone, nothing changes
     if (time) { ws.send(time); return; }
     const att = ws.deserializeAttachment() as Attachment;
+    if (att.role === "screen") return; // a second TV only watches: drop it, and it isn't activity
     if (att.role === "player" && !s.players[att.pid!]) { ws.close(4003, "removed"); return; }
     const actor = this.actorOf(att);
     const json = decodeEnvelope(text);
     if (Option.isNone(json) || !isEnvelope(json.value)) return; // not an action: drop it
     const g = this.game();
+    // a quiet game action (a draft): keep it, but don't run timers or re-send every screen
+    if (g && json.value.scope === "game") {
+      const act = g.decodeAct(json.value);
+      if (Option.isSome(act) && g.quiet?.(act.value)) {
+        try {
+          g.action(this.roomCtx(), s.game, actor, act.value);
+        } catch (e) {
+          if (!(e instanceof Refusal)) console.error(e);
+          return;
+        }
+        await this.touch();
+        return;
+      }
+    }
     try {
       if (g) g.tick(this.roomCtx(), s.game);
       if (json.value.scope === "game") {
         if (!g) throw new Refusal("No game running");
+        // not one of this game's actions: drop it (but still save and send what tick() changed)
         const act = g.decodeAct(json.value);
-        if (Option.isNone(act)) return; // not one of this game's actions: drop it
-        g.action(this.roomCtx(), s.game, actor, act.value);
+        if (Option.isSome(act)) g.action(this.roomCtx(), s.game, actor, act.value);
       } else {
         const act = decodeRoomAct(json.value);
-        if (Option.isNone(act)) return;
-        this.roomAction(actor, act.value, ws, att);
+        if (Option.isSome(act)) this.roomAction(actor, act.value, ws, att);
       }
     } catch (e) {
       if (e instanceof Refusal) ws.send(JSON.stringify({ t: "error", msg: e.message }));
@@ -175,14 +207,34 @@ export class Room extends DurableObject<Env> {
     }
     await this.touch();
     this.broadcast();
+    this.ctx.waitUntil(this.keep());
   }
 
-  async webSocketClose(ws: WebSocket) {
-    this.broadcast(ws);
+  async webSocketClose(ws: WebSocket, code: number, reason: string) {
+    // complete the close handshake (our compatibility date predates the runtime doing it for us);
+    // 1005/1006 are not codes a close frame may carry
+    try { ws.close(code === 1005 || code === 1006 ? 1000 : code, reason); } catch { /* already closed */ }
+    await this.gone(ws);
   }
 
   async webSocketError(ws: WebSocket) {
+    await this.gone(ws);
+  }
+
+  /** A phone dropped off. The game may stop waiting on it (tick() sees who is still here), so
+   *  let it react, keep what it changed, and tell everyone. Not activity: the idle clock keeps running. */
+  async gone(ws: WebSocket) {
+    const s = this.state;
+    const g = this.game();
+    if (s && g) {
+      try {
+        g.tick(this.roomCtx(ws), s.game);
+        await this.save();
+        await this.schedule();
+      } catch (e) { console.error(e); }
+    }
     this.broadcast(ws);
+    this.ctx.waitUntil(this.keep());
   }
 
   async alarm() {
@@ -195,10 +247,62 @@ export class Room extends DurableObject<Env> {
       return;
     }
     const g = this.game();
-    if (g) g.tick(this.roomCtx(), s.game);
+    // A late alarm can find several deadlines due in a row: let the game catch up on each.
+    for (let i = 0; g && i < 5; i++) {
+      g.tick(this.roomCtx(), s.game);
+      const next = g.nextAlarm(s.game);
+      if (next === null || next > Date.now()) break;
+    }
     this.sweepBlobs();
     await this.save();
-    await this.schedule();
+    await this.schedule(true);
+    this.broadcast();
+    this.ctx.waitUntil(this.keep());
+  }
+
+  // ---- albums: what a game leaves behind (GameModule.keepsake) ----
+  private keeping = "";
+
+  /** Save the running game's keepsake if there's one this room hasn't saved. It runs beside the
+   *  game, never holding it up; if it fails, the next thing that happens in the room tries again. */
+  async keep() {
+    const s = this.state;
+    const k = this.game()?.keepsake?.(this.roomCtx(), s!.game);
+    if (!s || !k) return;
+    let a = s.albums?.find((x) => x.run === k.run);
+    const what = `${k.run}:${k.rev}`;
+    if (this.keeping === what || (a && (a.gone || a.rev >= k.rev))) return;
+    this.keeping = what;
+    if (!a) {
+      a = { id: token(), key: token(), run: k.run, rev: 0, playedAt: Date.now(), for: [] };
+      s.albums = [...(s.albums ?? []), a].slice(-MAX_ALBUMS);
+    }
+    const here = [...s.order];
+    try {
+      const saved = await this.env.ALBUMS.get(this.env.ALBUMS.idFromName(a.id)).save({
+        key: a.key, room: s.code, playedAt: a.playedAt, rev: k.rev, first: a.rev === 0, content: k.content(),
+      });
+      if (saved) {
+        a.rev = Math.max(a.rev, k.rev);
+        a.for = [...new Set([...a.for, ...here])];
+      } else a.gone = true;
+    } catch (e) {
+      console.error(`room ${s.code}: album not saved`, e);
+      return;
+    } finally {
+      if (this.keeping === what) this.keeping = "";
+    }
+    if (this.state !== s) return;
+    await this.save();
+    this.broadcast();
+  }
+
+  /** RPC from the Worker: someone deleted an album made here. */
+  async albumDeleted(id: string): Promise<void> {
+    const a = this.state?.albums?.find((x) => x.id === id);
+    if (!a) return;
+    a.gone = true;
+    await this.save();
     this.broadcast();
   }
 
@@ -237,7 +341,8 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "setVip":
-        if (actor.kind !== "host") throw new Refusal("Only the host screen can do that");
+        // the TV, or the helper handing the job to someone else
+        if (!ctl) throw new Refusal("Only the host screen or the helper can do that");
         if (s.players[msg.pid]?.hostedBy) throw new Refusal("The helper needs their own phone");
         if (s.players[msg.pid]) s.vip = msg.pid;
         return;
@@ -299,10 +404,17 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "rename": {
-        if (actor.kind !== "player") return;
-        const p = s.players[actor.pid];
+        if (actor.kind !== "player" || att?.role !== "player") return;
+        // yourself (or the seat you're playing as), or any player this phone carries
+        const pid = msg.pid ?? actor.pid;
+        if (!this.devicePlayers(att.pid!).includes(pid)) throw new Refusal("That's not one of yours");
+        const p = s.players[pid];
         const name = String(msg.name ?? "").trim().slice(0, 16);
-        if (name) p.name = name;
+        if (!name) throw new Refusal("Type a name first");
+        // names tell players apart (in reveals, and a phone that lost its token rejoins by name)
+        const key = name.toLowerCase();
+        if (Object.values(s.players).some((x) => x.id !== pid && x.name.toLowerCase() === key)) throw new Refusal(`Someone's already called ${name}`);
+        p.name = name;
         if (AVATARS.includes(msg.avatar)) p.avatar = msg.avatar;
         return;
       }
@@ -311,13 +423,27 @@ export class Room extends DurableObject<Env> {
         const g = GAMES[msg.game];
         if (!g) throw new Refusal("Unknown game");
         if (s.order.length < g.minPlayers) throw new Refusal("Need at least " + g.minPlayers + " players");
-        const opts = { ...g.defaultOpts, ...(msg.opts ?? {}) };
+        const opts = Lobby.startOpts(g, s.lastGameOpts[g.id], s.pick, msg.opts ?? {});
         s.lastGameOpts[g.id] = opts;
         for (const p of Object.values(s.players)) if (p.team === null || p.team >= s.teamCount) p.team = this.smallestTeam();
         s.gameId = g.id;
         s.game = g.start(this.roomCtx(), opts);
         return;
       }
+      case "pickGame":
+        if (!ctl) throw new Refusal("Not allowed");
+        if (s.gameId) throw new Refusal("Quit this game first");
+        s.pick = Lobby.pickGame(GAMES, msg.game);
+        return;
+      case "setOpt":
+        if (!ctl) throw new Refusal("Not allowed");
+        if (s.gameId) throw new Refusal("Quit this game first");
+        s.pick = Lobby.setOpt(GAMES, this.pick(), msg.key, msg.value);
+        return;
+      case "tv":
+        if (!ctl) throw new Refusal("Only the host screen or the helper can do that");
+        s.tv = Lobby.tvCommand({ ...Lobby.NO_TV, ...s.tv }, msg.cmd, msg.game ?? null, GAMES, actor.kind === "host" ? "tv" : "phone");
+        return;
       case "endGame":
         if (!ctl) throw new Refusal("Not allowed");
         s.gameId = null;
@@ -327,6 +453,11 @@ export class Room extends DurableObject<Env> {
   }
 
   // ---- helpers ----
+  pick(): Lobby.Pick {
+    const s = this.state!;
+    return s.pick && GAMES[s.pick.game] ? s.pick : Lobby.firstPick(Object.values(GAMES));
+  }
+
   game() {
     const s = this.state;
     return s?.gameId ? GAMES[s.gameId] : null;
@@ -340,9 +471,10 @@ export class Room extends DurableObject<Env> {
     return a.pid === s.vip || s.players[a.pid]?.hostedBy === s.vip;
   }
 
-  /** Who a socket is acting as: the TV, the phone's owner, or the guest it is seated as. */
+  /** Who a socket is acting as: the TV, the phone's owner, or the guest it is seated as. A second
+   *  TV sees what the TV sees (it never acts: webSocketMessage drops what it sends). */
   actorOf(att: Attachment): Actor {
-    if (att.role === "host") return { kind: "host" };
+    if (att.role === "host" || att.role === "screen") return { kind: "host" };
     const seat = att.seat && this.state?.players[att.seat]?.hostedBy === att.pid ? att.seat : att.pid!;
     return { kind: "player", pid: seat };
   }
@@ -353,6 +485,11 @@ export class Room extends DurableObject<Env> {
     const conn = this.connectedSet();
     const key = name.toLowerCase();
     return Object.values(s.players).find((x) => !x.hostedBy && x.name.toLowerCase() === key && !conn.has(x.id));
+  }
+
+  /** Second TVs connected now. */
+  screenCount(exclude?: WebSocket): number {
+    return this.ctx.getWebSockets("screen").filter((ws) => ws !== exclude && ws.readyState <= 1).length;
   }
 
   guestsOf(owner: string): string[] {
@@ -380,6 +517,7 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude || ws.readyState > 1) continue;
       const a = ws.deserializeAttachment() as Attachment;
+      if (a.role === "screen") continue; // not a player, and not the TV the room waits on
       set.add(a.role === "host" ? "@host" : a.pid!);
     }
     // a guest is awake whenever the phone carrying them is
@@ -387,9 +525,9 @@ export class Room extends DurableObject<Env> {
     return set;
   }
 
-  roomCtx(): RoomCtx {
+  roomCtx(exclude?: WebSocket): RoomCtx {
     const s = this.state!;
-    const conn = this.connectedSet();
+    const conn = this.connectedSet(exclude);
     return {
       now: Date.now(),
       state: s,
@@ -442,7 +580,11 @@ export class Room extends DurableObject<Env> {
   }
 
   async save() {
-    if (this.state) await this.ctx.storage.put("state", this.state);
+    const s = this.state;
+    if (!s) return;
+    const g = this.game();
+    if (g?.dealt) noteDealt(s, g.id, g.dealt(s.game));
+    await this.ctx.storage.put("state", s);
   }
 
   async touch() {
@@ -454,10 +596,18 @@ export class Room extends DurableObject<Env> {
     await this.schedule();
   }
 
-  async schedule() {
+  /** Set the room's one alarm: the game's next deadline, else the idle expiry. `stale` is a game
+   *  deadline the alarm just fired for and the game would not act on; it is retried later instead of
+   *  at once, so a stuck deadline can't spin the alarm and keep the room from sleeping. */
+  async schedule(stale = false) {
     const s = this.state!;
     const g = this.game();
-    const gameAt = g ? g.nextAlarm(s.game) : null;
+    let gameAt = g ? g.nextAlarm(s.game) : null;
+    const now = Date.now();
+    if (stale && gameAt !== null && gameAt <= now) {
+      console.warn(`room ${s.code}: ${s.gameId} alarm still due after tick; retrying in ${STALE_ALARM_RETRY_MS / 1000}s`);
+      gameAt = now + STALE_ALARM_RETRY_MS;
+    }
     const expireAt = s.lastActivity + ROOM_TTL_MS + 1000;
     await this.ctx.storage.setAlarm(gameAt ? Math.min(gameAt, expireAt) : expireAt);
   }
@@ -521,14 +671,19 @@ export class Room extends DurableObject<Env> {
         return { id, name: p.name, avatar: p.avatar, team: p.team, connected: conn.has(id), vip: s.vip === id, guestOf: p.hostedBy ?? null };
       }),
       hostConnected: conn.has("@host"),
+      screens: this.screenCount(exclude),
       vip: s.vip,
       gameId: s.gameId,
-      games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, minPlayers: x.minPlayers, defaultOpts: s.lastGameOpts[x.id] ?? x.defaultOpts })),
+      games: Object.values(GAMES).map((x) => ({ id: x.id, title: x.title, emoji: x.emoji, blurb: x.blurb, minPlayers: x.minPlayers, defaultOpts: { ...x.defaultOpts, ...s.lastGameOpts[x.id] } })),
+      pick: this.pick(),
+      tv: { ...Lobby.NO_TV, ...s.tv },
       avatars: AVATARS,
     };
     const now = Date.now();
     const waiting = new Set(g?.waitingOn?.(ctx, s.game) ?? []);
     this.pingTurns(waiting, exclude);
+    const run = g?.keepsake?.(ctx, s.game)?.run;
+    const albums = (s.albums ?? []).filter((x) => x.rev > 0 && !x.gone);
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude || ws.readyState !== 1) continue;
       const a = ws.deserializeAttachment() as Attachment;
@@ -540,7 +695,8 @@ export class Room extends DurableObject<Env> {
         ? { owner: a.pid!, seat: viewer.pid, seats, waiting: seats.filter((id) => waiting.has(id)) }
         : null;
       const game = g ? g.view(ctx, s.game, viewer) : null;
-      const out: State = { t: "state", now, role: a.role, me: me ?? null, device, controller: this.isController(viewer), room, game };
+      const controller = a.role !== "screen" && this.isController(viewer);
+      const out: State = { t: "state", now, role: a.role, me: me ?? null, device, controller, room, game, albums: albums.filter((x) => a.role !== "player" || x.for.includes(a.pid!)).map((x) => ({ id: x.id, key: a.role === "player" ? x.key : null, current: x.run === run })) };
       try {
         ws.send(JSON.stringify(out));
       } catch { /* socket went away */ }

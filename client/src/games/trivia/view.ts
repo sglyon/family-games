@@ -423,6 +423,7 @@ export const triviaHelper = (m: Model, h: H, g: TriviaView): Html[] => {
     case "final":
       return [
         btn(h, "go sm", T({ a: "quizAgain" }), "Play again", "undo"),
+        btn(h, "plain sm", T({ a: "quizSetup" }), "Add questions", "plus"),
         h.button([h.Class("btn plain sm"), h.Type("button"), h.OnClick(confirm("endGame", roomAct({ a: "endGame" })))], [icon(h, "door"), m.armed === "endGame" ? "Tap again" : "Lobby"]),
       ];
   }
@@ -456,7 +457,7 @@ const cues = (prev: TriviaView | null, g: TriviaView, ctx: { onTv: boolean; me: 
 };
 
 export const TriviaUi: GameUi<TriviaView> = {
-  teamless: true, // solo scores by default; team totals are an option
+  teamless: (o) => o.teams !== true, // solo scores by default; team totals are an option
   tracks: { think: "wheel" }, // quiz show
   piece: (h) => h.span([h.Class("gem"), h.AriaHidden(true)], ["🛎️"]),
   lobbyOpts: triviaOptions,

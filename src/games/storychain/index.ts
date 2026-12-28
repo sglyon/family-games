@@ -1,7 +1,7 @@
 // Story Chain as a room game: authorizes each act, hands the domain its Env, and projects the
 // per-viewer view. This projection is the only place lines are filtered.
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { StoryChainAct, type StoryChainView, type StoryText } from "./protocol";
@@ -18,7 +18,7 @@ export const Options = options({
 
 export const rulesFrom = (raw: Record<string, unknown>): D.Rules => Options.parse(raw);
 
-const env = (ctx: RoomCtx, rng: D.Env["rng"] = Math.random): D.Env => ({ now: ctx.now, rng, roster: rosterOf(ctx) });
+const env = (ctx: RoomCtx, rng: D.Env["rng"] = Math.random): D.Env => ({ now: ctx.now, rng, roster: rosterOf(ctx), seen: seenIn(ctx, "storychain") });
 
 export function decide(ctx: RoomCtx, g: D.StoryChain, actor: Actor, msg: StoryChainAct, rng?: D.Env["rng"]): D.StoryChain {
   const who = askerOf(ctx, actor);
@@ -97,6 +97,7 @@ export const StoryChain: GameModule<StoryChainState, StoryChainAct> = {
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(StoryChainAct),
   start: (ctx, opts) => ({ game: D.newGame(rulesFrom(opts), env(ctx)) }),
+  dealt: (s) => s.game.stories.flatMap((x) => x.sparks),
   action: (ctx, s, actor, msg) => void (s.game = decide(ctx, s.game, actor, msg)),
   tick: (ctx, s) => void (s.game = D.settle(s.game, env(ctx))),
   waitingOn: (_ctx, s) => (s.game.phase === "write" ? s.game.stories.flatMap((x) => (x.turn ? [x.turn] : [])) : s.game.phase === "vote" ? Collect.waiting(s.game.vote) : []),

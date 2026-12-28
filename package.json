@@ -17,6 +17,10 @@
     "e2e:play": "node test/play/run.mjs",
     "sim:familygame": "node test/sim-familygame.mjs",
     "sim:guests": "node test/sim-guests.mjs",
+    "sim:screen": "node test/sim-screen.mjs",
+    "e2e:lobby": "node test/e2e-lobby.mjs",
+    "e2e:screen": "node test/e2e-screen.mjs",
+    "sim:rename": "node test/sim-rename.mjs",
     "sim:oddoneout": "node test/sim-oddoneout.mjs",
     "sim:twotruths": "node test/sim-twotruths.mjs",
     "sim:wouldyou": "node test/sim-wouldyou.mjs",
@@ -43,7 +47,11 @@
     "e2e:pwa": "node test/e2e-pwa.mjs",
     "sim:hotpotato": "node test/sim-hotpotato.mjs",
     "sim:kitchen": "node test/sim-kitchen.mjs",
-    "ios": "node build.mjs --ios && cap sync ios"
+    "ios": "node build.mjs --ios && cap sync ios",
+    "e2e:idle": "node test/e2e-idle.mjs",
+    "e2e:remote": "node test/e2e-remote.mjs",
+    "e2e:helper": "node test/e2e-helper.mjs",
+    "sim:helper": "node test/sim-helper.mjs"
   },
   "keywords": [],
   "author": "",
@@ -52,6 +60,10 @@
     "@capacitor/cli": "^8.6.3",
     "@cloudflare/workers-types": "^5.20261127.1",
     "@effect/vitest": "^4.1.7",
+    "@types/d3-geo": "^3.1.1",
+    "@types/geojson": "^7946.0.16",
+    "@types/topojson-client": "^3.1.5",
+    "@types/topojson-specification": "^1.0.5",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
@@ -67,8 +79,10 @@
     "@capacitor/push-notifications": "^8.1.3",
     "@capacitor/share": "^8.0.3",
     "@effect/platform-browser": "~4.1.0",
+    "d3-geo": "^3.1.2",
     "effect": "~4.1.0",
     "foldkit": "^0.171.0",
-    "qrcode-generator": "^1.4.4"
+    "qrcode-generator": "^1.4.4",
+    "topojson-client": "^3.1.0"
   }
 }

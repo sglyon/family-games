@@ -1,7 +1,7 @@
 // Who Said It? plugged into the room: translates socket actions into domain commands,
 // applies them to the round, and projects a per-viewer view (who wrote what stays secret).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, orRefuse, refuse, rosterOf, viewerPid } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, orRefuse, refuse, rosterOf, viewerPid } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { DECKS, PICS, type PicSet } from "./prompts";
@@ -15,18 +15,24 @@ const commit = (s: D.RoundState, next: D.RoundState) => void Object.assign(s, ne
 
 export const Options = options({ readAloud: bool(true), pictures: bool(true), deck: oneOf(DECKS, "categories") });
 
-const toCommand = (ctx: RoomCtx, actor: Actor, msg: FamilyGameAct): D.Command => {
+const toCommand = (ctx: RoomCtx, s: D.RoundState, actor: Actor, msg: FamilyGameAct): D.Command => {
   const who = askerOf(ctx, actor);
   const player = who.player;
   const controller = who.controllerOnly;
   switch (msg.a) {
     case "answer": return D.Command.SubmitAnswer({ pid: player(), text: msg.text, emoji: msg.emoji });
     case "unanswer": return D.Command.WithdrawAnswer({ pid: player() });
-    case "pickAnswer": return D.Command.PickAnswer({ pid: player(), answer: msg.answer });
-    case "askPlayer": return D.Command.AskPlayer({ pid: player(), target: msg.target, answer: msg.answer, turn: msg.turn });
+    case "fgAsk": return D.Command.Ask({ pid: player(), target: msg.target });
+    case "fgSaid": {
+      // the player being asked answers, from their own phone or the phone they share; the host or
+      // helper can answer for them too
+      const asked = s.asking;
+      const roster = rosterOf(ctx);
+      if (!who.controller && !(who.pid && asked && roster.deviceOf(who.pid) === roster.deviceOf(asked))) refuse("Only the person being asked can answer");
+      return D.Command.Confirm({ said: msg.said, turn: msg.turn });
+    }
     case "newQuestion": return controller(), D.Command.NewQuestion();
     case "startReading": return controller(), D.Command.StartReading();
-    case "readAgain": return controller(), D.Command.ReadAgain();
     case "startGuessing": return controller(), D.Command.StartGuessing();
     case "continueReveal": return controller(), D.Command.Continue();
     case "passTurn": return controller(), D.Command.PassTurn();
@@ -46,12 +52,14 @@ export const FamilyGame: GameModule<D.RoundState> = {
   defaultOpts: Options.defaults,
 
   start(ctx, raw) {
-    return D.start(env(ctx), Options.parse(raw));
+    return D.start(env(ctx), Options.parse(raw), seenIn(ctx, "familygame"));
   },
+
+  dealt: (s) => s.usedPrompts,
 
   action(ctx, s, actor, msg) {
     if (!isAct(msg)) refuse("Not in this game");
-    run(ctx, s, toCommand(ctx, actor, msg));
+    run(ctx, s, toCommand(ctx, s, actor, msg));
   },
 
   tick(ctx, s) {
@@ -76,6 +84,13 @@ export const FamilyGame: GameModule<D.RoundState> = {
     const writing = s.phase === "write";
     const mine = pid ? s.answers[pid] : undefined;
     const byAnswer = new Map(Object.entries(s.answers).map(([p, a]) => [a.id, { p, a }]));
+    const roster = rosterOf(ctx);
+    const asked = s.phase === "guess" && s.asking && pid && roster.deviceOf(pid) === roster.deviceOf(s.asking) ? s.answers[s.asking] : undefined;
+    // the list is read out, then gone: guessing is from memory. Caught answers come back with
+    // who said them, and once the round is over every answer is shown with its author.
+    // While it's read out, only the big screen gets the list.
+    const shown = (id: string, author: string) =>
+      s.phase === "read" ? { show: pid === null, by: null } : s.phase === "roundOver" ? { show: true, by: author } : s.crossed.includes(id) ? { show: true, by: author } : { show: false, by: null };
     const pics = s.opts.pictures && s.prompt.pics ? PICS[s.prompt.pics as PicSet] ?? [] : [];
     return {
       kind: "familygame",
@@ -92,12 +107,14 @@ export const FamilyGame: GameModule<D.RoundState> = {
         : s.order.flatMap((id) => {
             const hit = byAnswer.get(id);
             if (!hit) return [];
-            return [{ id, text: hit.a.text, emoji: hit.a.emoji, by: s.crossed.includes(id) ? hit.p : null }];
+            const { show, by } = shown(id, hit.p);
+            return show ? [{ id, text: hit.a.text, emoji: hit.a.emoji, by }] : [];
           }),
       families: Object.entries(s.families).map(([head, members]) => ({ head, members })),
       guesser: s.guesser,
       isGuesser: pid !== null && pid === s.guesser,
-      pick: s.pick,
+      asking: s.asking,
+      askedAnswer: asked ? { text: asked.text, emoji: asked.emoji } : null,
       last: s.last,
       winner: s.winner,
       wins: s.wins,
@@ -105,6 +122,8 @@ export const FamilyGame: GameModule<D.RoundState> = {
       turn: s.turn,
       readAt: s.readAt,
       readStepMs: D.READ_STEP_MS,
+      readPasses: D.READ_PASSES,
+      passGapMs: D.PASS_GAP_MS,
       deadline: D.nextDueAt(s),
       controller: ctx.isController(viewer),
     };

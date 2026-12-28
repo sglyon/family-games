@@ -5,7 +5,11 @@
   "build": { "command": "node build.mjs --client", "watch_dir": ["client", "src"] },
   "compatibility_date": "2025-09-01",
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      // one per saved Doodle Relay album (src/albums/)
+      { "name": "ALBUMS", "class_name": "Album" }
+    ]
   },
   // public/ holds the how-to-play screenshots (public/rules/<id>/*.jpg, made by `npm run shots`).
   // A request that matches a file is served from there; everything else reaches the worker.
@@ -13,7 +17,10 @@
   // VOICE keeps every in-game line the TV voice has spoken (src/voice.ts), so each is made once.
   // The OpenAI key is a secret: `npx wrangler secret put OPENAI_API_KEY`.
   "r2_buckets": [{ "binding": "VOICE", "bucket_name": "family-games-voice" }],
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["Album"] }
+  ],
   "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/build/*.js"], "fallthrough": true }],
   "observability": { "enabled": true }
 }

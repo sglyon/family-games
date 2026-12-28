@@ -1,6 +1,7 @@
 // Browser run of Moonlight Village against a dev server: TV + 6 phones play a whole game.
 // Fails if any page throws. (Secrecy is covered by test/moonlight/projection.test.ts.)
 // Usage: node test/e2e-moonlight.mjs [base] [shotDir]
+import { pickGame } from './browser-room.mjs';
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const BASE = process.argv[2] || 'http://localhost:8787';
@@ -29,7 +30,7 @@ const shot = (page, o) => (OUT ? page.screenshot(o) : null);
     await p.getByText("You're in!").waitFor();
     phones.push(p);
   }
-  await tv.getByRole('radio', { name: /Moonlight Village/ }).click();
+  await pickGame(tv, 'Moonlight Village');
   await shot(tv, { path: `${OUT}/0-lobby.png` });
   await tv.getByText('Start Moonlight Village').click();
   await tv.getByText('Look at your secret card').waitFor();

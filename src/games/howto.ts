@@ -28,6 +28,7 @@ import { rules as hotpotato } from "./hotpotato/howto";
 import { rules as minddial } from "./minddial/howto";
 import { rules as photohunt } from "./photohunt/howto";
 import { rules as bingo } from "./bingo/howto";
+import { rules as pindrop } from "./pindrop/howto";
 import { rules as kitchen } from "./kitchen/howto";
 
 export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
@@ -58,6 +59,7 @@ export const RULES: { readonly [K in GameView["kind"]]: Rules } = {
   photohunt,
   bingo,
   kitchen,
+  pindrop,
 };
 
 export type RuleId = keyof typeof RULES;

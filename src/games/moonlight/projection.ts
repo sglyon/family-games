@@ -2,7 +2,7 @@
 // phone get their own projection, built only from what that viewer is allowed to know.
 import type { MoonlightView, MoonMe, MoonSeat } from "./protocol";
 import type { Role } from "./rules";
-import { type Village, foxesIn, isIn, nightTargets, voteTargets } from "./village";
+import { type Village, foxesIn, isIn, lastGuarded, nightTargets, voteTargets } from "./village";
 
 export type Viewer = { readonly kind: "host" } | { readonly kind: "player"; readonly pid: string };
 
@@ -37,6 +37,7 @@ const mine = (v: Village, pid: string): MoonMe | null => {
     myPick: night ? (ph.picks[pid] ?? null) : null,
     foxPicks: night && fox ? Object.fromEntries(foxesIn(v).flatMap((id) => (ph.picks[id] ? [[id, ph.picks[id]]] : []))) : {},
     peeks: role === "owl" ? [...(v.peeks[pid] ?? [])] : [],
+    lastGuarded: night && role === "dog" ? lastGuarded(v, pid) : null,
     myBallot: ph._tag === "Vote" ? (ph.ballots[pid] ?? null) : null,
   };
 };

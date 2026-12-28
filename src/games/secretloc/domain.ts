@@ -14,7 +14,7 @@
 //
 // The game is one aggregate (SecretLocGame). Every command below checks its own preconditions and
 // throws Refusal for a user-facing "no"; the module (index.ts) only decides who may ask for it.
-import { Ballots, Clock, pickOne, refuse, shuffle, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, Ballots, Clock, pickOne, refuse, shuffle, type Rng, hiddenCount } from "../../kit";
 import { PLACES, deckOf, type DeckChoice, type Place, type Role } from "./places";
 
 export type { Rng };
@@ -74,7 +74,7 @@ export interface SecretLocGame {
   phase: Phase;
   round: number; // 1-based
   scores: Record<string, number>;
-  used: number[];
+  used: number[]; // places already played in this room, longest ago first
   r: Round;
 }
 
@@ -83,11 +83,9 @@ export const MIN_PLAYERS = 3;
 
 // ---------- small pure helpers ----------
 
-/** Spies for a table of n: 1 up to 12, 2 up to 24, then 3. At least three agents per spy. */
+/** Spies for a table of n: as many as asked, if agents outnumber them. Auto is 1 up to 12, 2 up to 24, then 3. */
 export function spyCountFor(n: number, asked: number): number {
-  const auto = n <= 12 ? 1 : n <= 24 ? 2 : 3;
-  const want = asked > 0 ? asked : auto;
-  return Math.max(1, Math.min(want, Math.floor(n / 4) || 1));
+  return hiddenCount(n, asked, n <= 12 ? 1 : n <= 24 ? 2 : 3);
 }
 
 export const placeOf = (g: SecretLocGame): Place => PLACES[g.r.place];
@@ -134,8 +132,8 @@ function emptyRound(): Round {
 
 // ---------- commands on the aggregate ----------
 
-export function newGame(rules: Rules, players: readonly string[], rng: Rng): SecretLocGame {
-  const g: SecretLocGame = { rules, deck: deckOf(rules.deck), phase: "peek", round: 0, scores: {}, used: [], r: emptyRound() };
+export function newGame(rules: Rules, players: readonly string[], rng: Rng, seen: Seen = []): SecretLocGame {
+  const g: SecretLocGame = { rules, deck: deckOf(rules.deck), phase: "peek", round: 0, scores: {}, used: seen.map(Number), r: emptyRound() };
   for (const p of players) g.scores[p] = 0;
   deal(g, players, rng);
   return g;
@@ -144,9 +142,9 @@ export function newGame(rules: Rules, players: readonly string[], rng: Rng): Sec
 /** A new round: a fresh place, new spies, and a role for every agent (spread out, then repeated). */
 export function deal(g: SecretLocGame, players: readonly string[], rng: Rng): void {
   if (players.length < MIN_PLAYERS) refuse(`Need at least ${MIN_PLAYERS} players`);
-  if (g.used.length >= g.deck.length) g.used = [];
-  const place = pickOne(g.deck.filter((i) => !g.used.includes(i)), rng);
-  g.used.push(place);
+  const used = g.used.map(String);
+  const [place] = freshFirst(g.deck, String, used, rng);
+  g.used = remember(used, [String(place)]).map(Number);
   const seated = shuffle(players, rng);
   const spies = seated.slice(0, spyCountFor(seated.length, g.rules.spies));
   const agents = shuffle(seated.filter((p) => !spies.includes(p)), rng);
@@ -307,7 +305,6 @@ export function playAgain(g: SecretLocGame, players: readonly string[], rng: Rng
   if (g.phase !== "gameOver") refuse("Not now");
   g.round = 0;
   g.scores = {};
-  g.used = [];
   deal(g, players, rng);
 }
 

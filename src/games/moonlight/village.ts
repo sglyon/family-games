@@ -69,6 +69,9 @@ export interface Village {
   readonly round: number;
   /** Each owl's private notebook. */
   readonly peeks: Readonly<Record<string, ReadonlyArray<Peek>>>;
+  /** The house each guard dog watched last night. A dog that skipped the night has no entry.
+   *  Absent in rooms saved before this rule existed. */
+  readonly guarded?: Readonly<Record<string, string>>;
   readonly phase: Phase;
 }
 
@@ -90,13 +93,16 @@ export const waitingOn = (v: Village): string[] => {
 };
 export const foxesIn = (v: Village) => stillIn(v).filter((id) => v.seats[id].role === "fox");
 
+/** The house this dog watched last night, which it can't watch again tonight. */
+export const lastGuarded = (v: Village, pid: string): string | null => v.guarded?.[pid] ?? null;
+
 /** Who `pid` may point at tonight, given their card. */
 export const nightTargets = (v: Village, pid: string): string[] => {
   const role = roleOf(v, pid);
   const others = stillIn(v).filter((id) => id !== pid);
   switch (role) {
     case "fox": return others.filter((id) => v.seats[id].role !== "fox");
-    case "dog": return stillIn(v); // a dog may guard their own house
+    case "dog": return stillIn(v).filter((id) => id !== lastGuarded(v, pid)); // their own house is fine, but never the same one twice in a row
     case "owl": return others.filter((id) => !(v.peeks[pid] ?? []).some((p) => p.target === id));
     case "villager": return others;
     default: return [];
@@ -129,7 +135,7 @@ export const create = Effect.fnUntraced(function* (ids: ReadonlyArray<string>, o
   if (ids.length < 4) return yield* refuse("Moonlight Village needs at least 4 players");
   const roles = yield* deal(ids, opts);
   const seats: Record<string, Seat> = Object.fromEntries(ids.map((id) => [id, { role: roles[id], out: null }]));
-  return { opts, order: [...ids], seats, round: 0, peeks: {}, phase: { _tag: "Deal", ready: [] } } satisfies Village as Village;
+  return { opts, order: [...ids], seats, round: 0, peeks: {}, guarded: {}, phase: { _tag: "Deal", ready: [] } } satisfies Village as Village;
 });
 
 /** A player has looked at their card. */
@@ -172,11 +178,11 @@ export const endNight = Effect.fnUntraced(function* (v: Village) {
   if (ph._tag !== "Night") return yield* refuse("It's not night");
   const foxPicks = foxesIn(v).flatMap((id) => (ph.picks[id] ? [ph.picks[id]] : []));
   const target = yield* foxChoice(foxPicks);
-  const guarded = new Set(stillIn(v).filter((id) => v.seats[id].role === "dog" && ph.picks[id]).map((id) => ph.picks[id]));
-  const saved = target !== null && guarded.has(target);
+  const guarded = Object.fromEntries(stillIn(v).flatMap((id) => (v.seats[id].role === "dog" && ph.picks[id] ? [[id, ph.picks[id]]] : [])));
+  const saved = target !== null && Object.values(guarded).includes(target);
   const caught = target !== null && !saved ? target : null;
   const next = caught ? sendOut(v, caught, "caught") : v;
-  return withPhase(next, { _tag: "Morning", caught, saved, won: result(next) });
+  return withPhase({ ...next, guarded }, { _tag: "Morning", caught, saved, won: result(next) });
 });
 
 /** Everyone wakes up and talks it over. */

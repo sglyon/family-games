@@ -2,7 +2,7 @@
 // (pick a starter, draw on the pad, guess a sketch, react during the show).
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { PICTURE_CARDS } from "../../../../src/deck";
-import { PALETTE, SKETCH_SIZE, WIDTHS, type DoodleView, type PageView, type Reaction, type Sketch, type Words } from "../../../../src/games/doodle/protocol";
+import { PALETTE, SKETCH_SIZE, WIDTHS, paperOf, type DoodleView, type PageView, type Reaction, type Sketch, type Words } from "../../../../src/games/doodle/protocol";
 import type * as P from "../../../../src/protocol";
 import { Message, confirm, roomAct, type Model } from "../../main";
 import { btn, icon, plural, say, seg } from "../../ui";
@@ -20,7 +20,6 @@ type Over = Extract<DoodleView, { phase: "over" }>;
 export const D = (message: Doodle.Message) => Message.GotDoodleMessage({ message });
 const A = (x: Parameters<typeof Doodle.act>[0]) => D(Doodle.Message.ClickedAct({ act: Doodle.act(x) }));
 
-const CREW_COLORS = ["#e2572b", "#2f8f83", "#f29a24", "#a14a8c", "#7a9a2a", "#3a6fb0", "#c8372d"];
 const REACTION_FACES: Record<Reaction, string> = { laugh: "😂", love: "😍", wow: "😮" };
 
 const who = (s: P.State, pid: string) => s.room.players.find((p) => p.id === pid) ?? { id: pid, name: "Someone", avatar: "❔" };
@@ -39,7 +38,7 @@ export const sketchSvg = (h: H, sk: Sketch | null, cls = "", replay = false): Ht
   return h.svg(
     [h.Class(`sketch ${cls} ${replay ? "replay" : ""}`), h.ViewBox(`0 0 ${SKETCH_SIZE} ${SKETCH_SIZE}`), h.Role("img"), h.AriaLabel("A drawing")],
     [
-      h.rect([h.Width(String(SKETCH_SIZE)), h.Height(String(SKETCH_SIZE)), h.Fill("#ffffff")]),
+      h.rect([h.Width(String(SKETCH_SIZE)), h.Height(String(SKETCH_SIZE)), h.Fill(paperOf(sk))]),
       ...sk.strokes.map((st, i) => {
         const dur = Math.max(0.08, (lens[i] / sum) * span);
         const style: Record<string, string> = replay ? { "animation-delay": `${at.toFixed(2)}s`, "animation-duration": `${dur.toFixed(2)}s` } : {};
@@ -63,15 +62,14 @@ const spinner = (h: H, deadline: number | null, total: number | null, now: numbe
   );
 };
 
-/** Every crew as a row of pawns; a check on each one who has handed in. */
+/** Everyone playing, as pawns; a check on each one who has handed in. */
 const crewBoard = (h: H, s: P.State, g: DoodleView): Html =>
   h.div(
     [h.Class("crews")],
-    g.crews.map((c, i) =>
+    g.crews.map((c) =>
       h.div(
-        [h.Class("panel crew"), h.Style({ "--team": CREW_COLORS[i % CREW_COLORS.length] })],
+        [h.Class(`panel crew ${c.members.length > 18 ? "many" : ""}`), h.Style({ "--team": "#e2572b" })],
         [
-          g.crews.length > 1 ? h.span([h.Class("crew-name")], [`Crew ${i + 1}`]) : null,
           h.div(
             [h.Class("progress")],
             c.members.map((mb) => {
@@ -88,23 +86,29 @@ const crewBoard = (h: H, s: P.State, g: DoodleView): Html =>
     ),
   );
 
-const reactionRow = (h: H, r: PageView["reactions"]): Html => {
+export const reactionRow = (h: H, r: PageView["reactions"]): Html => {
   const shown = (Object.keys(REACTION_FACES) as Reaction[]).filter((k) => r[k] > 0);
   if (!shown.length) return null;
   return h.div([h.Class("reacts")], shown.map((k) => h.span([h.Key(`${k}-${r[k]}`), h.Class("react bump")], [REACTION_FACES[k], h.b([], [String(r[k])])])));
 };
 
-const guessCard = (h: H, s: P.State, p: Extract<PageView, { kind: "guess" }>, cls = ""): Html =>
+export const guessCard = (h: H, by: { name: string; avatar: string }, p: Extract<PageView, { kind: "guess" }>, cls = ""): Html =>
   h.div(
     [h.Class(`guess-card ${cls}`)],
     [
-      h.span([h.Class("by")], [`${who(s, p.by).avatar} ${who(s, p.by).name} ${p.auto ? "ran out of time:" : "guessed"}`]),
+      h.span([h.Class("by")], [`${by.avatar} ${by.name} ${p.auto ? "ran out of time:" : "guessed"}`]),
       h.div([h.Class("words")], [wordsText(p.words)]),
     ],
   );
 
-const starterCard = (h: H, w: Words, cls = ""): Html =>
+export const starterCard = (h: H, w: Words, cls = ""): Html =>
   h.div([h.Class(`starter-card ${cls}`)], [w.emoji ? h.div([h.Class("pic")], [w.emoji]) : null, h.div([h.Class("words")], [w.text])]);
+
+/** This game's album, once the room has saved it. */
+const savedAlbum = (s: P.State) => s.albums.find((a) => a.current);
+/** Opens an album over the room. */
+export const albumBtn = (h: H, a: { id: string } | undefined, label = "See the drawings"): Html =>
+  a ? btn(h, "plain", Message.OpenedAlbum({ id: a.id }), label, "book") : null;
 
 // ---------- TV ----------
 
@@ -142,13 +146,15 @@ export const tvDoodle = (m: Model, h: H, s: P.State, g: DoodleView): [Html, Html
           h.p([h.Class("subline")], [left ? `Waiting for ${plural(left, "player")}…` : "Passing the sketchbooks…"]),
         ]),
         [btn(h, "plain", A({ a: "hurry" }), "Hurry up (20 s)", "skip")],
-        "Each sketchbook moves one seat along after every page.",
+        g.opts.passing === "mixed" && g.crews.some((c) => c.members.length > 3)
+          ? "Mixed passing: the player who hands you a sketchbook keeps changing."
+          : "Each sketchbook moves one seat along after every page.",
       ];
     }
     case "reveal":
       return [tvReveal(h, s, g), [btn(h, "plain", A({ a: "skipBook" }), "Skip this book", "skip"), btn(h, "go", A({ a: "nextPage" }), revealNextLabel(g), "play")], ""];
     case "over":
-      return [tvOver(h, s, g), [btn(h, "go", A({ a: "playAgain" }), "Play again", "undo")], "Same players, new crews, new cards."];
+      return [tvOver(h, s, g), [btn(h, "go", A({ a: "playAgain" }), "Play again", "undo")], savedAlbum(s) ? "Drawings saved. Find them under Old drawings on your phone." : "Same players, new seats, new cards."];
   }
 };
 
@@ -182,7 +188,7 @@ const tvReveal = (h: H, s: P.State, g: Reveal): Html => {
                 reactionRow(h, current.reactions),
               ])
             : h.div([h.Key(`${b.id}-${b.shown}`), h.Class("show-page dropped")], [
-                guessCard(h, s, current, "big"),
+                guessCard(h, who(s, current.by), current, "big"),
                 reactionRow(h, current.reactions),
                 ending ? h.div([h.Class("ending in2")], [starterCard(h, b.starter, "sm"), h.span([h.Class("arrow-to")], ["→"]), starterCard(h, ending, "sm")]) : null,
               ]),
@@ -207,7 +213,7 @@ const tvOver = (h: H, s: P.State, g: Over): Html =>
           g.favorites.map((f, i) =>
             h.div([h.Class(`panel fav in`), h.Style({ "animation-delay": `${i * 120}ms` })], [
               h.span([h.Class("ribbon")], [RIBBONS[i] ?? "⭐"]),
-              f.page.kind === "sketch" ? sketchSvg(h, f.page.sketch, "fav-sketch") : guessCard(h, s, f.page),
+              f.page.kind === "sketch" ? sketchSvg(h, f.page.sketch, "fav-sketch") : guessCard(h, who(s, f.page.by), f.page),
               h.p([h.Class("fav-by")], [f.page.kind === "sketch" ? `by ${who(s, f.page.by).name}` : "", ` · started as ${wordsText(f.starter)}`]),
               reactionRow(h, f.page.reactions),
             ]),
@@ -241,7 +247,7 @@ export const phoneDoodle = (m: Model, h: H, s: P.State, g: DoodleView): [Html[],
     case "reveal":
       return phoneReveal(h, s, g);
     case "over":
-      return [[h.div([h.Class("big-pic in")], ["🎨"]), say(h, "What a show!", "Look at the big screen for the favorites.", "h1")], []];
+      return [[h.div([h.Class("big-pic sm in")], ["🎨"]), say(h, "What a show!", "Look at the big screen for the favorites.", "h1"), albumBtn(h, savedAlbum(s))], []];
   }
 };
 
@@ -326,7 +332,7 @@ const phoneReveal = (h: H, s: P.State, g: Reveal): [Html[], Html[]] => {
       ? starterCard(h, b.starter, "in")
       : current.kind === "sketch"
         ? sketchSvg(h, current.sketch, "to-guess")
-        : guessCard(h, s, current),
+        : guessCard(h, who(s, current.by), current),
     yours ? h.div([h.Class("center-row")], [h.span([h.Class("pill"), h.Style({ "--team": "var(--orange)" })], ["That's yours!"])]) : null,
   ];
   if (!current) return [top, []];
@@ -378,6 +384,7 @@ export const DoodleUi: GameUi<DoodleView> = {
     seg(h, "Timer", ["quick", "normal", "relaxed", "off"], o.pace, set("pace"), (v) => PACE_NAMES[String(v)]),
     seg(h, "Pages per book", [4, 6, 8], o.crewSize, set("crewSize")),
     seg(h, "Cards", ["simple", "silly"], o.starters, set("starters"), (v) => (v === "silly" ? "Silly" : "Simple")),
+    seg(h, "Passing", ["circle", "mixed"], o.passing, set("passing"), (v) => (v === "mixed" ? "Mixed up" : "Same order")),
   ],
   tv: tvDoodle,
   phone: (m, h, s, _me, g) => phoneDoodle(m, h, s, g),

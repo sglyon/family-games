@@ -14,6 +14,7 @@ export const rules = defineRules({
   ],
   scoring: ["The village wins when every fox is out.", "The foxes win when there are as many foxes as everyone else."],
   tips: [
+    "The Guard Dog can't guard the same house two nights in a row.",
     "When you're out, you can still watch, but don't give anything away!",
     "Foxes, act like villagers. Owl, share what you saw carefully, or the foxes will catch you next.",
     "About one player in four is a fox.",

@@ -1,7 +1,7 @@
 // Rank It plugged into the room: authorizes each act, hands the domain the clock, randomness and
 // who's awake, and projects the per-viewer view (the only place orders are hidden).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, rosterOf, viewerPid, Collect } from "../../kit";
 import type { GameModule, RoomCtx, Viewer } from "../../types";
 import * as D from "./domain";
 import { RankItAct, type RankItView } from "./protocol";
@@ -42,7 +42,7 @@ export function viewFor(g: D.RankIt, viewer: Viewer, players: ReadonlyArray<stri
     me: { seated: pid !== null && D.isSeated(g, pid), draft: pid !== null ? D.draftOf(g, pid) : [], locked: pid !== null && D.isLocked(g, pid) },
     result: r && {
       ...r,
-      rows: pid === null ? r.rows : pid in r.rows ? { [pid]: r.rows[pid] } : {},
+      rows: pid === null || pid === g.ranker ? r.rows : pid in r.rows ? { [pid]: r.rows[pid] } : {},
     },
     standings: D.standings(g, players.filter((p) => p in g.scores)),
   };
@@ -56,7 +56,8 @@ export const RankIt: GameModule<RankItState, RankItAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(RankItAct),
-  start: (ctx, raw) => ({ game: D.newGame(Options.parse(raw), ids(ctx), ctx.now, rng) }),
+  start: (ctx, raw) => ({ game: D.newGame(Options.parse(raw), ids(ctx), ctx.now, rng, seenIn(ctx, "rankit")) }),
+  dealt: (s) => [String(s.game.topic)],
   action(ctx, s, actor, msg) {
     const who = askerOf(ctx, actor);
     const g = s.game;

@@ -13,7 +13,7 @@
 // for them without switching seats, because acting for anyone on the same device is allowed.
 //
 // The game is an immutable value: every command returns the next Potato.
-import { Clock, pickOne, refuse, refuseUnless, shuffle, type Rng } from "../../kit";
+import { type Seen, remember, freshFirst, Clock, pickOne, refuse, refuseUnless, shuffle, type Rng } from "../../kit";
 import { PICTURES, SAY, pictureById, type Thing } from "./deck";
 
 export type Mode = "rounds" | "out";
@@ -79,7 +79,7 @@ export interface Potato {
   readonly throws: number;
   /** Who the last pop landed on. */
   readonly popped: string | null;
-  /** Categories and prompts already played this game. */
+  /** Categories and prompts already played in this room, longest ago first. */
   readonly used: ReadonlyArray<string>;
   /** Things already shown as the right tile this round (keeps answers fresh). */
   readonly shown: ReadonlyArray<string>;
@@ -173,12 +173,11 @@ const heatAlarm = (g: Potato): number | null => {
 const roundKind = (rules: Rules, n: number): "tap" | "say" =>
   rules.tasks === "pictures" ? "tap" : rules.tasks === "say" ? "say" : n % 2 === 1 ? "tap" : "say";
 
-/** A category or prompt for the next round: one not played yet this game when possible. */
+/** A category or prompt for the next round: one not played yet when possible, else the longest ago. */
 export const nextRound = (rules: Rules, n: number, used: ReadonlyArray<string>, rng: Rng): Round => {
   const kind = roundKind(rules, n);
   const pool = kind === "tap" ? PICTURES.map((c) => c.id) : SAY.filter((p) => rules.hard || !p.big).map((p) => p.id);
-  const fresh = pool.filter((id) => !used.includes(`${kind}:${id}`));
-  return { n, kind, cat: pickOne(fresh.length ? fresh : pool, rng) };
+  return { n, kind, cat: freshFirst(pool, (id) => `${kind}:${id}`, used, rng)[0] };
 };
 
 /** Four tiles: one thing in the category, three from other categories. */
@@ -214,7 +213,7 @@ const ready = (g: Potato, env: Env): Potato => {
   return {
     ...g, phase: "ready", round, holder: null, from: null, task: null, armed: false, lockedUntil: null,
     timer: Clock.running(env.now, READY_MS), fuse: { len: 0, timer: Clock.stopped }, heat: 0, throws: 0, shown: [],
-    used: [...g.used, `${round.kind}:${round.cat}`],
+    used: remember(g.used, [`${round.kind}:${round.cat}`]),
   };
 };
 
@@ -227,21 +226,21 @@ const light = (g: Potato, env: Env): Potato => {
   return handTo(lit, starter ?? ids[0], null, env);
 };
 
-const begin = (rules: Rules, seated: ReadonlyArray<string>, env: Env): Potato =>
+const begin = (rules: Rules, seated: ReadonlyArray<string>, env: Env, used: Seen): Potato =>
   ready(
     {
       rules, phase: "ready", seated: [...seated], out: [],
       burns: Object.fromEntries(seated.map((pid) => [pid, 0])),
       passes: Object.fromEntries(seated.map((pid) => [pid, 0])),
       round: null, holder: null, from: null, task: null, armed: false, lockedUntil: null,
-      timer: Clock.stopped, fuse: { len: 0, timer: Clock.stopped }, heat: 0, throws: 0, popped: null, used: [], shown: [], winners: [],
+      timer: Clock.stopped, fuse: { len: 0, timer: Clock.stopped }, heat: 0, throws: 0, popped: null, used, shown: [], winners: [],
     },
     env,
   );
 
-export const start = (rules: Rules, seated: ReadonlyArray<string>, env: Env): Potato => {
+export const start = (rules: Rules, seated: ReadonlyArray<string>, env: Env, seen: Seen = []): Potato => {
   refuseUnless(seated.length >= MIN_PLAYERS, `Hot Potato needs at least ${MIN_PLAYERS} players`);
-  return begin(rules, seated, env);
+  return begin(rules, seated, env, seen);
 };
 
 // ---------- the pop ----------
@@ -371,7 +370,7 @@ export const isPaused = (g: Potato): boolean => (g.phase === "live" ? Clock.isPa
 
 export const playAgain = (g: Potato, seated: ReadonlyArray<string>, env: Env): Potato => {
   refuseUnless(g.phase === "gameOver", "The game isn't over yet");
-  return start(g.rules, seated, env);
+  return start(g.rules, seated, env, g.used);
 };
 
 /** Someone left the room: they're out, and if they held the potato it jumps to the next player. */

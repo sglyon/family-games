@@ -57,6 +57,19 @@ describe("night secrets", () => {
       assert.isNull(project(v, as("b"), false).me?.myPick);
     }));
 
+  it.effect("only the dog sees who it guarded last night", () =>
+    Effect.gen(function* () {
+      let v = yield* V.beginNight(village(SIX), 0);
+      v = yield* V.pick(v, "D", "b");
+      v = yield* V.endNight(v);
+      v = yield* V.startDay(v, 0);
+      v = yield* V.callVote(v, 0);
+      v = yield* V.closeVote(v);
+      v = yield* V.beginNight(v, 0);
+      assert.strictEqual(project(v, as("D"), false).me?.lastGuarded, "b");
+      for (const who of ["F", "G", "O", "a", "b"]) assert.isNull(project(v, as(who), false).me?.lastGuarded);
+    }));
+
   it.effect("only the owl sees the owl's notebook", () =>
     Effect.gen(function* () {
       let v = yield* V.beginNight(village(SIX), 0);

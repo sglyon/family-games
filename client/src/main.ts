@@ -15,7 +15,7 @@ import { motionAnswers, tilts } from "./games/thinkingcap/tilt";
 import { speakScript } from "./speech";
 import * as Music from "./music";
 import { playPhoneCue, setPhoneSound, type PhoneCue } from "./phone-sound";
-import { setEffectsMuted } from "./sound";
+import { audio as audioCtx, setEffectsMuted } from "./sound";
 import * as Clock from "./clock";
 import * as Floor from "./music/floor";
 import { stampAct } from "../../src/kit/timesync";
@@ -26,14 +26,17 @@ import * as Pwa from "./pwa";
 import * as FoldkitFile from "foldkit/file";
 import { PHOTO_BUSY, shrinkPhoto } from "./games/photohunt/camera";
 import { nativePlugin, serverUrl } from "./native";
+import * as Albums from "./albums";
+import { Album, AlbumRef, Shelf } from "../../src/albums/protocol";
 
 // ---------- MODEL ----------
 
 export const Route = defineTaggedUnion({
   Landing: {},
-  Host: { code: Schema.String },
+  Host: { code: Schema.String, screen: Schema.Boolean }, // screen: a second TV that only watches (/tv/CODE)
   Player: { code: Schema.String },
   Rules: { id: Schema.String }, // "" = the list of games
+  Drawings: { id: Schema.String }, // one saved album; "" = the ones this device remembers
 });
 export type Route = typeof Route.Type;
 
@@ -72,9 +75,15 @@ export const Model = Schema.Struct({
   stash: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
   doodles: Schema.Record(Schema.String, Doodle.Model), // the same for Doodle Relay's pad and guess
   doodle: Doodle.Model, // Doodle Relay's phone-side Submodel: drawing pad, guess, starter
-  pickedGame: Schema.String,
-  opts: P.Opts, // host lobby edits on top of the game's defaults
   menuPid: Schema.NullOr(Schema.String),
+  helperOpen: Schema.Boolean, // the helper's in-game controls: folded into one slim bar until they open them
+  people: Schema.Boolean, // the "Players" panel over a game (the TV and the helper): someone has to go home
+  gamesOpen: Schema.Boolean, // every game, over the lobby (the TV and the helper): picking one shuts it
+  tvApp: Schema.Boolean, // inside the Apple TV app (client/src/remote.ts)
+  lastRoom: Schema.NullOr(Schema.String), // Apple TV app: the room this TV hosted last, offered on the landing page
+  // changing a name or animal after joining (yours, or a guest's on this phone); `sent` once saved,
+  // so the editor stays open until the room shows the change (or refuses it)
+  editing: Schema.NullOr(Schema.Struct({ pid: Schema.String, name: Schema.String, avatar: Schema.String, sent: Schema.Boolean })),
   teach: Schema.NullOr(Schema.Struct({ id: Schema.String, line: Schema.Number })), // "Teach me to play": game and spoken line
   rules: Schema.NullOr(Schema.String), // how-to-play overlay: a game id, "*" for the list, null when shut
   armed: Schema.NullOr(Schema.String), // button waiting for its confirming second tap
@@ -91,6 +100,10 @@ export const Model = Schema.Struct({
   // a "live" act (a dial being dragged) waiting to go out; sends are spaced LIVE_MS apart
   live: Schema.NullOr(P.GameAct),
   liveBusy: Schema.Boolean,
+  // saved drawings (client/src/albums.ts)
+  kept: Schema.Array(AlbumRef), // the albums this device remembers
+  shelf: Schema.Struct({ load: Schema.Literals(["loading", "ready", "failed"]), albums: Shelf.fields.albums }), // the same, with dates and covers, for the list
+  album: Schema.NullOr(Schema.Struct({ id: Schema.String, load: Schema.Literals(["loading", "ready", "gone", "failed"]), album: Schema.NullOr(Album) })), // the one being looked at
 });
 export type Model = typeof Model.Type;
 
@@ -106,6 +119,9 @@ export const Flags = Schema.Struct({
   music: Schema.Struct({ level: Schema.Number, muted: Schema.Boolean }),
   push: PushState,
   installHint: Schema.Boolean,
+  albums: Schema.Array(AlbumRef),
+  tvApp: Schema.Boolean,
+  lastRoom: Schema.NullOr(Schema.String),
 });
 export type Flags = typeof Flags.Type;
 
@@ -114,11 +130,17 @@ export type Flags = typeof Flags.Type;
 export const Message = defineMessageUnion({
   ChangedCode: { value: Schema.String },
   SubmittedCode: {},
+  ClickedJoinAsTv: {}, // the landing's code, opened as a second TV
   ClickedHost: {},
   CreatedRoom: {},
   FailedCreateRoom: {},
   ChangedName: { value: Schema.String },
   PickedAvatar: { avatar: Schema.String },
+  OpenedEdit: { pid: Schema.String },
+  ChangedEditName: { value: Schema.String },
+  PickedEditAvatar: { avatar: Schema.String },
+  SubmittedEdit: {},
+  ClosedEdit: {},
   SubmittedJoin: {},
   OpenedSocket: {},
   ReleasedSocket: {},
@@ -147,14 +169,22 @@ export const Message = defineMessageUnion({
   SetOpt: { key: Schema.String, value: P.OptValue },
   OpenedPlayerMenu: { pid: Schema.String },
   ClosedPlayerMenu: {},
+  OpenedHelper: {},
+  ClosedHelper: {},
+  OpenedPeople: {},
+  ClosedPeople: {},
+  OpenedGames: {},
+  ClosedGames: {},
+  ClickedLastRoom: {},
   OpenedRules: { id: Schema.String },
   ClosedRules: {},
+  // the helper's phone: play a rules sheet's walkthrough (or show the sheet) on the TV, and close it here
+  SentToTv: { cmd: Schema.Literals(["rules", "teach"]), id: Schema.String },
   ClickedTeach: { id: Schema.String },
   ClickedTeachLine: { line: Schema.Number }, // back / next
   HeardTeachLine: { id: Schema.String, line: Schema.Number },
   StoppedTeach: {},
   ClickedStart: {},
-  ClickedStartGame: { id: Schema.String },
   ChangedText: { key: Schema.String, value: Schema.String, max: Schema.Number },
   // the view builds the act from the current text; update sends it and clears the field
   SubmittedText: { key: Schema.String, act: P.ClientMsg, clear: Schema.optional(Schema.Array(Schema.String)) },
@@ -175,6 +205,15 @@ export const Message = defineMessageUnion({
   ClickedLeave: {},
   ClickedInvite: {},
   FailedSend: {},
+  OpenedAlbum: { id: Schema.String },
+  ClosedAlbum: {},
+  GotAlbum: { id: Schema.String, load: Schema.Literals(["ready", "gone", "failed"]), album: Schema.NullOr(Album) },
+  GotShelf: { shelf: Schema.NullOr(Shelf) },
+  ClickedReloadShelf: {},
+  ClickedShareAlbum: { id: Schema.String },
+  SharedAlbum: { how: Schema.Literals(["shared", "copied", "failed"]) },
+  ClickedDeleteAlbum: { id: Schema.String },
+  DeletedAlbum: { id: Schema.String, ok: Schema.Boolean },
   Completed: {},
   HidToast: { id: Schema.Number },
 });
@@ -221,7 +260,11 @@ class Pipe {
     ws.addEventListener("message", (e) => {
       if (Clock.serverClock.take(String(e.data), Date.now())) return; // a clock sync reply
       const m = P.decodeServerMsg(String(e.data));
-      if (Option.isSome(m)) this.emit({ kind: "msg", msg: m.value, at: Date.now() });
+      if (Option.isSome(m)) {
+        this.emit({ kind: "msg", msg: m.value, at: Date.now() });
+        // a pong comes from the runtime while the room sleeps: answering it would wake the room
+        if (m.value.t !== "pong") Clock.resync(ws);
+      }
     });
     ws.addEventListener("close", (e) => close(e.code, e.reason));
   }
@@ -333,6 +376,7 @@ const CreateRoom = Command.define("CreateRoom", {
     if (!r.ok) throw new Error(String(r.status));
     const { code, hostToken } = (await r.json()) as { code: string; hostToken: string };
     storage.set(`fg:host:${code}`, { hostToken });
+    storage.set("fg:lastRoom", { code, at: Date.now() });
     location.assign(`/host/${code}`);
     return Message.CreatedRoom();
   }).pipe(Effect.catch(() => Effect.succeed(Message.FailedCreateRoom()))),
@@ -501,6 +545,45 @@ const HideInstallHint = Command.define("HideInstallHint", {
   execute: Effect.sync(() => (Pwa.dismissInstallHint(), Message.Completed())),
 });
 
+const FetchAlbum = Command.define("FetchAlbum", {
+  args: { id: Schema.String },
+  messages: [Message.GotAlbum],
+  execute: ({ id }) =>
+    Effect.promise(() => Albums.fetchAlbum(id)).pipe(
+      Effect.map((a) => Message.GotAlbum(a === "gone" ? { id, load: "gone", album: null } : a ? { id, load: "ready", album: a } : { id, load: "failed", album: null })),
+    ),
+});
+const SyncShelf = Command.define("SyncShelf", {
+  args: { add: Schema.Array(AlbumRef) },
+  messages: [Message.GotShelf],
+  execute: ({ add }) => Effect.promise(() => Albums.syncShelf(add)).pipe(Effect.map((shelf) => Message.GotShelf({ shelf }))),
+});
+const ShareAlbum = Command.define("ShareAlbum", {
+  args: { url: Schema.String },
+  messages: [Message.SharedAlbum],
+  execute: ({ url }) => Effect.promise(() => Albums.shareAlbum(url)).pipe(Effect.map((how) => Message.SharedAlbum({ how }))),
+});
+const DeleteAlbum = Command.define("DeleteAlbum", {
+  args: { id: Schema.String, key: Schema.String },
+  messages: [Message.DeletedAlbum],
+  execute: ({ id, key }) => Effect.promise(() => Albums.deleteAlbum(id, key)).pipe(Effect.map((ok) => Message.DeletedAlbum({ id, ok }))),
+});
+
+/** Remember albums this device hasn't got yet (or has without the key it now knows). */
+const keepAlbums = (m: Model, refs: ReadonlyArray<AlbumRef>): Ret => {
+  const add = refs.filter((r) => !m.kept.some((k) => k.id === r.id && (k.key !== null || r.key === null)));
+  if (!add.length) return { model: m };
+  const ids = new Set(add.map((r) => r.id));
+  return {
+    model: modifyFields(m, { kept: (k) => [...add.map(({ id, key }) => ({ id, key })), ...k.filter((x) => !ids.has(x.id))] }),
+    commands: [SyncShelf({ add: add.map(({ id, key }) => ({ id, key })) })],
+  };
+};
+const openAlbum = (m: Model, id: string): Ret => ({
+  model: modifyFields(m, { album: () => ({ id, load: "loading" as const, album: null }) }),
+  commands: [FetchAlbum({ id })],
+});
+
 /** Tell the room this phone's push subscription, if it has one and the socket is up. */
 const shareSub = (m: Model): Ret["commands"] =>
   m.route._tag === "Player" && m.conn._tag === "Open" && m.pwa.sub ? [sendQuiet(roomAct({ a: "pushSub", sub: m.pwa.sub }))] : [];
@@ -511,7 +594,9 @@ const parseRoute = (path: string): Route => {
   const p = path.replace(/\/+$/, "");
   let m: RegExpMatchArray | null;
   if ((m = p.match(/^\/rules(?:\/([a-z0-9-]+))?$/))) return Route.Rules({ id: m[1] ?? "" });
-  if ((m = p.match(/^\/host\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase() });
+  if ((m = p.match(/^\/drawings(?:\/([0-9a-f]{32}))?$/))) return Route.Drawings({ id: m[1] ?? "" });
+  if ((m = p.match(/^\/host\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase(), screen: false });
+  if ((m = p.match(/^\/tv\/([A-Za-z]{4})$/))) return Route.Host({ code: m[1].toUpperCase(), screen: true });
   if ((m = p.match(/^\/(?:join\/)?([A-Za-z]{4})$/))) return Route.Player({ code: m[1].toUpperCase() });
   return Route.Landing();
 };
@@ -527,8 +612,31 @@ const foldDoodle = Update.foldChild({
   write: (m: Model, doodle: Doodle.Model) => modifyFields(m, { doodle: () => doodle }),
   toParentMessage: (message: Doodle.Message) => Message.GotDoodleMessage({ message }),
   foldOutMessage: (out: Doodle.OutMessage) => (m: Model) =>
-    Doodle.OutMessage.match<Ret>(out, { Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }) }),
+    Doodle.OutMessage.match<Ret>(out, {
+      Send: ({ act }) => ({ model: m, commands: [send(act), Buzz({ pattern: [20] })] }),
+      SendQuiet: ({ act }) => ({ model: m, commands: m.conn._tag === "Open" ? [sendQuiet(act)] : [] }),
+    }),
 });
+
+/** Run `f` on the model `r` left, keeping both sets of commands. */
+const andThen = (r: Ret, f: (m: Model) => Ret): Ret => {
+  const n = f(r.model);
+  return { model: n.model, commands: [...(r.commands ?? []), ...(n.commands ?? [])] };
+};
+
+/** The page this phone is drawing right now in Doodle Relay, if any. */
+const doodleSketchTask = (m: Model) => {
+  const g = m.server?.game;
+  if (m.route._tag !== "Player" || g?.kind !== "doodle" || g.phase !== "play" || g.task?.kind !== "sketch") return null;
+  return g.task;
+};
+
+/** Doodle Relay: keep the room up to date with the drawing (see Doodle.DRAFT_EVERY_MS). `now`
+ *  skips the wait: the phone is going to sleep, or passing to a guest. */
+const doodleDraft = (m: Model, now: boolean): Ret => {
+  const t = doodleSketchTask(m);
+  return t ? foldDoodle(m, Doodle.Message.DueDraft({ book: t.book, page: t.page, at: m.now, now })) : { model: m };
+};
 
 /** Doodle Relay: a phone whose step clock ran out hands in what it has (the server waits a short grace). */
 const doodleDeadline = (m: Model): Ret => {
@@ -546,12 +654,19 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags, never, SocketS
     route, wsBase: f.wsBase, origin: f.origin, host: f.host,
     conn: Conn.Idle(), connectUrl: "", retry: 0, server: null, offset: 0, now: 0, lastSec: -1,
     toast: null, toastId: 0, codeInput: "", joinName: "", joinAvatar: f.avatar, inputs: {}, stash: {}, doodles: {}, doodle: Doodle.init,
-    pickedGame: "namegame", opts: {}, menuPid: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
+    menuPid: null, helperOpen: false, people: false, gamesOpen: false, tvApp: f.tvApp, lastRoom: f.lastRoom, editing: null, rules: null, teach: null, armed: null, arms: 0, motion: f.motion,
     music: f.music, audioOn: false, live: null, liveBusy: false,
     pwa: { update: false, push: f.push, sub: null, installHint: f.installHint },
+    kept: f.albums, shelf: { load: "loading", albums: [] }, album: null,
   };
+  // the list, or one album (GotAlbum then puts it on this device's shelf)
+  if (route._tag === "Drawings") return route.id ? openAlbum(model, route.id) : { model, commands: [SyncShelf({ add: [] })] };
   // only phones get turn alerts; look up whether this one already said yes
   const pushCheck = route._tag === "Player" && f.push === "off" ? [CheckPush()] : [];
+  if (route._tag === "Host" && route.screen) {
+    model = connect(model, wsUrl(model, route.code, { role: "screen" }));
+    return { model, commands: [KeepAwake()] };
+  }
   if (route._tag === "Host") {
     if (!f.hostToken) return { model: modifyFields(model, { conn: () => Conn.Fatal({ msg: "This screen isn't the host for that room." }) }) };
     model = connect(model, wsUrl(model, route.code, { role: "host", token: f.hostToken }));
@@ -626,6 +741,15 @@ const gameCues = (m: Model, prev: P.State | null, next: P.State, offset: number)
 };
 
 const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
+  const r = applyServerMsg(m, msg, at);
+  return msg.t === "state" ? andThen(r, (x) => keepAlbums(x, msg.albums)) : r;
+};
+
+/** Someone reading old drawings when a game gets going again needs their phone back. */
+const gameMovedOn = (prev: P.State | null, next: P.State) =>
+  next.game !== null && next.game.phase !== "over" && (prev?.game?.kind !== next.game.kind || prev.game.phase !== next.game.phase);
+
+const applyServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
   switch (msg.t) {
     case "welcome": {
       const code = codeOf(m.route);
@@ -647,11 +771,41 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
         offset: () => Clock.offsetOr(msg.now - at),
         now: () => msg.now,
         menuPid: (x) => (menuGone ? null : x),
+        // fold away with the game, the star, or when the TV starts teaching (its remote takes over)
+        gamesOpen: (x) => x && !msg.room.gameId && (msg.role === "host" || msg.controller),
+        helperOpen: (x) => x && msg.controller && !!msg.room.gameId && msg.room.gameId === m.server?.room.gameId && !(msg.room.tv.show === "teach" && m.server.room.tv.show !== "teach"),
+        album: (a) => (gameMovedOn(m.server, msg) ? null : a),
+        editing: (e) => {
+          if (!e) return e;
+          const p = msg.room.players.find((x) => x.id === e.pid);
+          if (!p) return null; // they left the room
+          return e.sent && p.name === e.name.trim() && p.avatar === e.avatar ? null : e; // saved
+        },
       });
-      return { model, commands: cues(m, m.server, msg, Clock.offsetOr(msg.now - at)) };
+      const cueCmds = cues(m, m.server, msg, Clock.offsetOr(msg.now - at));
+      if (m.route._tag !== "Host") {
+        const t = doodleSketchTask(model);
+        const ret: Ret = { model, commands: cueCmds };
+        return t ? andThen(ret, (x) => foldDoodle(x, Doodle.Message.GotSketchTask({ book: t.book, page: t.page }))) : ret;
+      }
+      if (m.route.screen) {
+        const r = followTv(model, m.server?.room.tv ?? null, msg.room.tv);
+        return { model: r.model, commands: [...(cueCmds ?? []), ...(r.commands ?? [])] };
+      }
+      // the TV: play a new command from the helper's phone; on (re)connect, tell the room what
+      // this screen is really showing instead of replaying an old one
+      const prevTv = m.server?.room.tv;
+      if (!prevTv) {
+        const report = tvReport(msg.room.tv, model);
+        return { model, commands: [...(cueCmds ?? []), ...report] };
+      }
+      if (msg.room.tv.seq <= prevTv.seq || msg.room.tv.from !== "phone") return { model, commands: cueCmds };
+      const r = applyTv(model, msg.room.tv);
+      return { model: r.model, commands: [...(cueCmds ?? []), ...(r.commands ?? [])] };
     }
     case "error":
-      return withToast(m, msg.msg, [Buzz({ pattern: [80] })]);
+      // a refused rename keeps the editor open to try another name
+      return withToast(m.editing?.sent ? modifyFields(m, { editing: (e) => (e ? { ...e, sent: false } : e) }) : m, msg.msg, [Buzz({ pattern: [80] })]);
     case "fatal":
       return fatal(m, msg.code, msg.msg);
     case "pong":
@@ -659,18 +813,108 @@ const onServerMsg = (m: Model, msg: P.ServerMsg, at: number): Ret => {
   }
 };
 
-export const update = (model: Model, message: Message): Ret =>
+/** A second TV follows what the TV shows: every new command, the TV's own included. On connect it
+ *  opens what the TV has open. Sound is each screen's own (each house has its own volume knob). */
+export const followTv = (m: Model, prev: P.TvView | null, tv: P.TvView): Ret => {
+  if (!prev) {
+    if (!tv.show || !tv.showGame) return { model: m };
+    return applyTv(m, { ...tv, cmd: tv.show, game: tv.showGame });
+  }
+  if (tv.seq <= prev.seq || tv.cmd === "mute" || tv.cmd === "unmute") return { model: m };
+  return applyTv(m, tv);
+};
+
+/** The TV tells the room when its own buttons change what it shows (or its sound), so the
+ *  helper's phone can offer the matching buttons. Commands the TV got from the room aren't echoed. */
+export const update = (model: Model, message: Message): Ret => {
+  const r = step(model, message);
+  if (model.route._tag !== "Host" || model.route.screen || message._tag === "ReceivedServerMsg" || model.conn._tag !== "Open" || !model.server) return r;
+  const report = tvReport(tvOf(model), r.model);
+  return report.length ? { ...r, commands: [...(r.commands ?? []), ...report] } : r;
+};
+
+/** This TV's own state, in the room's terms (to report only what changed). */
+const tvOf = (m: Model): Pick<P.TvView, "show" | "showGame" | "muted" | "audio"> => {
+  const now = tvShowing(m);
+  return { show: now.show, showGame: now.game, muted: m.music.muted || m.music.level === 0, audio: m.audioOn };
+};
+
+/** What this TV is showing, as the room's TvView describes it. */
+const tvShowing = (m: Model): { show: "rules" | "teach" | null; game: string | null } =>
+  m.teach ? { show: "teach", game: m.teach.id } : m.rules && m.rules !== "*" ? { show: "rules", game: m.rules } : { show: null, game: null };
+
+/** Acts that bring the room's idea of this TV in line with what it is really doing. */
+const tvReport = (tv: Pick<P.TvView, "show" | "showGame" | "muted" | "audio">, m: Model) => {
+  const now = tvShowing(m);
+  const out: ReturnType<typeof send>[] = [];
+  if (now.show !== tv.show || (now.show && now.game !== tv.showGame)) out.push(send(roomAct(now.show ? { a: "tv", cmd: now.show, game: now.game! } : { a: "tv", cmd: "close" })));
+  const muted = m.music.muted || m.music.level === 0;
+  if (muted !== tv.muted) out.push(send(roomAct({ a: "tv", cmd: muted ? "mute" : "unmute" })));
+  // so the helper's phone can say the TV is silent until someone clicks it (or allows auto-play)
+  if (m.audioOn !== tv.audio) out.push(send(roomAct({ a: "tv", cmd: m.audioOn ? "audioOn" : "audioOff" })));
+  return out;
+};
+
+/** The TV plays a command the helper's phone sent it (once: each has a new seq). */
+const applyTv = (m: Model, tv: P.TvView): Ret => {
+  switch (tv.cmd) {
+    case null:
+    case "audioOn":
+    case "audioOff":
+      return { model: m };
+    case "rules":
+      return tv.game ? { model: modifyFields(m, { rules: () => tv.game, teach: () => null, menuPid: () => null }), commands: m.teach ? [Hush({})] : [] } : { model: m };
+    case "teach":
+      return !tv.game || m.teach?.id === tv.game ? { model: m } : teachAt(modifyFields(m, { rules: () => null }), tv.game, 0);
+    case "close":
+      return { model: modifyFields(m, { rules: () => null, teach: () => null }), commands: m.teach ? [Hush({})] : [] };
+    case "next":
+    case "back":
+      return m.teach ? teachAt(m, m.teach.id, Math.max(0, m.teach.line + (tv.cmd === "next" ? 1 : -1))) : { model: m };
+    case "mute":
+    case "unmute": {
+      if ((m.music.muted || m.music.level === 0) === (tv.cmd === "mute")) return { model: m };
+      const music = { level: m.music.level > 0 ? m.music.level : 0.6, muted: tv.cmd === "mute" };
+      return { model: modifyFields(m, { music: () => music }), commands: [SaveMusic(music)] };
+    }
+  }
+};
+
+const step = (model: Model, message: Message): Ret =>
   Message.match<Ret>(message, {
     ChangedCode: ({ value }) => ({ model: modifyFields(model, { codeInput: () => value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) }) }),
     SubmittedCode: () =>
       /^[A-Z]{4}$/.test(model.codeInput)
         ? { model, commands: [Navigate({ path: `/${model.codeInput}` })] }
         : withToast(model, "Room codes are 4 letters"),
+    ClickedJoinAsTv: () =>
+      /^[A-Z]{4}$/.test(model.codeInput)
+        ? { model, commands: [Navigate({ path: `/tv/${model.codeInput}` })] }
+        : withToast(model, "Type the room code first"),
     ClickedHost: () => ({ model, commands: [CreateRoom()] }),
     CreatedRoom: () => ({ model }),
     FailedCreateRoom: () => withToast(model, "Couldn't make a room. Try again."),
     ChangedName: ({ value }) => ({ model: modifyFields(model, { joinName: () => value.slice(0, 16) }) }),
     PickedAvatar: ({ avatar }) => ({ model: modifyFields(model, { joinAvatar: () => avatar }) }),
+    OpenedEdit: ({ pid }) => {
+      const p = model.server?.room.players.find((x) => x.id === pid);
+      return p ? { model: modifyFields(model, { editing: () => ({ pid, name: p.name, avatar: p.avatar, sent: false }) }) } : { model };
+    },
+    ChangedEditName: ({ value }) => ({ model: modifyFields(model, { editing: (e) => (e ? { ...e, name: value.slice(0, 16), sent: false } : e) }) }),
+    PickedEditAvatar: ({ avatar }) => ({ model: modifyFields(model, { editing: (e) => (e ? { ...e, avatar, sent: false } : e) }) }),
+    SubmittedEdit: () => {
+      const e = model.editing;
+      if (!e) return { model };
+      const name = e.name.trim();
+      if (!name) return withToast(model, "Type a name first");
+      const p = model.server?.room.players.find((x) => x.id === e.pid);
+      if (p && p.name === name && p.avatar === e.avatar) return { model: modifyFields(model, { editing: () => null }) }; // nothing changed
+      return {
+        model: modifyFields(model, { editing: () => ({ ...e, sent: true }) }),
+        commands: [send(roomAct({ a: "rename", pid: e.pid, name, avatar: e.avatar })), ...phoneCue(model, "lockIn")],
+      };
+    },
+    ClosedEdit: () => ({ model: modifyFields(model, { editing: () => null }) }),
     SubmittedJoin: () => {
       const name = model.joinName.trim();
       if (!name) return withToast(model, "Type your name first");
@@ -690,13 +934,15 @@ export const update = (model: Model, message: Message): Ret =>
       model.conn._tag === "Waiting" ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }) }) } : { model },
     BecameVisible: () => {
       const back = model.route._tag === "Player" && model.conn._tag === "Open" ? [sendQuiet(roomAct({ a: "presence", hidden: false }))] : [];
-      const commands = model.route._tag === "Landing" ? back : [KeepAwake(), ...back];
+      const commands = model.route._tag === "Landing" || model.route._tag === "Drawings" ? back : [KeepAwake(), ...back];
       return model.conn._tag === "Waiting"
         ? { model: modifyFields(model, { conn: () => Conn.Connecting({ url: model.connectUrl }), retry: () => 0 }), commands }
         : { model, commands };
     },
     BecameHidden: () =>
-      model.route._tag === "Player" && model.conn._tag === "Open" ? { model, commands: [sendQuiet(roomAct({ a: "presence", hidden: true }))] } : { model },
+      model.route._tag === "Player" && model.conn._tag === "Open"
+        ? andThen(doodleDraft(model, true), (m) => ({ model: m, commands: [sendQuiet(roomAct({ a: "presence", hidden: true }))] }))
+        : { model },
     ReadiedUpdate: () => ({ model: modifyFields(model, { pwa: (p) => ({ ...p, update: true }) }) }),
     ClickedUpdate: () => ({ model, commands: [ApplyUpdate()] }),
     ClickedTurnAlerts: () => ({ model, commands: [EnablePush()] }),
@@ -725,12 +971,14 @@ export const update = (model: Model, message: Message): Ret =>
         model.route._tag === "Host" && (g?.phase === "turn" || g?.phase === "vote" || g?.phase === "night" || g?.phase === "question" || g?.phase === "play" || g?.phase === "clues") && secs !== model.lastSec && secs > 0 && secs <= 5
           ? [Beep({ freq: 520, dur: 0.08, wave: "square", vol: 0.15 })]
           : [];
-      const next = doodleDeadline(modifyFields(model, { now: () => now, lastSec: () => secs }));
+      const next = andThen(doodleDeadline(modifyFields(model, { now: () => now, lastSec: () => secs })), (m) => doodleDraft(m, false));
       return { model: next.model, commands: [...commands, ...(next.commands ?? [])] };
     },
     Tilted: ({ dir }) => Cap.onTilt(model, dir),
     AnsweredMotion: ({ motion }) => ({ model: modifyFields(model, { motion: () => motion }) }),
-    ClickedRoomAct: ({ act }) => ({ model: modifyFields(model, { menuPid: () => null }), commands: [send(act)] }),
+    ClickedRoomAct: ({ act }) =>
+      // handing the phone to another seat: the drawing so far goes to the room first
+      andThen(act.a === "seat" ? doodleDraft(model, true) : { model }, (m) => ({ model: modifyFields(m, { menuPid: () => null }), commands: [send(act)] })),
     ClickedGameAct: ({ act }) => ({
       model,
       commands: [send(act), ...phoneCue(model, "lockIn")],
@@ -740,30 +988,29 @@ export const update = (model: Model, message: Message): Ret =>
         ? { model: modifyFields(model, { armed: () => null }), commands: [send(act)] }
         : { model: modifyFields(model, { armed: () => key, arms: (n) => n + 1 }), commands: [Disarm({ key, n: model.arms + 1 })] },
     ElapsedConfirm: ({ key, n }) => ({ model: modifyFields(model, { armed: (a) => (a === key && n === model.arms ? null : a) }) }),
-    PickedGame: ({ id }) => ({ model: modifyFields(model, { pickedGame: () => id, opts: () => ({}) }) }),
-    SetOpt: ({ key, value }) => ({ model: modifyFields(model, { opts: (o) => ({ ...o, [key]: value }) }) }),
+    // the lobby's pick lives in the room, so the TV and the helper's phone show the same one
+    PickedGame: ({ id }) => ({ model: modifyFields(model, { gamesOpen: () => false }), commands: [send(roomAct({ a: "pickGame", game: id }))] }),
+    SetOpt: ({ key, value }) => ({ model, commands: [send(roomAct({ a: "setOpt", key, value }))] }),
     OpenedPlayerMenu: ({ pid }) => ({ model: modifyFields(model, { menuPid: () => pid }) }),
     ClosedPlayerMenu: () => ({ model: modifyFields(model, { menuPid: () => null }) }),
-    OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null }) }),
+    OpenedHelper: () => ({ model: modifyFields(model, { helperOpen: () => true }) }),
+    ClosedHelper: () => ({ model: modifyFields(model, { helperOpen: () => false }) }),
+    OpenedPeople: () => ({ model: modifyFields(model, { people: () => true, menuPid: () => null, helperOpen: () => false }) }),
+    ClosedPeople: () => ({ model: modifyFields(model, { people: () => false, menuPid: () => null }) }),
+    ClickedLastRoom: () => (model.lastRoom ? { model, commands: [Navigate({ path: `/host/${model.lastRoom}` })] } : { model }),
+    OpenedGames: () => ({ model: modifyFields(model, { gamesOpen: () => true, menuPid: () => null }) }),
+    ClosedGames: () => ({ model: modifyFields(model, { gamesOpen: () => false }) }),
+    OpenedRules: ({ id }) => ({ model: modifyFields(model, { rules: () => id, menuPid: () => null, people: () => false }) }),
     ClosedRules: () => ({ model: modifyFields(model, { rules: () => null }) }),
+    SentToTv: ({ cmd, id }) => ({ model: modifyFields(model, { rules: () => null }), commands: [send(roomAct({ a: "tv", cmd, game: id }))] }),
     ClickedTeach: ({ id }) => teachAt(modifyFields(model, { rules: () => null }), id, 0),
     ClickedTeachLine: ({ line }) => (model.teach ? teachAt(model, model.teach.id, line) : { model }),
     // a line finished: move on, unless someone already jumped (then this is the old line's end)
     HeardTeachLine: ({ id, line }) =>
       model.teach && model.teach.id === id && model.teach.line === line ? teachAt(model, id, line + 1) : { model },
     StoppedTeach: () => ({ model: modifyFields(model, { teach: () => null }), commands: [Hush({})] }),
-    ClickedStart: () => {
-      const s = model.server;
-      if (!s) return { model };
-      const g = s.room.games.find((x) => x.id === model.pickedGame) ?? s.room.games[0];
-      const opts = model.route._tag === "Host" ? { ...g.defaultOpts, ...model.opts } : g.defaultOpts;
-      return { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts }))] };
-    },
-    ClickedStartGame: ({ id }) => {
-      // the helper's phone: start a specific game with the options it last ran with
-      const g = model.server?.room.games.find((x) => x.id === id);
-      return g ? { model, commands: [send(roomAct({ a: "startGame", game: g.id, opts: g.defaultOpts }))] } : { model };
-    },
+    // the picked game; the room adds the lobby's options (sent ahead of this on the same socket)
+    ClickedStart: () => (model.server ? { model, commands: [send(roomAct({ a: "startGame", game: model.server.room.pick.game, opts: {} }))] } : { model }),
     ClickedSpeak: ({ text }) => ({ model, commands: [Speak({ text })] }),
     ChangedText: ({ key, value, max }) => ({ model: modifyFields(model, { inputs: (i) => ({ ...i, [key]: value.slice(0, max) }) }) }),
     SubmittedText: ({ key, act, clear }) =>
@@ -785,11 +1032,46 @@ export const update = (model: Model, message: Message): Ret =>
         : { model: modifyFields(model, { liveBusy: () => false }) },
     ClickedHome: () => ({ model, commands: [Navigate({ path: "/" })] }),
     ClickedLeave: () => ({ model, commands: [LeaveRoom()] }),
-    ClickedInvite: () => (model.route._tag === "Landing" || model.route._tag === "Rules" ? { model } : { model, commands: [Invite({ code: model.route.code, origin: model.origin })] }),
+    ClickedInvite: () => (model.route._tag !== "Host" && model.route._tag !== "Player" ? { model } : { model, commands: [Invite({ code: model.route.code, origin: model.origin })] }),
+    OpenedAlbum: ({ id }) => openAlbum(model, id),
+    ClosedAlbum: () => ({ model: modifyFields(model, { album: () => null }) }),
+    GotAlbum: ({ id, load, album }) => {
+      if (model.album?.id !== id) return { model }; // closed, or another one opened since
+      const m = modifyFields(model, { album: () => ({ id, load, album }) });
+      if (load === "ready") {
+        // a new phone gets an album back by opening its link. Always sync on the album's own page:
+        // the server's cookie may know its key when this browser's storage was cleared
+        const known = m.kept.find((k) => k.id === id);
+        if (!known) return keepAlbums(m, [{ id, key: null }]);
+        return m.route._tag === "Drawings" && known.key === null ? { model: m, commands: [SyncShelf({ add: [] })] } : { model: m };
+      }
+      return load === "gone" ? { model: modifyFields(m, { kept: (k) => k.filter((x) => x.id !== id) }) } : { model: m };
+    },
+    GotShelf: ({ shelf }) =>
+      shelf
+        ? { model: modifyFields(model, { kept: () => shelf.refs, shelf: () => ({ load: "ready" as const, albums: shelf.albums }) }) }
+        : { model: modifyFields(model, { shelf: (x) => ({ ...x, load: "failed" as const }) }) },
+    ClickedReloadShelf: () => ({ model: modifyFields(model, { shelf: (x) => ({ ...x, load: "loading" as const }) }), commands: [SyncShelf({ add: [] })] }),
+    ClickedShareAlbum: ({ id }) => ({ model, commands: [ShareAlbum({ url: `${model.origin}/drawings/${id}` })] }),
+    SharedAlbum: ({ how }) => (how === "copied" ? withToast(model, "Link copied") : how === "failed" ? withToast(model, "Couldn't share it. Try again.") : { model }),
+    ClickedDeleteAlbum: ({ id }) => {
+      const key = model.kept.find((k) => k.id === id)?.key;
+      if (!key) return { model };
+      const arm = `album:${id}`;
+      return model.armed === arm
+        ? { model: modifyFields(model, { armed: () => null }), commands: [DeleteAlbum({ id, key })] }
+        : { model: modifyFields(model, { armed: () => arm, arms: (n) => n + 1 }), commands: [Disarm({ key: arm, n: model.arms + 1 })] };
+    },
+    DeletedAlbum: ({ id, ok }) => {
+      if (!ok) return withToast(model, "Couldn't delete them. Try again.");
+      const m = modifyFields(model, { kept: (k) => k.filter((x) => x.id !== id) });
+      return m.route._tag === "Drawings" ? { model: m, commands: [Navigate({ path: "/drawings" })] } : withToast(modifyFields(m, { album: () => null }), "Drawings deleted");
+    },
     FailedSend: () => withToast(model, "Reconnecting…"),
     Completed: () => ({ model }),
     HidToast: ({ id }) => ({ model: id === model.toastId ? modifyFields(model, { toast: () => null }) : model }),
-    GotDoodleMessage: ({ message }) => foldDoodle(model, message),
+    GotDoodleMessage: ({ message }) =>
+      message._tag === "GotPadMessage" ? andThen(foldDoodle(model, message), (m) => doodleDraft(m, false)) : foldDoodle(model, message),
     PickedPhoto: ({ files }) =>
       files[0]
         ? { model: modifyFields(model, { inputs: (i) => ({ ...i, [PHOTO_BUSY]: "1" }) }), commands: [ShrinkPhoto({ file: files[0] })] }
@@ -927,7 +1209,8 @@ export const subscriptions = Subscription.make<Model, Message, SocketService>()(
       dependenciesToStream: ({ waiting }) =>
         waiting
           ? Stream.tick(Duration.millis(400)).pipe(
-              Stream.filter(() => Music.audioUnlocked()),
+              // a browser set to allow auto-play (Safari: Settings for this website) starts without a click
+              Stream.filter(() => (void audioCtx()?.resume().catch(() => {}), Music.audioUnlocked())),
               Stream.take(1),
               Stream.map(() => Message.UnlockedAudio()),
             )

@@ -1,7 +1,7 @@
 // Mind Dial plugged into the room: translates the room's mutable GameModule contract to the pure
 // domain, and projects each screen's view. Only here does the secret spot get filtered.
 import { Option, Schema } from "effect";
-import { askerOf, orRefuse, refuse, rosterOf } from "../../kit";
+import { seenIn, askerOf, orRefuse, refuse, rosterOf } from "../../kit";
 import type { Actor as RoomActor, GameModule, RoomCtx } from "../../types";
 import * as D from "./domain";
 import { MindDialAct, type MindDialView } from "./protocol";
@@ -80,8 +80,10 @@ export const MindDial: GameModule<MindDialState> = {
   defaultOpts: D.defaultOptions,
 
   start(ctx, raw) {
-    return { game: D.start(D.clampOptions(raw), env(ctx)) };
+    return { game: D.start(D.clampOptions(raw), env(ctx), seenIn(ctx, "minddial")) };
   },
+
+  dealt: (s) => [s.game.card.id],
 
   tick(ctx, s) {
     s.game = D.tick(s.game, env(ctx));

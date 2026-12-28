@@ -10,7 +10,7 @@
 // Positions run 0 (the left end) to 100 (the right end). A single immutable aggregate: every
 // command is a pure function from the old game to a new one, or a Rejected error.
 import { Data, Result } from "effect";
-import { Clock, bool, clip, int, oneOf, options, Scores, shuffle, TeamTurns, type Roster as RoomRoster, type Rng } from "../../kit";
+import { type Seen, freshFirst, Clock, bool, clip, int, oneOf, options, Scores, shuffle, TeamTurns, type Roster as RoomRoster, type Rng } from "../../kit";
 import { cardsIn, DECK_IDS, type Card, type DeckId } from "./cards";
 
 export const MAX_TEAMS = 4;
@@ -202,8 +202,9 @@ export const isFinalTurn = (g: MindDial, roster: Pick<Roster, "activeTeams">): b
 
 // ---------- factory ----------
 
-export const start = (opts: Options, env: Env): MindDial => {
-  const pile = shuffle(cardsIn(opts.deck), env.random);
+/** `seen`: cards from earlier games in this room (kit/memory.ts), dealt last. */
+export const start = (opts: Options, env: Env, seen: Seen = []): MindDial => {
+  const pile = freshFirst(cardsIn(opts.deck), (c) => c.id, seen, env.random);
   const blank: MindDial = {
     version: 0, phase: "clue", opts, pile: pile.slice(1), turn: TeamTurns.noTurnYet, turnNo: 0, card: pile[0], target: 50,
     dial: 50, dialBy: null, clue: null, dialers: [], timer: Clock.stopped, bets: {}, outcome: null, scores: zeros(), turnsTaken: zeros(),

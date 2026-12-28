@@ -2,6 +2,7 @@
 // the spinner timer (pie), team board lanes (pile), name tags.
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type * as P from "../../src/protocol";
+import { mostHidden } from "../../src/kit/sides";
 import type { Cue, CueCtx } from "./games/types";
 import type { Message } from "./main";
 
@@ -38,6 +39,7 @@ const ICONS = {
   bell: ["M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z", "M10 20.5a2 2 0 0 0 4 0"],
   share: ["M12 15V3.5", "M8 7l4-4 4 4", "M7 10.5H5.5v10h13v-10H17"],
   back: ["M15 4.5L7.5 12l7.5 7.5"],
+  pencil: ["M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z", "M13.5 7l3 3"],
   eye: ["M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z", "M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6z"],
 } as const;
 export type IconName = keyof typeof ICONS;
@@ -243,6 +245,12 @@ export const seg = (h: H, label: string, values: ReadonlyArray<P.Opts[string]>, 
       ),
     ],
   );
+
+/** The lobby's note when a hidden side can't be as big as asked at this table (0 asks for auto). */
+export const cappedNote = (players: number, asked: unknown, one: string, many: string): string | null => {
+  const most = mostHidden(players);
+  return Number(asked) > most ? `With ${players} players: ${most} ${most === 1 ? one : many}` : null;
+};
 
 export const yesNo = (v: P.Opts[string]) => (v ? "Yes" : "No");
 

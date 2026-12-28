@@ -35,8 +35,10 @@ export interface GameUi<V extends P.GameView> {
   sting?(prev: V | null, next: V): StingKind | null | undefined;
   /** Phones stay silent in this game (haptics only): Simon Says, where a sound would give the game away. */
   quietPhone?: boolean;
-  /** Everyone plays alone: the lobby shows one list instead of team sheets. */
-  teamless?: boolean;
+  /** Everyone plays alone: the lobby shows one list instead of team sheets. A function when an option decides. */
+  teamless?: boolean | ((o: P.Opts) => boolean);
+  /** What will really happen when `players` can't have what the options ask for; null when they can. */
+  lobbyNote?(o: P.Opts, players: number): string | null;
   /** The game's board-game piece, drawn for the lobby picker. */
   piece(h: H, size: string): Html;
   /** Option controls for the TV lobby, given the merged options. */
@@ -45,8 +47,12 @@ export interface GameUi<V extends P.GameView> {
   tv(m: Model, h: H, s: P.State, g: V): [Html, Html[], string];
   /** Phone in-game: [main column, sticky footer]. */
   phone(m: Model, h: H, s: P.State, me: P.PlayerView, g: V): [Html[], Html[]];
-  /** Extra buttons for the ⭐ helper's phone. */
+  /** Buttons for the ⭐ helper's phone: every in-game button `tv` has (the TV may be a display nobody
+   *  touches). The shell adds rules / Teach me / sound on the TV and Quit. */
   helper(m: Model, h: H, s: P.State, g: V): Html[];
+  /** Those buttons stay folded behind a "Helper" button; only the `go` one shows beside it. When the
+   *  game is waiting on one of the folded ones, say what for: the button lights up and reads this. */
+  helperNeeds?(g: V): string | null;
 }
 
 export type GameUis = { [K in P.GameView["kind"]]: GameUi<Extract<P.GameView, { kind: K }>> };

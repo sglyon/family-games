@@ -11,7 +11,7 @@
 //              gets the first spark, so a story never stalls.
 //   reading  – the TV shows and reads each finished story, one line at a time.
 //   funniest – with two or more stories, everyone votes for the funniest one (never their own).
-import { Ballots, Clock, Collect, clip, refuse, shuffle, type Rng, type Roster } from "../../kit";
+import { type Seen, freshFirst, Ballots, Clock, Collect, clip, refuse, shuffle, type Rng, type Roster } from "../../kit";
 import { sparksFor, type Place } from "./sparks";
 
 export interface Rules {
@@ -29,6 +29,8 @@ export interface Env {
   readonly now: number;
   readonly rng: Rng;
   readonly roster: Pick<Roster, "ids" | "connected">;
+  /** Sparks this room has already been offered (kit/memory.ts). */
+  readonly seen?: Seen;
 }
 
 export type Phase = "write" | "read" | "vote" | "end";
@@ -127,11 +129,11 @@ export function nextWriter(writers: ReadonlyArray<string>, after: string | null,
   return others.find(connected) ?? others[0];
 }
 
-/** Sparks for a turn: fresh ones that this story hasn't used yet. */
-export function pickSparks(place: Place, used: ReadonlyArray<string>, rng: Rng): string[] {
+/** Sparks for a turn: ones this story hasn't used yet, and the room hasn't been offered if possible. */
+export function pickSparks(place: Place, used: ReadonlyArray<string>, rng: Rng, seen: Seen = []): string[] {
   const all = sparksFor(place);
   const fresh = all.filter((t) => !used.includes(t));
-  return shuffle(fresh.length >= SPARKS ? fresh : all, rng).slice(0, SPARKS);
+  return freshFirst(fresh.length >= SPARKS ? fresh : all, (t) => t, seen, rng).slice(0, SPARKS);
 }
 
 // ---------- commands ----------
@@ -142,7 +144,7 @@ const turnTimer = (rules: Rules, now: number): Clock.Timer => (rules.seconds > 0
 function pass(s: Story, rules: Rules, env: Env): Story {
   if (s.lines.length >= s.length || !s.writers.length) return { ...s, turn: null, timer: Clock.stopped, sparks: [] };
   const turn = nextWriter(s.writers, s.turn, env.roster.connected);
-  return { ...s, turn, timer: turnTimer(rules, env.now), sparks: pickSparks(placeOf(s), s.lines.map((l) => l.text), env.rng) };
+  return { ...s, turn, timer: turnTimer(rules, env.now), sparks: pickSparks(placeOf(s), s.lines.map((l) => l.text), env.rng, env.seen) };
 }
 
 const emptyVote = (): Collect.Window<number> => Collect.open<number>([], 0, null);

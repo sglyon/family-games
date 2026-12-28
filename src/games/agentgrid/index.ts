@@ -1,7 +1,7 @@
 // Agent Grid plugged into the room: translates the room's mutable GameModule contract to the pure
 // domain, and projects each screen's view. Only here does the secret key get filtered.
 import { Option, Schema } from "effect";
-import { askerOf, orRefuse, refuse, rosterOf } from "../../kit";
+import { seenIn, askerOf, orRefuse, refuse, rosterOf } from "../../kit";
 import type { Actor as RoomActor, GameModule, RoomCtx } from "../../types";
 import * as D from "./domain";
 import { AgentGridAct, type AgentGridView } from "./protocol";
@@ -76,8 +76,10 @@ export const AgentGrid: GameModule<AgentGridState> = {
   defaultOpts: D.defaultOptions,
 
   start(ctx, raw) {
-    return { game: D.start(D.clampOptions(raw), env(ctx)) };
+    return { game: D.start(D.clampOptions(raw), env(ctx), seenIn(ctx, "agentgrid")) };
   },
+
+  dealt: (s) => s.game.cards.map((c) => c.word),
 
   tick(ctx, s) {
     s.game = D.tick(s.game, env(ctx));

@@ -2,7 +2,7 @@
 // who's awake and which phone carries whom, and projects the per-screen view (the fuse never
 // leaves the server; the tiles go to the TV and the holder's phone).
 import { Schema } from "effect";
-import { askerOf, bool, oneOf, options, rosterOf, viewerPid } from "../../kit";
+import { seenIn, askerOf, bool, oneOf, options, rosterOf, viewerPid } from "../../kit";
 import type { Actor, GameModule, RoomCtx, Viewer } from "../../types";
 import { pictureById, sayById, sayLine, tapLine } from "./deck";
 import * as D from "./domain";
@@ -105,7 +105,8 @@ export const HotPotato: GameModule<HotPotatoState, HotPotatoAct> = {
   minPlayers: D.MIN_PLAYERS,
   defaultOpts: Options.defaults,
   decodeAct: Schema.decodeUnknownOption(HotPotatoAct),
-  start: (ctx, raw) => ({ game: D.start(rulesFrom(raw), rosterOf(ctx).ids(), envOf(ctx)) }),
+  start: (ctx, raw) => ({ game: D.start(rulesFrom(raw), rosterOf(ctx).ids(), envOf(ctx), seenIn(ctx, "hotpotato")) }),
+  dealt: (s) => s.game.used,
   action: (ctx, s, actor, msg) => {
     s.game = act(ctx, s.game, actor, msg);
   },

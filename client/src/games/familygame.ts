@@ -26,20 +26,31 @@ const familyColor = (room: P.RoomView, head: string) => {
 };
 const familyOf = (g: G, pid: string) => g.families.find((f) => f.head === pid || f.members.includes(pid)) ?? null;
 
-/** How many answers the TV has read out so far (reading reveals one every readStepMs). */
-export const readIndex = (g: G, now: number) =>
-  g.phase !== "read" || g.readAt === null ? g.answers.length : Math.min(g.answers.length, Math.floor((now - g.readAt) / g.readStepMs) + 1);
+/** One read-through of the whole list, plus the pause before the next one. */
+const passMs = (g: G) => g.answers.length * g.readStepMs + g.passGapMs;
+
+/** Where the TV is in the reading: which read-through, and how many answers of it are out. */
+export const readPos = (g: G, now: number): { pass: number; shown: number } => {
+  if (g.phase !== "read" || g.readAt === null) return { pass: g.readPasses - 1, shown: g.answers.length };
+  const t = Math.max(0, now - g.readAt);
+  const pass = Math.min(g.readPasses - 1, Math.floor(t / passMs(g)));
+  const into = t - pass * passMs(g);
+  return { pass, shown: Math.min(g.answers.length, Math.floor(into / g.readStepMs) + 1) };
+};
+
+/** What the TV says before each read-through after the first. */
+export const PASS_LINES = ["", "Once more!", "One last time! Then the list disappears."] as const;
 
 // ---------- pieces ----------
 
 const questionCard = (h: H, g: G, cls = ""): Html =>
   h.div([h.Class(`fg-question panel ${cls}`)], [h.span([h.Class("fg-qmark"), h.AriaHidden(true)], ["?"]), h.p([], [g.question])]);
 
-const answerCard = (h: H, room: P.RoomView, a: G["answers"][number], opts: { picked?: boolean; reading?: boolean; delay?: number; big?: boolean } = {}): Html => {
+const answerCard = (h: H, room: P.RoomView, a: G["answers"][number], opts: { picked?: boolean; reading?: boolean; delay?: number; big?: boolean; key?: string } = {}): Html => {
   const by = a.by ? playerOf(room, a.by) : undefined;
   return h.div(
     [
-      h.Key(a.id),
+      h.Key(opts.key ?? a.id),
       h.Class(`fg-answer dropped ${a.by ? "crossed" : ""} ${opts.picked ? "picked" : ""} ${opts.reading ? "reading" : ""} ${opts.big ? "big" : ""}`),
       h.Style({ "animation-delay": `${opts.delay ?? 0}ms` }),
     ],
@@ -51,16 +62,26 @@ const answerCard = (h: H, room: P.RoomView, a: G["answers"][number], opts: { pic
   );
 };
 
-/** One family: the head's big token with the caught members tucked in behind. */
+/** One family: the head's big token, with everyone they've caught listed by face and name. */
 const familyToken = (h: H, room: P.RoomView, g: G, f: G["families"][number], size: "lg" | "md" = "md"): Html => {
   const head = playerOf(room, f.head);
-  const turn = g.guesser === f.head && (g.phase === "guess" || g.phase === "reveal");
+  const live = g.phase === "guess" || g.phase === "reveal";
+  const turn = g.guesser === f.head && live;
+  const asked = g.asking === f.head && g.phase === "guess";
   return h.div(
-    [h.Key(f.head), h.Class(`fg-family ${size} ${turn ? "turn" : ""} ${head?.connected === false ? "asleep" : ""}`), h.Style({ "--fam": familyColor(room, f.head) })],
     [
-      h.span([h.Class("head")], [h.span([h.Class("av")], [head?.avatar ?? "❔"]), h.b([], [head?.name ?? "?"])]),
+      h.Key(f.head),
+      h.Class(`fg-family ${size} ${turn ? "turn" : ""} ${asked ? "asked" : ""} ${f.members.length ? "has-members" : ""} ${head?.connected === false ? "asleep" : ""}`),
+      h.Style({ "--fam": familyColor(room, f.head) }),
+      h.AriaLabel(`${head?.name ?? "?"}'s family${f.members.length ? `: ${f.members.map((pid) => nameOf(room, pid)).join(", ")}` : ""}`),
+    ],
+    [
+      h.span([h.Class("head")], [h.span([h.Class("av")], [head?.avatar ?? "❔"]), h.b([], [head?.name ?? "?"]), f.members.length ? h.span([h.Class("count")], [`+${f.members.length}`]) : null]),
       f.members.length
-        ? h.span([h.Class("members")], f.members.map((pid) => h.span([h.Key(pid), h.Class("mini dropped"), h.AriaLabel(nameOf(room, pid))], [avOf(room, pid)])))
+        ? h.span(
+            [h.Class("members")],
+            f.members.map((pid) => h.span([h.Key(pid), h.Class("mem dropped")], [h.span([h.Class("mini")], [avOf(room, pid)]), h.span([h.Class("nm")], [nameOf(room, pid)])])),
+          )
         : null,
     ],
   );
@@ -102,17 +123,28 @@ export const tv = (h: H, s: P.State, g: G, now: number, armed: string | null): [
       ];
     }
     case "read": {
-      const n = readIndex(g, now);
+      const { pass, shown } = readPos(g, now);
+      const lastPass = pass === g.readPasses - 1;
+      const done = shown >= g.answers.length;
       return [
         h.div(
           [h.Class("fg-read")],
           [
             questionCard(h, g, "small"),
             h.div(
-              [h.Class("fg-answers")],
-              g.answers.slice(0, n).map((a, k) => answerCard(h, r, a, { reading: k === n - 1, big: true })),
+              [h.Class("fg-passes"), h.AriaLabel(`Read-through ${pass + 1} of ${g.readPasses}`)],
+              [
+                ...Array.from({ length: g.readPasses }, (_, k) => h.span([h.Key(`p${k}`), h.Class(`dot ${k < pass ? "done" : k === pass ? "now" : ""}`)], [String(k + 1)])),
+                h.b([], [pass === 0 ? "First time through" : lastPass ? "Last time!" : "Once more!"]),
+              ],
             ),
-            h.p([h.Class("subline")], [n < g.answers.length ? "Listen closely…" : "Remember who might have said what!"]),
+            h.div(
+              [h.Class("fg-answers")],
+              g.answers.slice(0, shown).map((a, k) => answerCard(h, r, a, { reading: k === shown - 1 && !done, big: true, key: `${pass}-${a.id}` })),
+            ),
+            h.p([h.Class("subline")], [
+              !done ? "Listen closely…" : lastPass ? "That's it! The list is gone. Who said what?" : "Remember them! Here it comes again…",
+            ]),
           ],
         ),
         [btn(h, "go", F({ a: "startGuessing" }), "Start guessing", "play")],
@@ -121,8 +153,8 @@ export const tv = (h: H, s: P.State, g: G, now: number, armed: string | null): [
     }
     case "guess":
     case "reveal": {
-      const picked = g.answers.find((a) => a.id === (g.phase === "reveal" ? g.last?.answer : g.pick));
       const guesser = playerOf(r, g.guesser);
+      const asked = g.phase === "guess" ? playerOf(r, g.asking) : undefined;
       const center =
         g.phase === "reveal" && g.last
           ? revealCard(h, r, g)
@@ -131,20 +163,33 @@ export const tv = (h: H, s: P.State, g: G, now: number, armed: string | null): [
               [
                 h.div([h.Class("fg-who"), h.Style({ "--fam": familyColor(r, g.guesser ?? "") })], [
                   h.span([h.Class("av")], [guesser?.avatar ?? "❔"]),
-                  h.div([], [h.b([], [guesser?.name ?? "Someone"]), h.small([], [picked ? "is asking about…" : "is guessing"])]),
+                  h.div([], [h.b([], [guesser?.name ?? "Someone"]), h.small([], [asked ? "is asking…" : "is guessing"])]),
                 ]),
-                picked
-                  ? answerCard(h, r, picked, { picked: true, big: true })
-                  : h.p([h.Class("subline")], [guesser && !guesser.connected ? "Their phone is asleep. Wake it up, or pass the turn." : "Pick an answer and ask someone: did you say it?"]),
+                asked
+                  ? h.div([h.Key(`ask-${asked.id}`), h.Class("fg-reveal asking")], [
+                      h.div([h.Class("ask")], [
+                        h.span([h.Class("av")], [asked.avatar]),
+                        h.div([h.Class("bubble")], [`${asked.name}, did you say…`, h.b([], ["“ ? ”"])]),
+                      ]),
+                      h.p([h.Class("subline")], [`${asked.name}: is that yours? Answer on your phone.`]),
+                    ])
+                  : h.p([h.Class("subline")], [guesser && !guesser.connected ? "Their phone is asleep. Wake it up, or pass the turn." : "Pick someone and ask out loud: did you say…?"]),
               ],
             );
+      const caught = g.answers.filter((a) => a.by);
       return [
         h.div(
           [h.Class("fg-play")],
           [
             h.div([h.Class("fg-left")], [
               questionCard(h, g, "small"),
-              h.div([h.Class("fg-answers grid")], g.answers.map((a) => answerCard(h, r, a, { picked: a.id === picked?.id }))),
+              h.div([h.Class("fg-memory panel")], [
+                h.span([h.Class("brain"), h.AriaHidden(true)], ["🧠"]),
+                h.div([], [h.b([], ["From memory!"]), h.small([], [`${plural(g.families.length, "answer")} still out there. Who said what?`])]),
+              ]),
+              caught.length
+                ? h.div([h.Class("fg-caught")], [h.small([], ["Found so far"]), h.div([h.Class("fg-answers grid small")], caught.map((a) => answerCard(h, r, a, { picked: a.id === g.last?.answer && g.phase === "reveal" })))])
+                : null,
             ]),
             h.div([h.Class("fg-right")], [center, familiesBoard(h, r, g)]),
           ],
@@ -152,7 +197,9 @@ export const tv = (h: H, s: P.State, g: G, now: number, armed: string | null): [
         g.phase === "reveal"
           ? [btn(h, "go", F({ a: "continueReveal" }), "Next", "play")]
           : [
-              btn(h, "plain", F({ a: "readAgain" }), "Read again", "talk"),
+              ...(asked
+                ? [btn(h, "plain", F({ a: "fgSaid", said: true, turn: g.turn }), `${asked.name} said yes`, "check"), btn(h, "plain", F({ a: "fgSaid", said: false, turn: g.turn }), `${asked.name} said no`, "x")]
+                : []),
               h.button(
                 [h.Class("btn plain"), h.Type("button"), h.OnClick(confirm("passTurn", act({ a: "passTurn" })))],
                 [icon(h, "skip"), armed === "passTurn" ? "Tap again to pass" : "Pass turn"],
@@ -189,14 +236,16 @@ export const tv = (h: H, s: P.State, g: G, now: number, armed: string | null): [
 
 const revealCard = (h: H, r: P.RoomView, g: G): Html => {
   const l = g.last!;
-  const a = g.answers.find((x) => x.id === l.answer);
+  const a = l.answer ? g.answers.find((x) => x.id === l.answer) : undefined;
   const others = l.caught.filter((p) => p !== l.target);
   return h.div(
     [h.Key(`reveal-${g.turn}`), h.Class(`fg-reveal ${l.correct ? "yes" : "no"}`)],
     [
       h.div([h.Class("ask")], [
         h.span([h.Class("av")], [avOf(r, l.guesser)]),
-        h.div([h.Class("bubble")], [`${nameOf(r, l.target)}, did you say`, h.b([], [`“${a?.text ?? "…"}”?`])]),
+        l.correct
+          ? h.div([h.Class("bubble")], [`${nameOf(r, l.target)} said`, h.b([], [`${a?.emoji ? `${a.emoji} ` : ""}“${a?.text ?? "…"}”`])])
+          : h.div([h.Class("bubble")], [`${nameOf(r, l.target)}, was it you?`, h.b([], ["Not this time!"])]),
         h.span([h.Class("av")], [avOf(r, l.target)]),
       ]),
       h.div([h.Class("verdict")], [l.correct ? "Yes!" : "Nope!"]),
@@ -302,44 +351,66 @@ export const phone = (h: H, s: P.State, me: P.PlayerView, g: G, slipInput: strin
       ];
     }
     case "read":
-      return [[h.div([h.Class("big-pic in")], ["👂"]), say(h, "Listen!", "The answers are on the big screen. Try to remember who said what."), questionCard(h, g, "on-phone")], []];
+      return [[h.div([h.Class("big-pic in")], ["👂"]), say(h, "Listen!", `The big screen reads every answer ${g.readPasses} times. Then they're gone, so remember who might have said what!`), questionCard(h, g, "on-phone")], []];
     case "guess": {
+      const asked = playerOf(r, g.asking);
+      // this phone holds the player being asked: show them their own answer and let them say
+      if (g.askedAnswer && asked) {
+        const self = asked.id === me.id;
+        return [
+          [
+            say(h, `${nameOf(r, g.guesser)} is asking ${self ? "you" : asked.name}!`, "Did they say your answer?"),
+            h.div([h.Class("fg-mine")], [
+              h.small([], [self ? "Your answer was" : `${asked.name}'s answer was`]),
+              h.div([h.Class("fg-answer big")], [g.askedAnswer.emoji ? h.span([h.Class("pic")], [g.askedAnswer.emoji]) : null, h.span([h.Class("txt")], [g.askedAnswer.text])]),
+            ]),
+            h.div([h.Class("fg-said")], [
+              btn(h, "go block", F({ a: "fgSaid", said: true, turn: g.turn }), "Yes, that's mine!", "check"),
+              btn(h, "plain block", F({ a: "fgSaid", said: false, turn: g.turn }), "Nope", "x"),
+            ]),
+          ],
+          [],
+        ];
+      }
       if (g.isGuesser) {
-        const picked = g.answers.find((a) => a.id === g.pick);
-        if (!picked)
+        if (!asked) {
+          const targets = g.families.filter((f) => f.head !== me.id);
           return [
             [
-              say(h, "Your turn!", "Tap an answer you think you know."),
+              say(h, "Your turn!", "Who do you want to ask?"),
               h.div(
-                [h.Class("fg-choices")],
-                g.answers
-                  .filter((a) => !a.by && a.text !== g.myAnswer?.text)
-                  .map((a) => h.button([h.Key(a.id), h.Type("button"), h.Class("fg-answer"), h.OnClick(F({ a: "pickAnswer", answer: a.id }))], [a.emoji ? h.span([h.Class("pic")], [a.emoji]) : null, h.span([h.Class("txt")], [a.text])])),
+                [h.Class("fg-people")],
+                targets.map((f) => {
+                  const p = playerOf(r, f.head);
+                  return h.button(
+                    [h.Key(f.head), h.Type("button"), h.Style({ "--fam": familyColor(r, f.head) }), h.OnClick(F({ a: "fgAsk", target: f.head })), h.AriaLabel(`Ask ${p?.name ?? "them"}`)],
+                    [h.span([h.Class("av")], [p?.avatar ?? "❔"]), h.b([], [p?.name ?? "?"])],
+                  );
+                }),
               ),
             ],
             [],
           ];
-        const targets = g.families.filter((f) => f.head !== me.id);
+        }
         return [
           [
-            h.div([h.Class("fg-mine")], [h.small([], ["Who said"]), h.div([h.Class("fg-answer big picked")], [picked.emoji ? h.span([h.Class("pic")], [picked.emoji]) : null, h.span([h.Class("txt")], [picked.text])])]),
-            h.div(
-              [h.Class("fg-people")],
-              targets.map((f) => {
-                const p = playerOf(r, f.head);
-                return h.button(
-                  [h.Key(f.head), h.Type("button"), h.Style({ "--fam": familyColor(r, f.head) }), h.OnClick(F({ a: "askPlayer", target: f.head, answer: picked.id, turn: g.turn })), h.AriaLabel(`Ask ${p?.name ?? "them"}`)],
-                  [h.span([h.Class("av")], [p?.avatar ?? "❔"]), h.b([], [p?.name ?? "?"])],
-                );
-              }),
-            ),
+            h.div([h.Class("big-pic in")], [asked.avatar]),
+            say(h, `Ask ${asked.name} out loud:`, `"${asked.name}, did you say …?" Then ${asked.name} answers on their phone.`),
           ],
-          [btn(h, "plain block", F({ a: "pickAnswer", answer: null }), "Pick a different answer", "undo")],
+          [btn(h, "plain block", F({ a: "fgAsk", target: null }), "Ask someone else", "undo")],
         ];
       }
       const guesser = nameOf(r, g.guesser);
       if (!seated) return [[h.div([h.Class("big-pic")], [avOf(r, g.guesser)]), say(h, `${guesser} is guessing`, "You'll get to answer next question. Watch the big screen!")], []];
-      if (isHead) return [[h.div([h.Class("big-pic")], [avOf(r, g.guesser)]), say(h, `${guesser} is guessing`, "Keep a straight face!")], []];
+      if (isHead)
+        return [
+          [
+            h.div([h.Class("big-pic")], [avOf(r, g.guesser)]),
+            say(h, asked ? `${guesser} is asking ${asked.name}` : `${guesser} is guessing`, "Keep a straight face!"),
+            g.myAnswer ? h.p([h.Class("count-note")], [`Your secret answer: ${g.myAnswer.emoji ? `${g.myAnswer.emoji} ` : ""}${g.myAnswer.text}`]) : null,
+          ],
+          [],
+        ];
       return [[familyBadge(h, r, fam!), say(h, `You're in ${nameOf(r, fam!.head)}'s family`, fam!.head === g.guesser ? "It's your family's turn! Whisper your ideas." : "Help your family remember who said what.")], []];
     }
     case "reveal": {
@@ -373,7 +444,7 @@ export const helper = (h: H, g: G, armed: string | null): Html[] => {
       return [btn(h, "go sm", F({ a: "startGuessing" }), "Start guessing", "play")];
     case "guess":
       return [
-        btn(h, "plain sm", F({ a: "readAgain" }), "Read again", "talk"),
+        ...(g.asking ? [btn(h, "plain sm", F({ a: "fgSaid", said: true, turn: g.turn }), "They said yes", "check"), btn(h, "plain sm", F({ a: "fgSaid", said: false, turn: g.turn }), "They said no", "x")] : []),
         h.button([h.Class("btn plain sm"), h.Type("button"), h.OnClick(confirm("passTurn", act({ a: "passTurn" })))], [icon(h, "skip"), armed === "passTurn" ? "Tap again" : "Pass turn"]),
       ];
     case "reveal":
@@ -398,21 +469,26 @@ export type Cue =
 export const cues = (onTv: boolean, prev: G | null, next: G, s: P.State): Cue[] => {
   const out: Cue[] = [];
   const meId = s.me?.id ?? null;
-  // a new reading started (first time or "read again"): the TV reads every answer aloud, in step with the cards
-  if (onTv && next.opts.readAloud && next.phase === "read" && next.readAt !== null && next.readAt !== prev?.readAt)
+  // the reading started: the TV reads the whole list aloud, readPasses times, in step with the cards
+  if (onTv && next.opts.readAloud && next.phase === "read" && next.readAt !== null && next.readAt !== prev?.readAt) {
+    const at = next.readAt, pass = passMs(next);
     out.push({
       kind: "speak",
       lines: [
-        { text: next.question, at: next.readAt - 1800 },
-        ...next.answers.map((a, k) => ({ text: a.text, at: next.readAt! + k * next.readStepMs })),
+        { text: next.question, at: at - 1800 },
+        ...Array.from({ length: next.readPasses }, (_, p) => [
+          ...(p > 0 ? [{ text: PASS_LINES[Math.min(p, PASS_LINES.length - 1)], at: at + p * pass - next.passGapMs + 300 }] : []),
+          ...next.answers.map((a, k) => ({ text: a.text, at: at + p * pass + k * next.readStepMs })),
+        ]).flat(),
       ],
     });
+  }
   if (next.phase === "reveal" && next.last && (prev?.phase !== "reveal" || prev.turn !== next.turn)) {
     const l = next.last;
     if (onTv) {
       const said = next.answers.find((a) => a.id === l.answer)?.text ?? "";
-      if (next.opts.readAloud)
-        out.push({ kind: "speak", lines: [{ text: `${s.room.players.find((p) => p.id === l.target)?.name ?? ""}, did you say ${said}?`, at: s.now }, { text: l.correct ? "Yes!" : "Nope!", at: s.now }] });
+      const who = s.room.players.find((p) => p.id === l.target)?.name ?? "";
+      if (next.opts.readAloud) out.push({ kind: "speak", lines: [{ text: l.correct ? `Yes! ${who} said ${said}.` : "Nope!", at: s.now }] });
       out.push(
         l.correct
           ? { kind: "beep", freq: 660, dur: 0.12, wave: "sine", vol: 0.25 }
@@ -423,6 +499,8 @@ export const cues = (onTv: boolean, prev: G | null, next: G, s: P.State): Cue[] 
   }
   if (meId && next.guesser === meId && next.phase === "guess" && (prev?.guesser !== meId || prev.phase === "read"))
     out.push({ kind: "phone", cue: "turn" });
+  // someone on this phone is being asked
+  if (!onTv && next.phase === "guess" && next.askedAnswer && !prev?.askedAnswer) out.push({ kind: "phone", cue: "nudge" });
   if (onTv && next.phase === "roundOver" && prev?.phase !== "roundOver")
     out.push({ kind: "beep", freq: 523, dur: 0.15, wave: "sine", vol: 0.25 }, { kind: "beep", freq: 784, dur: 0.3, wave: "sine", vol: 0.25 });
   return out;

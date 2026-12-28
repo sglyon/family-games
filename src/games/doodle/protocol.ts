@@ -7,7 +7,10 @@ import { gameAct } from "../../kit/protocol";
 
 /** Pad coordinates run 0..SKETCH_SIZE on both axes (the pad is square). */
 export const SKETCH_SIZE = 500;
-export const PALETTE = ["#3b2314", "#c8372d", "#e2572b", "#f6c63c", "#7a9a2a", "#2f8f83", "#3a6fb0", "#ff5fa2", "#fff6df"] as const;
+/** Strokes store an index into this list, so add new colors at the end: moving one would
+ *  recolor saved drawings and drawings from phones still running an older app. */
+export const PALETTE = ["#3b2314", "#c8372d", "#e2572b", "#f6c63c", "#7a9a2a", "#2f8f83", "#3a6fb0", "#ff5fa2", "#fff6df", "#935a2b"] as const;
+/** Stored by index too: same rule. */
 export const WIDTHS = [7, 16, 34] as const;
 export const MAX_STROKES = 400;
 export const MAX_SKETCH_CHARS = 24_000;
@@ -21,10 +24,17 @@ export const Stroke = Schema.Struct({
 });
 export type Stroke = typeof Stroke.Type;
 
+/** What a drawing sits on when nobody picked a paper color. */
+export const PLAIN_PAPER = "#ffffff";
+
+/** `bg` is the paper color, a palette index like a stroke's. It is optional because plain paper has
+ *  none, nor do drawings from before it existed; older installed apps drop it and show plain paper. */
 export const Sketch = Schema.Struct({
+  bg: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PALETTE.length - 1 }))),
   strokes: Schema.Array(Stroke).check(Schema.isMaxLength(MAX_STROKES)),
 });
 export type Sketch = typeof Sketch.Type;
+export const paperOf = (sk: Pick<Sketch, "bg">): string => (sk.bg === undefined ? PLAIN_PAPER : PALETTE[sk.bg]);
 
 /** Words to draw: a starter card, or what someone guessed. */
 export const Words = Schema.Struct({ text: Schema.String, emoji: Schema.optional(Schema.String) });
@@ -49,10 +59,16 @@ export type Pace = typeof Pace.Type;
 export const StarterDeck = Schema.Literals(["simple", "silly"]);
 export type StarterDeck = typeof StarterDeck.Type;
 
-export const DoodleOpts = Schema.Struct({ pace: Pace, crewSize: Schema.Number, starters: StarterDeck });
+export const Passing = Schema.Literals(["circle", "mixed"]);
+export type Passing = typeof Passing.Type;
+
+/** `crewSize` is the pages in every book. It keeps its first name (books once stopped when they had
+ *  been around a crew this big) because installed apps and saved rooms still use it.
+ *  `passing` is optional: games saved before it existed have none, and pass in a circle. */
+export const DoodleOpts = Schema.Struct({ pace: Pace, crewSize: Schema.Number, starters: StarterDeck, passing: Schema.optional(Passing) });
 export type DoodleOpts = typeof DoodleOpts.Type;
 
-/** Who has handed in their page this step, crew by crew (shown as pawns on the TV). */
+/** Who has handed in their page this step (shown as pawns on the TV). */
 export const CrewView = Schema.Struct({ members: Schema.Array(Schema.Struct({ pid: Schema.String, done: Schema.Boolean })) });
 
 const common = {
@@ -132,6 +148,8 @@ export const DoodleAct = Schema.Union([
   act("writeStarter", { text: Schema.String }),
   act("pickForEveryone"),
   act("submitSketch", { book: Schema.String, page: Schema.Number, sketch: Sketch }),
+  /** The canvas so far, sent as it grows: handed in for the drawer if their clock runs out. */
+  act("draftSketch", { book: Schema.String, page: Schema.Number, sketch: Sketch }),
   act("submitGuess", { book: Schema.String, page: Schema.Number, words: Words }),
   act("hurry"),
   act("react", { reaction: Reaction }),
