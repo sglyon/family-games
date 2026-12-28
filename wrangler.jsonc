@@ -13,7 +13,8 @@
   },
   // public/ holds the how-to-play screenshots (public/rules/<id>/*.jpg, made by `npm run shots`).
   // A request that matches a file is served from there; everything else reaches the worker.
-  "assets": { "directory": "./public" },
+  // html_handling none: the app bundle's index.html (public/app-bundles/<id>/index.html) must be served as itself, not redirected.
+  "assets": { "directory": "./public", "html_handling": "none" },
   // VOICE keeps every in-game line the TV voice has spoken (src/voice.ts), so each is made once.
   // The OpenAI key is a secret: `npx wrangler secret put OPENAI_API_KEY`.
   "r2_buckets": [{ "binding": "VOICE", "bucket_name": "family-games-voice" }],
