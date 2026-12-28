@@ -25,6 +25,7 @@ import { Freeze } from "./freeze";
 import { HotPotato } from "./hotpotato";
 import { MindDial } from "./minddial";
 import { PhotoHunt } from "./photohunt";
+import { PinDrop } from "./pindrop";
 import { Bingo } from "./bingo";
 
 /** Every game the lobby offers, in picker order. */
@@ -56,4 +57,5 @@ export const GAMES: Record<string, GameModule> = {
   [PhotoHunt.id]: PhotoHunt,
   [Bingo.id]: Bingo,
   [Kitchen.id]: Kitchen,
+  [PinDrop.id]: PinDrop,
 };
