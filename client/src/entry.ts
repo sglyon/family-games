@@ -7,7 +7,7 @@ import { unlockVoice } from "./voice";
 import { installMotionPermissionHook, motionAtStart } from "./games/thinkingcap/tilt";
 import { view } from "./view";
 import { installHintAtStart, pushAtStart, registerServiceWorker } from "./pwa";
-import { SERVER, isNative, openTappedPushes, watchRail } from "./native";
+import { SERVER, bundleBooted, isNative, openTappedPushes, watchRail } from "./native";
 
 const read = (k: string): any => {
   try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; }
@@ -44,4 +44,4 @@ Runtime.run(
   Runtime.makeApplication({ Model, Flags, init, update, view, subscriptions, managedResources, container: document.getElementById("app") }),
   { flags },
 );
-
+bundleBooted();
