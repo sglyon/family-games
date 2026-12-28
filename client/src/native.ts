@@ -55,3 +55,7 @@ export const openTappedPushes = () =>
     const url = a.notification?.data?.url;
     if (typeof url === "string" && /^\/[A-Za-z]{4}$/.test(url) && url !== location.pathname) location.assign(url);
   });
+
+/** Tells the app's updater (ios/App/App/SceneDelegate.swift) that this web bundle booted, so a
+ *  freshly downloaded one is kept; one that never says so is dropped for the last good bundle. */
+export const bundleBooted = () => (window as any).webkit?.messageHandlers?.fgReady?.postMessage(true);

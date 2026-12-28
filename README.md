@@ -121,6 +121,12 @@ Turn alerts are Web Push (`src/push/webpush.ts`: VAPID and RFC 8291 encryption o
 
 Pushes need a key pair: `npm run push:keys` makes one and stores it as Worker secrets (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`); `npm run push:keys -- --dev` writes `.dev.vars` instead. Without keys the button doesn't show. `npm run e2e:pwa -- http://localhost:8787` checks all of this in a browser.
 
+## iOS app updates
+
+The iOS app (`ios/`, Capacitor) ships with the web client built in (`npm run ios`), but it updates itself from the Worker, so screen changes and new games reach it with a plain `npm run deploy`. Every build writes the app's web bundle to `public/app-bundles/` (not in git): `<native>.json` names the newest bundle and `<id>/` holds its files. The app (`ios/App/App/SceneDelegate.swift`, `WebBundle`) checks on launch and whenever it comes forward, downloads a newer bundle in the background, and boots it on the next launch. The page says it booted (`bundleBooted()` in `client/src/native.ts`); a bundle that hasn't within 20 seconds is dropped for good and the last good one (or the built-in one) comes back.
+
+`native` is a hash of everything native the web code could rely on: the Capacitor plugins and their versions, the Swift files, Info.plist, entitlements and Capacitor config (`nativeKey` in `build.mjs`). A deploy only ever publishes under the current hash, so after you add a plugin or touch native code, app users keep their last bundle until they install a new TestFlight build made from that code. A new binary also throws away bundles downloaded for the old one.
+
 ## Apple TV app
 
 `tvos/` is a small Apple TV app that shows the host page full screen, so the TV doesn't need AirPlay. Open `tvos/GameNightTV.xcodeproj` in Xcode, pick your Apple TV (pair it once: Apple TV Settings > Remotes and Devices > Remote App and Devices, then Xcode > Window > Devices) and press Run. Set your own signing team, bundle id and `FG_SERVER` build setting for your own copy.

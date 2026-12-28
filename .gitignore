@@ -4,4 +4,5 @@ dist
 .dev.vars
 build
 .impeccable/live/
+public/app-bundles
 .env
