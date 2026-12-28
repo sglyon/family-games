@@ -33,7 +33,8 @@ async function writeIos(dir, server) {
   await writeFile(`${dir}/app.js`, await readFile("build/app.js"));
   await writeFile(`${dir}/style.css`, await readFile("client/style.css"));
   for (const f of iosFiles.filter((f) => f.startsWith("icons/"))) await writeFile(`${dir}/${f}`, await readFile(`public/${f}`));
-  const id = createHash("sha256");
+  // bump the "2" to give every bundle a new id, so apps fetch it again (e.g. after a deploy served one badly)
+  const id = createHash("sha256").update("2");
   for (const f of iosFiles) id.update(f).update(await readFile(`${dir}/${f}`));
   const info = { server, native: await nativeKey(), id: id.digest("hex").slice(0, 16), files: iosFiles };
   await writeFile(`${dir}/update.json`, JSON.stringify(info));
