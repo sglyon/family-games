@@ -7,7 +7,7 @@
     "test": "vitest run",
     "dev": "wrangler dev",
     "build": "node build.mjs",
-    "deploy": "wrangler deploy",
+    "deploy": "node build.mjs --client && wrangler deploy",
     "typecheck": "tsc -p . && tsc -p client",
     "sim": "node test/sim.mjs && node test/sim-charades.mjs && node test/sim-doodle.mjs",
     "e2e:thinkingcap": "node test/e2e-thinkingcap.mjs",
