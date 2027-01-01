@@ -38,6 +38,8 @@ import { BET_LINE, RING, cardLine } from "./minddial";
 import { CHALLENGES } from "../../../src/games/photohunt/challenges";
 import { PLACES as PIN_PLACES } from "../../../src/games/pindrop/places";
 import { placeLine as pinLine } from "./pindrop/view";
+import { FLAGS } from "../../../src/games/nameflag/flags";
+import { WHOSE_LINE, findLine, itsLine as flagLine } from "./nameflag/view";
 import { PH_LINES } from "./photohunt/view";
 
 const MOONLIGHT = [
@@ -80,6 +82,7 @@ export const voiceLines = (): Record<string, string[]> => {
     minddial: [...ALL_CARDS.map(cardLine), BET_LINE, ...Object.values(RING).map((r) => r.say)],
     photohunt: [...CHALLENGES.map((c) => c.text), ...Object.values(PH_LINES)],
     pindrop: PIN_PLACES.map(pinLine),
+    nameflag: uniq([WHOSE_LINE, ...FLAGS.flatMap((f) => [findLine(f.name), flagLine(f.name)])]),
     kitchen: [...Object.values(RK_LINES), `${RK_LINES.failed} One more No and it's kitchen chaos!`],
     bingo: uniq([
       ...Object.keys(Bingo.PATTERN).map((p) => Bingo.readyLine(p as keyof typeof Bingo.PATTERN)),

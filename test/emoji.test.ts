@@ -4,7 +4,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { fakeRoom } from "../src/kit/testing";
 import * as D from "../src/games/emoji/domain";
-import { check, firstLetters, key, shape } from "../src/games/emoji/match";
+import { check, firstLetters, key, shape } from "../src/kit/match";
 import { RIDDLES } from "../src/games/emoji/riddles";
 import { rulesFrom, viewFor } from "../src/games/emoji/index";
 import { EmojiView } from "../src/games/emoji/protocol";

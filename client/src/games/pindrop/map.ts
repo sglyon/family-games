@@ -31,6 +31,8 @@ export interface Scene {
   readonly pins: ReadonlyArray<Pin>;
   /** Where the place really is, once it's shown. The camera goes there. */
   readonly target: Target | null;
+  /** How far in the flat map may go to show it (6 unless said). */
+  readonly closest?: number;
 }
 
 const FgMap = CustomElement.define({
@@ -208,7 +210,7 @@ class MapElement extends Base {
     if (part) xy.push(...geoPath(p).bounds(part));
     const xs = xy.map((q) => q[0]), ys = xy.map((q) => q[1]);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const k = clamp(Math.min((w * 0.72) / (x1 - x0 + 1), (h * 0.62) / (y1 - y0 + 1)), 1, 6);
+    const k = clamp(Math.min((w * 0.72) / (x1 - x0 + 1), (h * 0.62) / (y1 - y0 + 1)), 1, s.closest ?? 6);
     // pins stand up from their points: leave a little more room on top
     this.#flyTo({ x: (x0 + x1) / 2 / w, y: ((y0 + y1) / 2 - 24 / k) / h, k }, 1100);
   }
