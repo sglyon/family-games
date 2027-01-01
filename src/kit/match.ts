@@ -1,8 +1,8 @@
-// Checking a typed guess against a riddle's answer. Forgiving on purpose, since a 6-year-old is
+// Checking a typed guess against an answer (Emoji Riddles, Name That Flag). Forgiving on purpose, since a 6-year-old is
 // typing on a phone: case, punctuation, spacing, a leading "the"/"a"/"an", "&" for "and" and a few
 // typos (more for longer answers) don't count. A guess that shares a real word with the answer, or
 // is a couple of letters further off, comes back "close" so the phone can say "So close!".
-import { normalize } from "../../kit";
+import { normalize } from "./text";
 
 export type Verdict = "right" | "close" | "no";
 

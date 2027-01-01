@@ -25,6 +25,7 @@ import { HotPotatoUi } from "./hotpotato";
 import { MindDialUi } from "./minddial";
 import { PhotoHuntUi } from "./photohunt/view";
 import { PinDropUi } from "./pindrop/view";
+import { NameFlagUi } from "./nameflag/view";
 import { BingoUi } from "./bingo";
 import { helperCap, phoneCap, tvCap, tvCapOptions } from "./thinkingcap/view";
 import type { Cue, GameUi, GameUis, H } from "./types";
@@ -112,6 +113,7 @@ export const GAME_UIS: GameUis = {
   bingo: BingoUi,
   kitchen: KitchenUi,
   pindrop: PinDropUi,
+  nameflag: NameFlagUi,
 };
 
 /** The UI for a server game view, typed to that view. */

@@ -141,6 +141,10 @@ The iOS app (`ios/`, Capacitor) ships with the web client built in (`npm run ios
 
 `scripts/maps.mjs` writes the maps and the list of places (`src/games/pindrop/*.json`, committed); its header says how to run it. Edit the lists there to add a city. `geo.ts` measures distances on the server and gives the client the same shapes to draw; `client/src/games/pindrop/map.ts` is the map itself, a `<fg-map>` canvas element. Shapes come from Natural Earth and the US Census (public domain, via world-atlas and us-atlas), city locations from [GeoNames](https://www.geonames.org) (CC BY 4.0), and country names and flags from [world-countries](https://github.com/mledoze/countries) (ODbL).
 
+## Flags (Name That Flag)
+
+`src/games/nameflag/lists.ts` is the deck, by hand: how well known each flag is, other names people type, flags that get mixed up, and facts. `scripts/flags.mjs` turns it into pictures (`public/flags/`, named by their contents so an address never gives the answer away) and `flags.json` (region, capital, place on the map); its header says how to run it. When a country or state changes its flag, add the new one to `NEWER` there. Pictures come from Wikimedia Commons (public domain, via svg-country-flags and region-flags), with Kyrgyzstan from flag-icons (MIT) and Mississippi's magnolia from us-state-flags (ISC).
+
 ## Fair timing across phones
 
 `src/kit/timesync.ts` syncs each socket's clock with the room, NTP style (the quickest of recent round trips wins; `client/src/clock.ts` runs it), and the client stamps every game act with `sentAt`, its server-clock send time. Other games ignore the field. A game that judges speed can trust it within a bound of the arrival time (Freeze Dance: `tapTime`, up to 600 ms early), so a phone on slow Wi-Fi isn't judged slow. The client's `offset` (server minus device clock) uses the synced estimate too.

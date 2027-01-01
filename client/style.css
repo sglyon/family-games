@@ -368,7 +368,7 @@ html:has(.tv-screen), body:has(.tv-screen) { overflow: hidden; }
 .shelf-head { display: flex; align-items: center; justify-content: space-between; }
 .shelf-head h2 { font-size: clamp(30px, 3.4vw, 60px); }
 .shelf-head .x { display: grid; place-items: center; width: 52px; height: 52px; font-size: 28px; }
-.game-cards { min-height: 0; overflow-y: auto; padding: 4px 6px 8px 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 230px), 1fr)); gap: clamp(8px, 1.5vh, 16px); }
+.game-cards { min-height: 0; overflow-y: auto; padding: 4px 6px 8px 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 214px), 1fr)); gap: clamp(8px, 1.5vh, 16px); }
 .game-card { min-width: 0; min-height: clamp(52px, 9vh, 92px); padding: 6px 12px 6px 8px; display: flex; align-items: center; gap: 10px; text-align: left; transition: background .15s; }
 .game-card b { min-width: 0; font-family: var(--display); font-weight: 400; font-size: clamp(17px, 1.5vw, 28px); line-height: 1.05; }
 @media (max-width: 700px) {
@@ -2989,6 +2989,76 @@ button.rk-ing.armed { transform: rotate(-4deg) scale(1.05); outline: 5px dashed 
 .pin-result .pts { font-family: var(--display); font-weight: 400; font-size: 42px; line-height: 1; color: var(--orange); }
 .pin-result h2 { font-size: 24px; }
 .pin-result p { font-size: 18px; color: var(--brown-soft); }
+
+/* ---------- Name That Flag ---------- */
+/* the outline follows the flag's own shape (Nepal, Ohio) */
+.nf-flag { display: block; max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(2px 0 0 var(--brown)) drop-shadow(-2px 0 0 var(--brown)) drop-shadow(0 2px 0 var(--brown)) drop-shadow(0 -2px 0 var(--brown)) drop-shadow(4px 6px 0 rgba(59, 35, 20, .25)); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nf-tv { width: 100%; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 2.4vh; }
+.nf-tv.nf-shown { grid-template-rows: minmax(0, 1fr); }
+.nf-ask { font-size: clamp(38px, min(4.4vw, 8vh), 84px); }
+.nf-ask b { font-weight: inherit; color: var(--red); }
+.nf-split { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 24%); gap: 2.4vw; }
+.nf-cell { min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 12px 12px 8px; }
+.nf-cell .nf-flag { width: 100%; height: 100%; }
+.nf-stage { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 2vh; }
+.nf-names { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1vw; }
+.nf-names span { display: grid; place-items: center; padding: 1.4vh 10px; text-align: center; font-family: var(--display); font-size: clamp(20px, min(1.9vw, 3.4vh), 38px); line-height: 1.1; background: var(--card); border: var(--line); border-radius: 18px; box-shadow: var(--drop); }
+.nf-four { min-height: 0; display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 2vh 2vw; }
+.nf-aside { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; overflow: hidden; padding: 4px 8px 8px 0; }
+.nf-aside > .spinner { --size: min(24vh, 220px); }
+.nf-aside > .progress { min-height: 0; justify-content: center; }
+.nf-aside.lots > .spinner { --size: min(17vh, 160px); }
+.nf-aside.lots > .progress { gap: 8px; }
+.nf-aside.lots > .progress .p { width: auto; font-size: 0; }
+.nf-aside.lots > .progress .av { width: clamp(34px, min(3vw, 5vh), 54px); height: clamp(34px, min(3vw, 5vh), 54px); font-size: clamp(20px, min(1.8vw, 3vh), 32px); }
+.nf-times { padding: 8px 20px; rotate: 2deg; background: var(--mustard); border: var(--line); border-radius: 18px; box-shadow: var(--drop); font-family: var(--display); font-size: clamp(20px, 1.8vw, 32px); color: var(--red); }
+.nf-answer { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 42%) minmax(0, 1fr); gap: 2.4vh; }
+.nf-answer-top { min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 42%) minmax(0, 1fr); align-items: center; gap: 2.4vw; }
+.nf-answer-top > .nf-flag { min-height: 0; width: 100%; height: 100%; padding: 6px; }
+.nf-who { min-width: 0; display: flex; flex-direction: column; gap: 1vh; }
+.nf-who h1 { font-size: clamp(36px, min(4.4vw, 8vh), 88px); line-height: 1; overflow-wrap: break-word; }
+.nf-where { font-family: var(--display); font-size: clamp(20px, min(1.7vw, 3vh), 32px); color: var(--brown-soft); }
+.nf-fact { font-size: clamp(20px, min(1.6vw, 2.8vh), 30px); line-height: 1.25; text-wrap: balance; }
+.nf-map { min-width: 0; min-height: 0; background: var(--card); border: var(--line); border-radius: 24px; box-shadow: var(--drop); overflow: hidden; }
+.nf-table, .nf-scores { width: 100%; display: flex; flex-direction: column; gap: .6vh; padding: 1.4vh 14px; }
+.nf-table h2, .nf-lead h2 { font-size: clamp(20px, 1.7vw, 30px); text-align: center; }
+.nf-table .row, .nf-scores .row { display: flex; align-items: center; gap: 12px; padding: .5vh 8px; font-size: clamp(18px, 1.5vw, 28px); border-radius: 14px; }
+.nf-table .row.right { background: var(--mustard); box-shadow: inset 0 0 0 3px var(--brown); }
+.nf-table .nm, .nf-scores .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; }
+.nf-table small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .72em; color: var(--brown-soft); }
+.nf-table .row.right small { color: var(--brown); }
+.nf-table .plus, .nf-scores .pts { font-family: var(--display); font-weight: 400; }
+.nf-table.lots .row { padding: .2vh 8px; font-size: clamp(16px, min(1.3vw, 2.4vh), 24px); }
+.nf-table .more { font-size: 18px; text-align: center; color: var(--brown-soft); }
+.nf-av { flex: none; font-size: 1.5em; line-height: 1.1; }
+.nf-scores .rk { flex: none; width: 1.6em; text-align: center; font-family: var(--display); font-weight: 400; color: var(--brown-soft); }
+.nf-lead { width: 100%; display: flex; flex-direction: column; gap: .8vh; }
+.nf-over { width: 100%; max-width: 1400px; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 4vw; }
+/* phone */
+.nf-bar { align-items: center; }
+.nf-bar .spinner { --size: 76px; }
+.nf-bar .nf-flag { flex: 1 1 0; min-width: 0; height: min(25vh, 190px); }
+.nf-find { flex: 1; font-size: 20px; line-height: 1.15; }
+.nf-find b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(28px, 8.5vw, 38px); line-height: 1.05; color: var(--red); overflow-wrap: break-word; }
+.nf-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.nf-picks button { min-height: 88px; padding: 10px; font-family: var(--display); font-size: 21px; line-height: 1.1; color: var(--brown); background: var(--card); border: 4px solid var(--brown); border-radius: 18px; box-shadow: 3px 4px 0 rgba(59, 35, 20, .25); overflow-wrap: break-word; min-width: 0; }
+.nf-picks button.on { background: var(--mustard); box-shadow: inset 0 0 0 4px var(--teal); }
+.nf-picks button:active { translate: 2px 3px; }
+.nf-picks.nf-pics button { height: min(21vh, 150px); display: flex; align-items: center; justify-content: center; }
+.nf-picks.nf-pics .nf-flag { width: 100%; height: 100%; filter: drop-shadow(1px 0 0 var(--brown)) drop-shadow(-1px 0 0 var(--brown)) drop-shadow(0 1px 0 var(--brown)) drop-shadow(0 -1px 0 var(--brown)); }
+.nf-help { font-size: clamp(15px, 4.7vw, 20px); white-space: nowrap; }
+.nf-verdict { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 16px; text-align: center; border: 4px solid var(--brown); border-radius: 18px; background: var(--card); animation: er-shake .4s ease both; }
+.nf-verdict b { font-family: var(--display); font-weight: 400; font-size: 26px; }
+.nf-verdict small { font-size: 17px; color: var(--brown-soft); overflow-wrap: anywhere; }
+.nf-verdict.close { background: var(--amber); }
+.nf-verdict.close small { color: var(--brown); }
+.nf-result { display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: var(--card); border: 4px solid var(--brown); border-radius: 18px; }
+.nf-result.right { background: var(--mustard); }
+.nf-result .pts { font-family: var(--display); font-weight: 400; font-size: 42px; line-height: 1; }
+.nf-result h2 { font-size: 24px; }
+.nf-mine { align-self: center; width: 100%; height: min(27vh, 220px); }
+.phone-main .nf-fact { text-align: center; font-size: 19px; }
+@media (prefers-reduced-motion: reduce) { .nf-verdict { animation: none; } }
 
 /* ================= APPLE TV APP ================= */
 /* the remote's cursor: one ring laid over whatever is picked (client/src/remote.ts) */

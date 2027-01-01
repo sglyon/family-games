@@ -13,7 +13,7 @@
 // The game is an immutable value: every command returns the next EmojiRiddles. The adapter
 // (index.ts) keeps it in the room's mutable box.
 import { type Seen, remember, freshFirst, clip, Collect, refuse, refuseUnless, Scores, shuffle, type Rng } from "../../kit";
-import { check, firstLetters, sameAnswer, shape, type Verdict } from "./match";
+import { check, firstLetters, sameAnswer, shape, type Verdict } from "../../kit/match";
 import { KIND_LABEL, KINDS, RIDDLES, type Deck, type Kind, type Riddle } from "./riddles";
 
 export type DeckChoice = "kids" | "mix" | "grown";
